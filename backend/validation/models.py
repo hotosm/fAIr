@@ -31,6 +31,11 @@ class ValidationProject(models.Model):
         blank=True,
         help_text='Dataset classes ("property=value") merged into the class shown on tiles.',
     )
+    config = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='Display settings for the validation app, e.g. {"labelled_tiles_only": true}.',
+    )
     title = models.CharField(max_length=200)
     slug = models.SlugField(
         max_length=50, unique=True, editable=False, help_text="The project's address in links."

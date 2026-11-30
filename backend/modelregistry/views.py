@@ -15,6 +15,7 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
+from fair.stac.validators import is_trainable
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed, NotFound, ValidationError
@@ -299,10 +300,21 @@ class ModelMetadataMixin:
 
 
 def _pipeline_error(stac_item: dict) -> str | None:
-    source = (stac_item.get("assets") or {}).get("source-code") or {}
+    assets = stac_item.get("assets") or {}
+    source = assets.get("source-code") or {}
     module, _, function = str(source.get("mlm:entrypoint") or "").partition(":")
+    if (
+        function == "predict"
+        and module
+        and not module.startswith("models.")
+        and not is_trainable(assets)
+    ):
+        return None
     if not module.startswith("models.") or not function:
-        return "source-code mlm:entrypoint must be 'models.<model>.pipeline:<function>'."
+        return (
+            "source-code mlm:entrypoint must be 'models.<model>.pipeline:<function>', "
+            "or '<module>:predict' for a model without mlm:training."
+        )
     try:
         bundled = importlib.util.find_spec(module) is not None
     except ModuleNotFoundError:

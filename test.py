@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27"]
+# dependencies = ["httpx>=0.27", "pyarrow>=17"]
 # ///
 """End-to-end verification of the fAIr API, by default against the local compose stack.
 
@@ -14,12 +14,14 @@ Steps that need a service the target lacks (MLflow, Knative) report as skipped.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 import time
 from typing import Any, Callable
 
 import httpx
+import pyarrow.parquet as pq
 
 AOI_POLYGON = [
     [85.51678, 27.63133],
@@ -299,17 +301,18 @@ def check_promoted_item(fair: Fair, ctx: dict) -> str:
     return f"v{item['properties']['version']}, {len(assets)} assets ({metrics}), {len(hyperparameters)} hyperparameters"
 
 
+def prediction_request(ctx: dict) -> dict:
+    return {
+        "model_stac_id": ctx["local_model_stac_id"],
+        "image_uri": IMAGERY,
+        "bbox": [85.51678, 27.63133, 85.52323, 27.63743],
+        "zoom": 19,
+        "params": {"confidence_threshold": 0.25},
+    }
+
+
 def submit_prediction(fair: Fair, ctx: dict) -> str:
-    prediction = fair.post(
-        "/predictions/submit/",
-        {
-            "model_stac_id": ctx["local_model_stac_id"],
-            "image_uri": IMAGERY,
-            "bbox": [85.51678, 27.63133, 85.52323, 27.63743],
-            "zoom": 19,
-            "params": {"confidence_threshold": 0.25},
-        },
-    )
+    prediction = fair.post("/predictions/submit/", prediction_request(ctx))
     ctx["prediction_id"] = prediction["id"]
     return f"id={prediction['id']} status={prediction['status']}"
 
@@ -333,21 +336,72 @@ def check_prediction_results(fair: Fair, ctx: dict) -> str:
     expected = {"geojson", "geoparquet"} | ({"pmtiles"} if feature_count != 0 else set())
     require(set(results) == expected, f"outputs {sorted(results)}, expected {sorted(expected)}")
 
+    features = Fair._json(download(fair, results["geojson"])).get("features", [])
+    require(features, "prediction geojson has no features")
+    require(
+        features[0]["geometry"]["type"] == "Polygon",
+        f"unexpected geometry {features[0]['geometry']['type']}",
+    )
+    parquet = download(fair, results["geoparquet"]).content
+    rows = pq.ParquetFile(io.BytesIO(parquet)).metadata.num_rows
+    require(
+        len(features) == rows == feature_count,
+        f"{len(features)} geojson features, {rows} geoparquet rows,"
+        f" feature_count {feature_count}",
+    )
+    return f"{len(results)} output formats, {rows} polygons in geojson and geoparquet"
+
+
+def download(fair: Fair, url: str) -> httpx.Response:
     # Locally, presigned URLs are signed for the in-network `minio` host. The fair-data
     # bucket allows anonymous download, so read the object directly instead.
     # Elsewhere the presigned URLs are public, and sending our token breaks the signature.
     if fair.minio:
-        path = results["geojson"].split("?", 1)[0].split("/", 3)[3]
-        geojson = Fair._json(fair.http.get(f"{fair.minio}/{path}"))
+        path = url.split("?", 1)[0].split("/", 3)[3]
+        response = fair.http.get(f"{fair.minio}/{path}")
     else:
-        geojson = Fair._json(httpx.get(results["geojson"], timeout=60.0))
-    features = geojson.get("features", [])
-    require(features, "prediction geojson has no features")
-    require(
-        geojson["features"][0]["geometry"]["type"] == "Polygon",
-        f"unexpected geometry {geojson['features'][0]['geometry']['type']}",
+        response = httpx.get(url, timeout=60.0)
+    require(response.is_success, f"HTTP {response.status_code} downloading {url}")
+    return response
+
+
+def cancel_prediction(fair: Fair, ctx: dict) -> str:
+    prediction = fair.post("/predictions/submit/", prediction_request(ctx))
+    started = poll(
+        describe=lambda p: p["status"],
+        fetch=lambda: fair.get(f"/predictions/{prediction['id']}/"),
+        is_done=lambda p: p["status"] != "submitted",
+        timeout_s=1800,
+        interval_s=2,
     )
-    return f"3 output formats, {len(features)} polygons in the geojson"
+    if started["status"] == "completed":
+        return "skipped, the orchestrator ran the pipeline before reporting it running"
+    require(started["status"] == "running", f"prediction ended as {started['status']}")
+    url = f"{fair.api}/predictions/runs/{started['zenml_run_id']}/cancel/"
+    # fAIr returns 409 while ZenML has no orchestrator run id to stop.
+    response = poll(
+        describe=lambda r: f"HTTP {r.status_code} {r.text[:120]}",
+        fetch=lambda: fair.http.post(url),
+        is_done=lambda r: r.status_code != 409,
+        timeout_s=120,
+    )
+    cancelled = Fair._json(response)
+    require(cancelled["status"] == "cancelled", f"cancel gave {cancelled['status']}")
+    time.sleep(30)  # two passes of the default 15 s PREDICTION_SYNC_INTERVAL
+    status = fair.get(f"/predictions/{prediction['id']}/")["status"]
+    require(status == "cancelled", f"prediction moved to {status} after cancelling")
+    return f"id={prediction['id']} stayed cancelled"
+
+
+def check_dataset_delete_guard(fair: Fair, ctx: dict) -> str:
+    response = fair.http.delete(f"{fair.api}/datasets/{ctx['dataset_id']}/")
+    require(
+        response.status_code == 409,
+        f"deleting a dataset a training run uses gave {response.status_code}",
+    )
+    code = response.json().get("error", {}).get("code")
+    require(code == "RESOURCE_IN_USE", f"the dataset delete guard gave {code}")
+    return "409 while a training run uses the dataset"
 
 
 def predict_live(fair: Fair, ctx: dict) -> str:
@@ -419,6 +473,8 @@ STEPS: list[tuple[str, Callable[[Fair, dict], str]]] = [
     ("submit prediction", submit_prediction),
     ("await prediction", await_prediction),
     ("prediction results", check_prediction_results),
+    ("cancel a prediction", cancel_prediction),
+    ("dataset delete guard", check_dataset_delete_guard),
     ("live Knative prediction", predict_live),
     ("list endpoints", check_list_endpoints),
 ]

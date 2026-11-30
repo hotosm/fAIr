@@ -144,6 +144,40 @@ def test_register_rejects_unbundled_pipeline(admin_user: OsmUser, entrypoint: st
     assert not BaseModel.objects.exists()
 
 
+@pytest.mark.parametrize(
+    ("entrypoint", "runtime_key"),
+    [
+        ("bogota_trees.pipeline:predict", "mlm:training"),
+        ("bogota_trees.pipeline:run", "batch-inference"),
+        ("bogota_trees.pipeline", "batch-inference"),
+    ],
+)
+def test_register_rejects_an_outside_entrypoint_that_is_not_predict_only(
+    admin_user: OsmUser, entrypoint: str, runtime_key: str
+) -> None:
+    source = {"href": "https://example.com/src", "mlm:entrypoint": entrypoint}
+    runtime = {"href": "ghcr.io/example/bogota-trees:latest"}
+    item = {**VALID_ITEM, "assets": {"source-code": source, runtime_key: runtime}}
+    resp = _client(admin_user).post("/api/v1/base-models/", {"stac_item": item}, format="json")
+    assert resp.status_code == 400
+    assert not BaseModel.objects.exists()
+
+
+@pytest.mark.parametrize("runtime_key", [None, "batch-inference"])
+@patch("modelregistry.views.register_base_model")
+def test_register_accepts_a_prediction_only_model_outside_the_backend_image(
+    mock_task: MagicMock, admin_user: OsmUser, runtime_key: str | None
+) -> None:
+    source = {"href": "https://example.com/src", "mlm:entrypoint": "bogota_trees.pipeline:predict"}
+    assets = {"source-code": source}
+    if runtime_key:
+        assets[runtime_key] = {"href": "ghcr.io/example/bogota-trees:latest"}
+    item = {**VALID_ITEM, "assets": assets}
+    resp = _client(admin_user).post("/api/v1/base-models/", {"stac_item": item}, format="json")
+    assert resp.status_code == 202
+    mock_task.enqueue.assert_called_once()
+
+
 def test_register_rejects_missing_mlm_name(admin_user: OsmUser) -> None:
     resp = _client(admin_user).post(
         "/api/v1/base-models/", {"stac_item": {"properties": {}}}, format="json"

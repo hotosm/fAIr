@@ -37,6 +37,18 @@ def all_sources_public(project: ValidationProject) -> bool:
     return all(source is not None and source.visibility == Visibility.PUBLIC for source in sources)
 
 
+class ProjectConfigSerializer(serializers.Serializer):
+    labelled_tiles_only = serializers.BooleanField(
+        required=False,
+        help_text="Loop only through tiles with at least one label or predicted feature.",
+    )
+
+    def to_internal_value(self, data: dict) -> dict:
+        if isinstance(data, dict) and (unknown := sorted(set(data) - set(self.fields))):
+            raise serializers.ValidationError({key: "Unknown setting." for key in unknown})
+        return super().to_internal_value(data)
+
+
 class ValidationProjectSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     source_ids = serializers.ListField(
@@ -54,6 +66,11 @@ class ValidationProjectSerializer(serializers.ModelSerializer):
             'e.g. {"roof:material=metal_sheet": "metal"}. Set at creation.'
         ),
     )
+    config = ProjectConfigSerializer(
+        required=False,
+        default=dict,
+        help_text="Display settings; they can change until the project is finished.",
+    )
     respondent_count = serializers.IntegerField(
         read_only=True, default=0, help_text="Accounts and distinct guest ids that answered."
     )
@@ -66,6 +83,7 @@ class ValidationProjectSerializer(serializers.ModelSerializer):
             "source_ids",
             "type",
             "class_map",
+            "config",
             "title",
             "description",
             "answers_needed",

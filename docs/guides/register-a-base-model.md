@@ -21,8 +21,8 @@ Registration is **admin only** and runs asynchronously. Models are contributed t
 
 The item must be a valid MLM (Machine Learning Model) STAC item. At minimum it
 needs `properties["mlm:name"]`, which becomes the model id in the catalog, and a
-`source-code` asset whose `mlm:entrypoint` is a pipeline bundled in the backend
-image (see [What registration does](#what-registration-does)). In
+`source-code` asset with an `mlm:entrypoint` (see
+[What registration does](#what-registration-does)). In
 practice a base model item also carries the MLM fields (framework, architecture,
 tasks, input/output, hyperparameters) and the `fair:*` fields fAIr uses (compute
 requests, preview info, metrics spec).
@@ -86,9 +86,11 @@ have moved.
 
 - Writes the chosen category onto the item as `fair:category`.
 - Pins the `mlm:training` and `mlm:inference` image tags to digests.
-- Rejects the item (400) unless `mlm:entrypoint` is `models.<model>.pipeline:<function>`
-  and bundled in the backend image. New models need a `fair-py-ops` release, then a
-  backend release.
+- Rejects the item (400) unless `mlm:entrypoint` is either:
+    - `models.<model>.pipeline:<function>`, bundled in the backend image. A new model
+      of this kind needs a `fair-py-ops` release, then a backend release.
+    - `<module>:predict`, for a model without `mlm:training`. The module ships in the
+      model's own images; map requests also need a `batch-inference` asset.
 - Adds the `mlm:inference-endpoint` asset when `inference_endpoint` is supplied.
 - Mirrors downloadable model assets into a version-specific artifact path.
 - Applies the model's Knative service. With `FAIR_KNATIVE_TAG=staging`, the new

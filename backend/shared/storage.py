@@ -49,9 +49,11 @@ class StoragePaths:
         "tiles.bin",
         "imagery.pmtiles",
         "labels.pmtiles",
+        "labelled.bin",
         "done.bin",
         "results.parquet",
     )
+    # todo : this can be all inside one file atleast the bin ones , todo find a way
 
     @staticmethod
     def _bucket() -> str:

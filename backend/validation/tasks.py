@@ -23,6 +23,7 @@ from fair.bundle import (
 )
 from fair.utils.data import http_url_to_s3_uri
 from pmtiles.tile import tileid_to_zxy
+from shapely import STRtree, touches
 from shapely.geometry import box
 from upath import UPath
 
@@ -120,15 +121,28 @@ def _dataset_bundle(project: ValidationProject) -> dict[str, UPath] | None:
     if project.type != ValidationType.TRAINING or len(source_ids) != 1:
         return None
     assets = get_dataset(source_ids[0]).assets
-    keys = ("imagery_pmtiles", "labels_pmtiles", "tiles_parquet")
-    if project.class_map:
-        keys += ("labels_parquet",)
+    keys = ("imagery_pmtiles", "labels_pmtiles", "labels_parquet", "tiles_parquet")
     if not all(key in assets for key in keys):
         return None
     uris = {key: http_url_to_s3_uri(assets[key].href) for key in keys}
     if unmapped := [uri for uri in uris.values() if uri.startswith(("http://", "https://"))]:
         raise ValueError(f"Dataset bundle files are outside the bucket: {unmapped}")
     return {key: UPath(uri) for key, uri in uris.items()}
+
+
+def _labelled_bits(tile_ids: list[int], labels: list[UPath]) -> bytes:
+    geometries = []
+    for source in labels:
+        data = io.BytesIO(source.read_bytes())
+        frame = gpd.read_parquet(data) if source.name.endswith(".parquet") else gpd.read_file(data)
+        geometries += [g for g in frame.to_crs(4326).geometry if g is not None and not g.is_empty]
+    tiles = np.array([box(*mercantile.bounds(x, y, z)) for z, x, y in map(tileid_to_zxy, tile_ids)])
+    tile, found = STRtree(geometries).query(tiles, predicate="intersects")
+    # A label that only touches a tile's edge draws nothing on it.
+    inside = ~touches(np.array(geometries, dtype=object)[found], tiles[tile])
+    labelled = np.zeros(len(tile_ids), dtype=bool)
+    labelled[tile[inside]] = True
+    return np.packbits(labelled, bitorder="little").tobytes()
 
 
 @task()
@@ -167,13 +181,12 @@ def _build_files(project: ValidationProject) -> tuple[int, int] | None:
             copies: dict[str, UPath] = {}
             if bundle is not None:
                 tile_ids = read_tile_ids(bundle["tiles_parquet"])
+                labels = [bundle["labels_parquet"]]
                 zoom = tileid_to_zxy(tile_ids[0])[0]
                 copies = {"imagery.pmtiles": bundle["imagery_pmtiles"]}
                 written = [tile_list]
                 if class_map:
-                    written.append(
-                        _write_labels([bundle["labels_parquet"]], zoom, workdir, class_map)
-                    )
+                    written.append(_write_labels(labels, zoom, workdir, class_map))
                 else:
                     copies["labels.pmtiles"] = bundle["labels_pmtiles"]
             else:
@@ -182,6 +195,9 @@ def _build_files(project: ValidationProject) -> tuple[int, int] | None:
                 zoom, tile_ids = _write_imagery(chips_dirs, imagery)
                 written = [tile_list, imagery, _write_labels(labels, zoom, workdir, class_map)]
             tile_list.write_bytes(np.array(tile_ids, dtype=_TILE_ID).tobytes())
+            labelled = workdir / "labelled.bin"
+            labelled.write_bytes(_labelled_bits(tile_ids, labels))
+            written.append(labelled)
             superseded = not ValidationProject.objects.filter(
                 id=project_id, build_requested_at=project.build_requested_at
             ).exists()

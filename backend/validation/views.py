@@ -246,9 +246,9 @@ class ValidationProjectViewSet(
         if not owner and not all_sources_public(project):
             raise NotFound("This project's source is private.")
         # S3 answers 403 for a missing key without s3:ListBucket (S3 GetObject API reference).
-        refreshed = name in ("done.bin", "results.parquet")
-        if refreshed and not UPath(StoragePaths.validation_file_uri(project.id, name)).exists():
-            raise NotFound("This file is written at the first refresh after publishing.")
+        optional = name in ("done.bin", "results.parquet", "labelled.bin")
+        if optional and not UPath(StoragePaths.validation_file_uri(project.id, name)).exists():
+            raise NotFound("This project has no such file yet.")
         return HttpResponseRedirect(
             presigned_get_url(StoragePaths.validation_file_key(project.id, name))
         )

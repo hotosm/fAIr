@@ -74,6 +74,18 @@ def _create_body(**fields) -> dict:
     return {"source_ids": ["freetown"], "type": "training", "title": "Freetown buildings", **fields}
 
 
+def _label_file(path: Path, tiles: list[tuple[int, int]]) -> Path:
+    shapes = []
+    for x, y in tiles:
+        west, south, east, north = mercantile.bounds(x, y, 19)
+        shapes.append(box(west, south, east, north).buffer(-(east - west) / 4))
+    frame = gpd.GeoDataFrame(
+        {"roof:material": ["metal_sheet"] * len(shapes)}, geometry=shapes, crs="EPSG:4326"
+    )
+    frame.to_parquet(path) if path.suffix == ".parquet" else frame.to_file(path)
+    return path
+
+
 def _answers(project: ValidationProject, client: APIClient, answers: list[dict], **extra):
     return client.post(f"{URL}{project.slug}/answers/", {"answers": answers, **extra}, format="json")
 
@@ -157,11 +169,19 @@ def test_a_project_is_not_found_by_its_number(anon_client, user) -> None:
 )
 @patch("validation.views.build_project")
 def test_create_is_refused(
-    mock_build, client, user, other_user, owner_is_caller, status, body
+    mock_build,
+    client,
+    user,
+    other_user,
+    owner_is_caller,
+    status,
+    body,
+    django_capture_on_commit_callbacks,
 ) -> None:
     _dataset(user if owner_is_caller else other_user, status=status)
 
-    response = client.post(URL, _create_body(**body), format="json")
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(URL, _create_body(**body), format="json")
 
     assert response.status_code == 400
     mock_build.enqueue.assert_not_called()
@@ -571,6 +591,7 @@ def test_build_uploads_the_tile_list_and_both_pmtiles(user, tmp_path) -> None:
     uploaded: list[str] = []
     labels = tmp_path / "labels.pmtiles"
     labels.write_bytes(b"labels")
+    source = _label_file(tmp_path / "labels.geojson", [(233651, 245320)])
 
     def write_imagery(_chips, target: Path) -> tuple[int, list[int]]:
         target.write_bytes(b"imagery")
@@ -581,7 +602,7 @@ def test_build_uploads_the_tile_list_and_both_pmtiles(user, tmp_path) -> None:
         return str(tmp_path / f"stored-{name}")
 
     with (
-        patch("validation.tasks._sources", return_value=(UPath(tmp_path), UPath(labels), False)),
+        patch("validation.tasks._sources", return_value=(UPath(tmp_path), [UPath(source)], False)),
         patch("validation.tasks._dataset_bundle", return_value=None),
         patch("validation.tasks._write_imagery", side_effect=write_imagery),
         patch("validation.tasks._write_labels", return_value=labels),
@@ -591,12 +612,61 @@ def test_build_uploads_the_tile_list_and_both_pmtiles(user, tmp_path) -> None:
             project_id=project.id, requested_at=project.build_requested_at.isoformat()
         )
 
-    assert sorted(uploaded) == ["imagery.pmtiles", "labels.pmtiles", "tiles.bin"]
+    assert sorted(uploaded) == ["imagery.pmtiles", "labelled.bin", "labels.pmtiles", "tiles.bin"]
     listed = np.frombuffer((tmp_path / "stored-tiles.bin").read_bytes(), dtype="<u8")
     assert listed.tolist() == tile_ids
     assert (tmp_path / "stored-labels.pmtiles").read_bytes() == b"labels"
+    assert (tmp_path / "stored-labelled.bin").read_bytes() == b"\x01"
     project.refresh_from_db()
     assert project.build_status == ValidationProject.BuildStatus.BUILT
+
+
+def test_labelled_bits_mark_tiles_whose_interior_a_label_overlaps(tmp_path) -> None:
+    a, b, c, d = [(x, 245320) for x in range(233651, 233655)]
+    labels = _label_file(tmp_path / "labels.geojson", [b, d])
+    west, south, east, north = mercantile.bounds(*a, 19)
+    edge = tmp_path / "edge.parquet"
+    gpd.GeoDataFrame(
+        geometry=[box(east, south, east + (east - west) / 2, north)], crs="EPSG:4326"
+    ).to_parquet(edge)
+
+    bits = tasks._labelled_bits(
+        [zxy_to_tileid(19, *tile) for tile in (a, b, c, d)], [UPath(labels), UPath(edge)]
+    )
+
+    assert np.unpackbits(np.frombuffer(bits, np.uint8), bitorder="little")[:4].tolist() == [
+        0,
+        1,
+        0,
+        1,
+    ]
+
+
+def test_a_published_projects_config_changes_without_a_rebuild(client, user) -> None:
+    project = _project(user)
+
+    response = client.patch(
+        f"{URL}{project.slug}/", {"config": {"labelled_tiles_only": True}}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["config"] == {"labelled_tiles_only": True}
+    project.refresh_from_db()
+    assert project.config == {"labelled_tiles_only": True}
+    assert project.build_status == ValidationProject.BuildStatus.BUILT
+
+
+def test_config_rejects_unknown_settings(client, user) -> None:
+    project = _project(user)
+
+    response = client.patch(
+        f"{URL}{project.slug}/", {"config": {"labelled_only": True}}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert "config" in response.json()["error"]["details"]
+    project.refresh_from_db()
+    assert project.config == {}
 
 
 def test_a_build_superseded_while_running_uploads_nothing(user, tmp_path) -> None:
@@ -607,6 +677,7 @@ def test_a_build_superseded_while_running_uploads_nothing(user, tmp_path) -> Non
     )
     labels = tmp_path / "labels.pmtiles"
     labels.write_bytes(b"labels")
+    source = _label_file(tmp_path / "labels.geojson", [(233651, 245320)])
     newer = project.build_requested_at + timedelta(minutes=1)
 
     def write_imagery(_chips, target: Path) -> tuple[int, list[int]]:
@@ -615,7 +686,7 @@ def test_a_build_superseded_while_running_uploads_nothing(user, tmp_path) -> Non
         return 19, [TILE]
 
     with (
-        patch("validation.tasks._sources", return_value=(UPath(tmp_path), UPath(labels), False)),
+        patch("validation.tasks._sources", return_value=(UPath(tmp_path), [UPath(source)], False)),
         patch("validation.tasks._dataset_bundle", return_value=None),
         patch("validation.tasks._write_imagery", side_effect=write_imagery),
         patch("validation.tasks._write_labels", return_value=labels),
@@ -669,8 +740,8 @@ def test_a_broken_labels_file_fails_the_labels_build_with_its_reason(tmp_path: P
         tasks._write_labels([UPath(labels)], 19, tmp_path, {})
 
 
-@pytest.mark.parametrize("name", ["done.bin", "results.parquet"])
-def test_refreshed_files_answer_404_before_the_first_refresh(anon_client, user, name) -> None:
+@pytest.mark.parametrize("name", ["done.bin", "results.parquet", "labelled.bin"])
+def test_files_written_later_answer_404_until_they_exist(anon_client, user, name) -> None:
     _dataset(user, visibility="public")
     project = _project(user)
 
@@ -1113,6 +1184,7 @@ def test_a_single_dataset_project_copies_the_dataset_pmtiles(user, tmp_path) -> 
     bundle.mkdir()
     (bundle / "imagery.pmtiles").write_bytes(b"imagery")
     (bundle / "labels.pmtiles").write_bytes(b"labels")
+    _label_file(bundle / "labels.parquet", [(233652, 245320)])
     gpd.GeoDataFrame(
         {"chip_id": ["OAM-233652-245320-19", "OAM-233651-245320-19"]},
         geometry=[box(*mercantile.bounds(x, 245320, 19)) for x in (233652, 233651)],
@@ -1124,6 +1196,7 @@ def test_a_single_dataset_project_copies_the_dataset_pmtiles(user, tmp_path) -> 
         for key, name in [
             ("imagery_pmtiles", "imagery.pmtiles"),
             ("labels_pmtiles", "labels.pmtiles"),
+            ("labels_parquet", "labels.parquet"),
             ("tiles_parquet", "tiles.parquet"),
         ]
     }
@@ -1144,6 +1217,10 @@ def test_a_single_dataset_project_copies_the_dataset_pmtiles(user, tmp_path) -> 
     assert (tmp_path / "labels.pmtiles").read_bytes() == b"labels"
     listed = np.frombuffer((tmp_path / "tiles.bin").read_bytes(), dtype="<u8").tolist()
     assert listed == sorted(zxy_to_tileid(19, x, 245320) for x in (233651, 233652))
+    labelled = np.unpackbits(
+        np.frombuffer((tmp_path / "labelled.bin").read_bytes(), np.uint8), bitorder="little"
+    )[:2].tolist()
+    assert labelled == [int(t == zxy_to_tileid(19, 233652, 245320)) for t in listed]
     project.refresh_from_db()
     assert project.build_status == ValidationProject.BuildStatus.BUILT
 
@@ -1167,10 +1244,8 @@ def test_a_dataset_without_bundle_assets_has_no_bundle(user) -> None:
         assert tasks._dataset_bundle(project) is None
 
 
-def test_a_class_map_needs_the_bundle_labels_parquet(user) -> None:
-    project = _project(
-        user, status=ValidationProject.Status.DRAFT, class_map={"roof:material=tiles": "roof_tiles"}
-    )
+def test_a_bundle_needs_its_labels_parquet(user) -> None:
+    project = _project(user, status=ValidationProject.Status.DRAFT)
     item = MagicMock()
     item.assets = {
         key: MagicMock(href=f"s3://b/{key}")
@@ -1186,7 +1261,7 @@ def test_bundle_files_outside_the_bucket_fail_loudly(user) -> None:
     item = MagicMock()
     item.assets = {
         key: MagicMock(href=f"https://elsewhere.example/{key}")
-        for key in ("imagery_pmtiles", "labels_pmtiles", "tiles_parquet")
+        for key in ("imagery_pmtiles", "labels_pmtiles", "labels_parquet", "tiles_parquet")
     }
 
     with (
@@ -1212,6 +1287,19 @@ def test_create_keeps_a_class_map_of_declared_classes(mock_build, client, user) 
 
     assert response.status_code == 202
     assert ValidationProject.objects.get(id=response.json()["id"]).class_map == class_map
+
+
+@pytest.mark.parametrize(
+    ("config", "status"), [({"labelled_tiles_only": True}, 202), ({"labelled_only": True}, 400)]
+)
+@patch("validation.views.build_project")
+def test_create_keeps_known_config_settings(mock_build, client, user, config, status) -> None:
+    _dataset(user)
+
+    response = client.post(URL, _create_body(config=config), format="json")
+
+    assert response.status_code == status
+    assert ValidationProject.objects.filter(config=config).exists() == (status == 202)
 
 
 @pytest.mark.parametrize(
@@ -1399,8 +1487,9 @@ def test_a_bundle_project_with_a_class_map_writes_merged_labels(user, tmp_path) 
     )
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    for name in ("imagery.pmtiles", "labels.pmtiles", "labels.parquet"):
+    for name in ("imagery.pmtiles", "labels.pmtiles"):
         (bundle / name).write_bytes(name.encode())
+    _label_file(bundle / "labels.parquet", [(233651, 245320)])
     gpd.GeoDataFrame(
         {"chip_id": ["OAM-233651-245320-19"]},
         geometry=[box(*mercantile.bounds(233651, 245320, 19))],
