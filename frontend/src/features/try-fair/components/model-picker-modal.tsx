@@ -421,7 +421,11 @@ export const ModelPickerContent = ({
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <FeatureBadge
-                        label={model?.properties?.keywords[0] ?? ""}
+                        label={
+                          model.properties["fair:category"] ??
+                          model.properties.keywords[0] ??
+                          ""
+                        }
                       />
                       <ExperimentalModelBadge
                         category={model.properties["fair:category"]}
