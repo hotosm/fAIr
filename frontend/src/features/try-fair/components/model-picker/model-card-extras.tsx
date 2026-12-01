@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import bbox from "@turf/bbox";
-import { MapComponent } from "@/components/map";
-import { useMapInstance } from "@/hooks/use-map-instance";
+import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 
 const AREA_SOURCE_ID = "model-training-area";
@@ -30,7 +29,7 @@ export const hasTrainingArea = (item: BaseModelStacItem) => {
 };
 
 export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
-  const { mapContainerRef, map } = useMapInstance(false, false);
+  const { mapContainerRef, map } = useModalMap();
 
   useEffect(() => {
     const bounds = trainingAreaBounds(item);
@@ -60,17 +59,27 @@ export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
         [west, south],
         [east, north],
       ],
-      { padding: { top: 24, right: 24, bottom: 48, left: 24 }, duration: 0 },
+      { padding: 24, duration: 0 },
     );
   }, [map, item]);
 
   return (
-    <div className="pointer-events-none h-48 w-full overflow-hidden rounded-lg border border-gray-border">
-      <MapComponent
-        map={map}
-        mapContainerRef={mapContainerRef}
-        zoomControls={false}
-      />
-    </div>
+    <figure className="flex flex-col gap-1">
+      <div className="pointer-events-none h-48 w-full overflow-hidden rounded-lg border border-gray-border">
+        <div ref={mapContainerRef} className="h-full w-full" />
+      </div>
+      <figcaption className="text-right text-xs text-grey">
+        ©{" "}
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-primary"
+        >
+          OpenStreetMap
+        </a>{" "}
+        contributors
+      </figcaption>
+    </figure>
   );
 };

@@ -59,13 +59,13 @@ const Fact = ({
 }) =>
   value ? (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1 text-xs text-grey">
+      <dt className="text-xs text-grey">
         {label}
         {info && (
           <ToolTip content={info} pinOnClick>
             <button
               type="button"
-              className="inline-flex"
+              className="ml-1 inline-flex"
               aria-label={`About ${label}`}
             >
               <InfoIcon className="size-3 text-grey" />
@@ -73,9 +73,7 @@ const Fact = ({
           </ToolTip>
         )}
       </dt>
-      <dd className="truncate text-sm text-dark" title={value}>
-        {value}
-      </dd>
+      <dd className="break-words text-sm text-dark">{value}</dd>
     </div>
   ) : null;
 
@@ -186,7 +184,7 @@ export const ModelDetailsDialog = ({
             {producers.length > 0 && (
               <div className="min-w-0">
                 <dt className="text-xs text-grey">Producer</dt>
-                <dd className="truncate text-sm text-dark">
+                <dd className="break-words text-sm text-dark">
                   {producers.map((producer, index) => (
                     <span key={producer.name}>
                       {index > 0 && ", "}
