@@ -495,6 +495,54 @@ def test_category_delete_unused_ok(admin_user: OsmUser) -> None:
     assert resp.status_code == 204
 
 
+def test_category_lists_default_model(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    trees = BaseModel.objects.create(
+        name="t1", user=admin_user, category_id="trees", stac_item_id="bogota-trees"
+    )
+    Category.objects.filter(slug="trees").update(default_model=trees)
+    rows = {c["slug"]: c for c in APIClient().get("/api/v1/categories/").data["results"]}
+    assert rows["trees"]["default_model"] == "bogota-trees"
+    assert rows["roads"]["default_model"] is None
+
+
+def test_category_default_model_must_share_category(admin_user: OsmUser) -> None:
+    from django.core.exceptions import ValidationError
+
+    from modelregistry.admin import CategoryForm
+    from modelregistry.models import Category
+
+    roads = BaseModel.objects.create(name="r1", user=admin_user, category_id="roads")
+    trees = Category.objects.get(slug="trees")
+    trees.default_model = roads
+    with pytest.raises(ValidationError) as error:
+        trees.full_clean()
+    assert "default_model" in error.value.message_dict
+    assert list(CategoryForm(instance=trees).fields["default_model"].queryset) == []
+
+
+def test_deleting_default_model_clears_category_default(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    trees = BaseModel.objects.create(name="t1", user=admin_user, category_id="trees")
+    Category.objects.filter(slug="trees").update(default_model=trees)
+    trees.delete()
+    assert Category.objects.get(slug="trees").default_model is None
+
+
+def test_moving_default_model_clears_old_category_default(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    model = BaseModel.objects.create(name="t1", user=admin_user, category_id="trees")
+    Category.objects.filter(slug="trees").update(default_model=model)
+    model.save()
+    assert Category.objects.get(slug="trees").default_model == model
+    model.category_id = "roads"
+    model.save(update_fields=["category"])
+    assert Category.objects.get(slug="trees").default_model is None
+
+
 def test_stac_asset_download_redirects_to_presigned(db, settings) -> None:
     settings.S3_CLIENT = MagicMock()
     settings.BUCKET_NAME = "fair-dev"

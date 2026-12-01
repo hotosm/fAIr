@@ -39,6 +39,7 @@ export type FeatureToMapItem = {
   slug: string;
   id: number;
   description: string;
+  default_model: string | null;
   last_modified: string;
   created_at: string;
   label: string;

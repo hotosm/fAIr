@@ -134,6 +134,26 @@ export const AdvancedModelPickerContent = ({
   const { data: localModelsData, isLoading: localLoading } =
     useGetAllAPILocalModels(effectiveFeatureSlug);
 
+  const sourceChosen = useRef(false);
+  useEffect(() => {
+    if (sourceChosen.current || baseLoading || localLoading) return;
+    sourceChosen.current = true;
+    const isActive = (model: APIBaseModelItem) =>
+      model.stac_item_id === activeModelId;
+    if (
+      localModelsData?.results.some(isActive) &&
+      !baseModelsData?.results.some(isActive)
+    ) {
+      setSource("local");
+    }
+  }, [
+    baseLoading,
+    localLoading,
+    baseModelsData,
+    localModelsData,
+    activeModelId,
+  ]);
+
   const models = useMemo(() => {
     const raw =
       source === "base"

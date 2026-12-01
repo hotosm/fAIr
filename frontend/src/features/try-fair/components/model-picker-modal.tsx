@@ -97,11 +97,11 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
             <div className="flex flex-wrap items-center gap-1">
               <p className="text-grey font-semibold text-[10px] leading-tight truncate">
                 {featureDisplayName(
-                  selectedModel.properties["fair:category"] ?? "Building",
+                  selectedModel.properties["fair:category"] ?? feature,
                 )}
               </p>
               <ExperimentalModelBadge
-                category={selectedModel.properties["fair:category"]}
+                category={selectedModel.properties["fair:category"] ?? feature}
               />
             </div>
           </>

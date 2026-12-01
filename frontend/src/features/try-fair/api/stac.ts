@@ -50,9 +50,12 @@ export type CubeVariable = {
   nodata?: number | string;
 };
 
+export type MetricSpec = { key: string; name: string; description?: string };
+
 export type BaseModelStacItem = {
   id: string;
   bbox?: BBOX;
+  geometry?: GeoJSON.Geometry | null;
   type: "Feature";
   properties: {
     title: string;
@@ -73,6 +76,9 @@ export type BaseModelStacItem = {
     "fair:base_model_title"?: string;
     "fair:category": string;
     "fair:recommended_zoom"?: number;
+    "fair:metrics_spec"?: MetricSpec[];
+    "fair:metrics"?: Record<string, number | string>;
+    "fair:split_spec"?: { strategy?: string; description?: string };
     keywords: string[];
     providers: Array<{
       name: string;

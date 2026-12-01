@@ -192,15 +192,16 @@ export const TryFairDraggableGrid = ({
   const handleDragSurfacePointerMove = (
     e: React.PointerEvent<SVGPolygonElement>,
   ) => {
-    const predictionLayer =
+    const predictionLayers = (
       outputType === TryFairMapOutputType.CLUSTER
-        ? CHOROPLETH_FILL_LAYER_ID
+        ? [CHOROPLETH_FILL_LAYER_ID]
         : outputType === TryFairMapOutputType.POINTS
-          ? PREDICTION_CIRCLE_LAYER_ID
+          ? [PREDICTION_CIRCLE_LAYER_ID]
           : outputType === TryFairMapOutputType.POLYGON
-            ? PREDICTION_FILL_LAYER_ID
-            : null;
-    if (!map || !predictionLayer || !map.getLayer(predictionLayer)) {
+            ? [PREDICTION_FILL_LAYER_ID, PREDICTION_CIRCLE_LAYER_ID]
+            : []
+    ).filter((id) => map?.getLayer(id));
+    if (!map || !predictionLayers.length) {
       setHoverTooltip(null);
       return;
     }
@@ -213,7 +214,7 @@ export const TryFairDraggableGrid = ({
     const queryPoint: [number, number] = [point.x, point.y];
 
     const feature = map.queryRenderedFeatures(queryPoint, {
-      layers: [predictionLayer],
+      layers: predictionLayers,
     });
     if (!feature.length) {
       setHoverTooltip(null);

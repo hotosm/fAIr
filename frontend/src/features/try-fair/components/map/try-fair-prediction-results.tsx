@@ -154,6 +154,18 @@ export const TryFairPredictionsLayer = ({
         source: SOURCE_ID,
         paint: { "line-color": polygonColor, "line-width": 1.5 },
       });
+      map.addLayer({
+        id: CIRCLE_LAYER,
+        type: "circle",
+        source: SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 4,
+          "circle-color": circleColor,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
+        },
+      });
 
       // ── Points ───────────────────────────────────────────────────────────────
     } else if (outputType === TryFairMapOutputType.POINTS) {
@@ -298,20 +310,20 @@ export const TryFairPredictionsLayer = ({
   }, [map, outputType]);
 
   useEffect(() => {
-    const predictionLayer =
+    const predictionLayers =
       outputType === TryFairMapOutputType.POINTS
-        ? CIRCLE_LAYER
+        ? [CIRCLE_LAYER]
         : outputType === TryFairMapOutputType.POLYGON
-          ? FILL_LAYER
+          ? [FILL_LAYER, CIRCLE_LAYER]
           : null;
-    if (!map || !predictionLayer || !showFeatureDetails || !classStyle) {
+    if (!map || !predictionLayers || !showFeatureDetails || !classStyle) {
       setTooltip(null);
       return;
     }
 
     const handleMouseMove = (e: MapMouseEvent) => {
       const feature = map.queryRenderedFeatures(e.point, {
-        layers: [predictionLayer],
+        layers: predictionLayers,
       })[0];
       const rows = feature
         ? describePredictedFeature(classStyle, feature.properties ?? {})
@@ -331,12 +343,12 @@ export const TryFairPredictionsLayer = ({
       map.getCanvas().style.cursor = "";
     };
 
-    map.on("mousemove", predictionLayer, handleMouseMove);
-    map.on("mouseleave", predictionLayer, handleMouseLeave);
+    map.on("mousemove", predictionLayers, handleMouseMove);
+    map.on("mouseleave", predictionLayers, handleMouseLeave);
 
     return () => {
-      map.off("mousemove", predictionLayer, handleMouseMove);
-      map.off("mouseleave", predictionLayer, handleMouseLeave);
+      map.off("mousemove", predictionLayers, handleMouseMove);
+      map.off("mouseleave", predictionLayers, handleMouseLeave);
       map.getCanvas().style.cursor = "";
       setTooltip(null);
     };

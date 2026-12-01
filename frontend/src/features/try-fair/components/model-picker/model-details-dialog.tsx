@@ -1,8 +1,11 @@
 import { Dialog } from "@/components/ui/dialog";
+import { InfoIcon } from "@/components/ui/icons";
+import { ToolTip } from "@/components/ui/tooltip";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
 import { SHOELACE_SIZES } from "@/enums";
 import {
   getInferenceParams,
+  type BaseModelStacItem,
   type InferenceParam,
 } from "@/features/try-fair/api/stac";
 import {
@@ -11,10 +14,18 @@ import {
   getFeatureIcon,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
-import { getModelOutputType } from "@/features/try-fair/utils/common";
+import {
+  getModelOutputType,
+  hasPolygonOutput,
+} from "@/features/try-fair/utils/common";
 import { ModelLinks } from "@/features/try-fair/components/model-picker/model-links";
 import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
+import {
+  hasTrainingArea,
+  getModelMetrics,
+  TrainingAreaMap,
+} from "@/features/try-fair/components/model-picker/model-card-extras";
 
 const formatDay = (iso?: string) =>
   iso
@@ -32,10 +43,36 @@ export const listedDefaults = (params: InferenceParam[]) =>
 const humanize = (value: string) =>
   value.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-const Fact = ({ label, value }: { label: string; value?: string | null }) =>
+export const modelOutputLabel = (item: BaseModelStacItem) =>
+  item.properties.keywords.includes("point") && hasPolygonOutput(item)
+    ? "Points and polygons"
+    : humanize(String(getModelOutputType(item)));
+
+const Fact = ({
+  label,
+  value,
+  info,
+}: {
+  label: string;
+  value?: string | null;
+  info?: string;
+}) =>
   value ? (
     <div className="min-w-0">
-      <dt className="text-xs text-grey">{label}</dt>
+      <dt className="flex items-center gap-1 text-xs text-grey">
+        {label}
+        {info && (
+          <ToolTip content={info} pinOnClick>
+            <button
+              type="button"
+              className="inline-flex"
+              aria-label={`About ${label}`}
+            >
+              <InfoIcon className="size-3 text-grey" />
+            </button>
+          </ToolTip>
+        )}
+      </dt>
       <dd className="truncate text-sm text-dark" title={value}>
         {value}
       </dd>
@@ -62,6 +99,7 @@ export const ModelDetailsDialog = ({
   onUseModel: (model: APIBaseModelItem) => void;
 }) => {
   const properties = model?.stac.properties;
+  const metrics = model ? getModelMetrics(model.stac) : [];
   const category = properties?.["fair:category"] ?? model?.category ?? "";
   const FeatureIcon = getFeatureIcon(category);
   // Some models have no hyperparameters recorded; show no settings then.
@@ -116,6 +154,29 @@ export const ModelDetailsDialog = ({
             </p>
           )}
 
+          {metrics.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs text-grey">Accuracy</h4>
+              <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+                {metrics.map(({ key, name, value, description }) => (
+                  <Fact
+                    key={key}
+                    label={name}
+                    value={value}
+                    info={description}
+                  />
+                ))}
+              </dl>
+            </div>
+          )}
+
+          {hasTrainingArea(model.stac) && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs text-grey">Training area</h4>
+              <TrainingAreaMap item={model.stac} />
+            </div>
+          )}
+
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
             <Fact label="Model ID" value={model.stac_item_id} />
             <Fact
@@ -156,11 +217,7 @@ export const ModelDetailsDialog = ({
             />
             <Fact
               label="Output"
-              value={
-                properties.keywords
-                  ? humanize(String(getModelOutputType(model.stac)))
-                  : null
-              }
+              value={properties.keywords ? modelOutputLabel(model.stac) : null}
             />
             <Fact
               label="Recommended zoom"
@@ -175,6 +232,15 @@ export const ModelDetailsDialog = ({
             {getModelUsage(model).map(({ label, value }) => (
               <Fact key={label} label={label} value={value} />
             ))}
+            <Fact
+              label="Split"
+              value={
+                properties["fair:split_spec"]?.strategy
+                  ? humanize(properties["fair:split_spec"].strategy)
+                  : null
+              }
+              info={properties["fair:split_spec"]?.description}
+            />
             <Fact label="License" value={properties.license} />
             <ModelLinks item={model.stac} />
           </dl>

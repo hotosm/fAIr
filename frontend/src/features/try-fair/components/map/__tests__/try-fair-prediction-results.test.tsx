@@ -48,7 +48,12 @@ const damageStyle: PredictionClassStyle = {
 };
 
 const fakeMap = () => {
-  const layers: { id: string; paint?: Record<string, unknown> }[] = [];
+  const layers: {
+    id: string;
+    source?: string;
+    filter?: unknown;
+    paint?: Record<string, unknown>;
+  }[] = [];
   const map = {
     getStyle: () => ({}),
     getLayer: () => undefined,
@@ -91,5 +96,46 @@ describe("TryFairPredictionsLayer polygon outline", () => {
 
   it("keeps the default prediction colour without class colours", () => {
     expect(outlineColor(null)).toBe(DEFAULT_PREDICTION_COLOR);
+  });
+});
+
+describe("TryFairPredictionsLayer polygon view", () => {
+  afterEach(cleanup);
+
+  it("draws point features as circles from the same source", () => {
+    const { map, layers } = fakeMap();
+    render(
+      <TryFairPredictionsLayer
+        map={map}
+        predictions={predictions}
+        predictionBBox={[0, 0, 1, 1]}
+        outputType={TryFairMapOutputType.POLYGON}
+        classStyle={null}
+      />,
+    );
+    const circle = layers.find(
+      (layer) => layer.id === "try-fair-predictions-circle",
+    );
+    expect(circle?.source).toBe("try-fair-predictions");
+    expect(circle?.filter).toEqual(["==", ["geometry-type"], "Point"]);
+  });
+
+  it("shows feature details for polygons and points", () => {
+    const { map } = fakeMap();
+    render(
+      <TryFairPredictionsLayer
+        map={map}
+        predictions={predictions}
+        predictionBBox={[0, 0, 1, 1]}
+        outputType={TryFairMapOutputType.POLYGON}
+        classStyle={damageStyle}
+        alwaysShowFeatureDetails
+      />,
+    );
+    expect(map.on).toHaveBeenCalledWith(
+      "mousemove",
+      ["try-fair-predictions-fill", "try-fair-predictions-circle"],
+      expect.any(Function),
+    );
   });
 });

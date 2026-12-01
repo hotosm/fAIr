@@ -44,6 +44,7 @@ const buildings = [
   model("buildings-2", false, "private"),
 ];
 const trees = [model("trees-1", true)];
+const localBuildings = [model("local-buildings-1")];
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetAPIBaseModels: () => ({ data: { results: [] }, isPending: false }),
   useGetAPILocalModels: () => ({ data: { results: [] }, isPending: false }),
@@ -60,8 +61,8 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
     isLoading: false,
     isPending: false,
   }),
-  useGetAllAPILocalModels: () => ({
-    data: { results: [] },
+  useGetAllAPILocalModels: (slug: string) => ({
+    data: { results: slug === "buildings" ? localBuildings : [] },
     isLoading: false,
     isPending: false,
   }),
@@ -132,6 +133,12 @@ describe("advanced model picker", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(params.setSelectedModelId).not.toHaveBeenCalled();
+  });
+
+  it("opens on the local models when the model in use is a local model", () => {
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(card("local-buildings-1")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not pick a model when the current one is missing", () => {

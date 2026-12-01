@@ -16,7 +16,7 @@ import { ButtonVariant } from "@/enums";
 
 import {
   getAccuracyLabel,
-  getModelOutputType,
+  hasPolygonOutput,
   OUTPUT_TYPES,
   RESOLUTIONS,
 } from "@/features/try-fair/utils/common";
@@ -102,7 +102,7 @@ export const TryFairSidebar = ({
   const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
 
   const supportsPolygon = selectedModel
-    ? getModelOutputType(selectedModel) === TryFairMapOutputType.POLYGON
+    ? hasPolygonOutput(selectedModel)
     : true;
   const confidenceParam = inferenceParams.find(
     (param) => param.key === "confidence_threshold",

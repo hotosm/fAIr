@@ -11,9 +11,21 @@ from .models import BaseModel, Category, LocalModel
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    default_model = serializers.CharField(
+        source="default_model.stac_item_id", read_only=True, default=None
+    )
+
     class Meta:
         model = Category
-        fields = ["id", "slug", "label", "description", "created_at", "last_modified"]
+        fields = [
+            "id",
+            "slug",
+            "label",
+            "description",
+            "default_model",
+            "created_at",
+            "last_modified",
+        ]
         read_only_fields = ["id", "created_at", "last_modified"]
 
 

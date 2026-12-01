@@ -21,6 +21,17 @@ const catalogue = vi.hoisted(() => ({
   base: [] as BaseModelStacItem[],
   local: [] as BaseModelStacItem[],
   unpinned: [] as BaseModelStacItem[],
+  lookupLoading: false,
+  lookupFailed: false,
+  stacLoading: false,
+  categoriesLoading: false,
+  categoriesFailed: false,
+  buildingsDefault: null as string | null,
+  localRows: [] as {
+    stac_item_id: string;
+    category: string;
+    stac: BaseModelStacItem;
+  }[],
 }));
 const modelWithZoom = (zoom?: number): BaseModelStacItem => ({
   id: "recommended-model",
@@ -48,23 +59,65 @@ beforeEach(() => {
   catalogue.base = [];
   catalogue.local = [];
   catalogue.unpinned = [];
+  catalogue.localRows = [];
+  catalogue.lookupLoading = false;
+  catalogue.lookupFailed = false;
+  catalogue.stacLoading = false;
+  catalogue.categoriesLoading = false;
+  catalogue.categoriesFailed = false;
+  catalogue.buildingsDefault = null;
 });
 
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
-  useStacBaseModels: () => ({ models: catalogue.base, loading: false }),
-  useStacLocalModels: () => ({ models: catalogue.local, loading: false }),
+  useStacBaseModels: () => ({
+    models: catalogue.base,
+    loading: catalogue.stacLoading,
+  }),
+  useStacLocalModels: () => ({
+    models: catalogue.local,
+    loading: catalogue.stacLoading,
+  }),
 }));
 
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
-  useGetAllAPIBaseModels: () => ({
-    data: {
-      results: catalogue.unpinned.map((stac) => ({
-        stac_item_id: stac.id,
-        stac,
-      })),
-    },
+  useGetFeaturesToMap: () => ({
+    isPending: catalogue.categoriesLoading || catalogue.categoriesFailed,
+    errorUpdateCount: catalogue.categoriesFailed ? 1 : 0,
+    data:
+      catalogue.categoriesLoading || catalogue.categoriesFailed
+        ? undefined
+        : {
+            results: [
+              { slug: "buildings", default_model: catalogue.buildingsDefault },
+            ],
+          },
   }),
-  useGetAllAPILocalModels: () => ({ data: { results: [] } }),
+  useGetAPIBaseModelById: (id: string, enabled: boolean) => ({
+    isLoading: enabled && catalogue.lookupLoading,
+    isLoadingError: enabled && catalogue.lookupFailed,
+    isSuccess: enabled && !catalogue.lookupLoading && !catalogue.lookupFailed,
+    data:
+      enabled && !catalogue.lookupLoading
+        ? {
+            results: catalogue.unpinned
+              .filter((stac) => stac.id === id)
+              .map((stac) => ({ stac_item_id: stac.id, stac })),
+          }
+        : undefined,
+  }),
+  useGetAPILocalModelById: (id: string, enabled: boolean) => ({
+    isLoading: enabled && catalogue.lookupLoading,
+    isLoadingError: enabled && catalogue.lookupFailed,
+    isSuccess: enabled && !catalogue.lookupLoading && !catalogue.lookupFailed,
+    data:
+      enabled && !catalogue.lookupLoading
+        ? {
+            results: catalogue.localRows.filter(
+              (row) => row.stac_item_id === id,
+            ),
+          }
+        : undefined,
+  }),
 }));
 
 describe("useTryFairParams", () => {
@@ -120,6 +173,75 @@ describe("useTryFairParams", () => {
       wrapper: createWrapper(),
     });
     expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("opens the buildings category's default model on a clean visit", () => {
+    const chosen = { ...modelWithZoom(), id: "chosen-buildings" };
+    catalogue.base = [
+      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
+      chosen,
+    ];
+    catalogue.buildingsDefault = "chosen-buildings";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.selectedModel).toBe(chosen);
+    expect(result.current.modelId).toBe("chosen-buildings");
+  });
+
+  it("ignores a category default that isn't a sample", () => {
+    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = "unpinned-buildings";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("holds a clean visit until the categories load", () => {
+    catalogue.categoriesLoading = true;
+    catalogue.base = [
+      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
+    ];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.linkedModelLoading).toBe(true);
+    expect(result.current.selectedModel).toBeNull();
+  });
+
+  it("keeps the URL's model over the category default", () => {
+    const linked = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [linked, { ...modelWithZoom(), id: "chosen-buildings" }];
+    catalogue.buildingsDefault = "chosen-buildings";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+    });
+    expect(result.current.selectedModel).toBe(linked);
+  });
+
+  it("reports failed categories and keeps the fallback while they refetch", () => {
+    catalogue.categoriesFailed = true;
+    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [building];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.categoriesFailed).toBe(true);
+    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.linkedModelLoading).toBe(false);
+  });
+
+  it("does not wait on the categories when the URL names a model", () => {
+    catalogue.categoriesLoading = true;
+    catalogue.base = [
+      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
+    ];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
   });
 
   it.each([
@@ -253,6 +375,113 @@ describe("useTryFairParams", () => {
     expect(result.current.oamItemId).toBeNull();
     expect(result.current.chooseLocation).toBe(false);
     expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("takes the feature from the linked model when the URL has none", () => {
+    const tanks = {
+      ...modelWithZoom(),
+      id: "bogota-tanks",
+      properties: {
+        ...modelWithZoom().properties,
+        "fair:category": "water-tanks",
+      },
+    };
+    catalogue.base = [tanks];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "bogota-tanks" }),
+    });
+    expect(result.current.feature).toBe("water-tanks");
+    expect(result.current.urlState.feature).toBe("water-tanks");
+  });
+
+  it("finds an unpinned linked model by id and takes its feature", () => {
+    const trees = {
+      ...modelWithZoom(),
+      id: "my-trees",
+      properties: { ...modelWithZoom().properties, "fair:category": "trees" },
+    };
+    catalogue.unpinned = [trees];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.selectedModel).toBe(trees);
+    expect(result.current.feature).toBe("trees");
+  });
+
+  it("takes a pinned local model's feature from its API row", () => {
+    const { "fair:category": _category, ...properties } =
+      modelWithZoom().properties;
+    const localTrees = {
+      ...modelWithZoom(),
+      id: "local-trees",
+      properties,
+    } as BaseModelStacItem;
+    catalogue.local = [localTrees];
+    catalogue.localRows = [
+      { stac_item_id: "local-trees", category: "trees", stac: localTrees },
+    ];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "local-trees" }),
+    });
+    expect(result.current.selectedModel).toBe(localTrees);
+    expect(result.current.feature).toBe("trees");
+  });
+
+  it("reports the linked model as loading until its lookup returns", () => {
+    catalogue.lookupLoading = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelLoading).toBe(true);
+  });
+
+  it("reports a linked model whose lookup failed", () => {
+    catalogue.lookupFailed = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("failed");
+  });
+
+  it("does not report a failed category lookup for a pinned local model", () => {
+    catalogue.lookupFailed = true;
+    catalogue.local = [{ ...modelWithZoom(), id: "local-trees" }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "local-trees" }),
+    });
+    expect(result.current.linkedModelProblem).toBeNull();
+  });
+
+  it("reports a linked model id that matches no model", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        mappingMode: "advanced",
+      }),
+    });
+    expect(result.current.linkedModelProblem).toBe("not-found");
+  });
+
+  it("does not look a linked model up while the sample list is loading", () => {
+    catalogue.stacLoading = true;
+    catalogue.lookupLoading = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "bogota-trees",
+        feature: "trees",
+        mappingMode: "advanced",
+      }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
+  });
+
+  it("does not wait on a lookup for a pinned base model", () => {
+    catalogue.lookupLoading = true;
+    catalogue.base = [{ ...modelWithZoom(), id: "bogota-trees" }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "bogota-trees" }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
   });
 
   it("should hydrate parameters from URL search params", () => {

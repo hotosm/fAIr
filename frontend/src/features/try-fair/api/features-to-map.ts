@@ -1,5 +1,5 @@
 import { API_ENDPOINTS, apiClient } from "@/services";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import {
   APIBaseModelsResponse,
   FeaturesToMapResponse,
@@ -97,5 +97,34 @@ export const useGetAllAPILocalModels = (category: string, enabled = true) => {
     queryKey: ["all-api-local-models", category],
     queryFn: () => getAllAPILocalModels(category),
     enabled: enabled && Boolean(category),
+  });
+};
+
+const getAPIModelsAt = async (
+  endpoint: string,
+): Promise<APIBaseModelsResponse> => {
+  const res = await apiClient.get<APIBaseModelsResponse>(endpoint);
+  return normalizeModelIds(res.data);
+};
+
+export const useGetAPIBaseModelById = (id: string | null, enabled = true) => {
+  return useQuery({
+    queryKey: ["api-base-model-by-id", id],
+    retry: 1,
+    queryFn:
+      enabled && id
+        ? () => getAPIModelsAt(API_ENDPOINTS.GET_API_BASE_MODEL_BY_ID(id))
+        : skipToken,
+  });
+};
+
+export const useGetAPILocalModelById = (id: string | null, enabled = true) => {
+  return useQuery({
+    queryKey: ["api-local-model-by-id", id],
+    retry: 1,
+    queryFn:
+      enabled && id
+        ? () => getAPIModelsAt(API_ENDPOINTS.GET_API_LOCAL_MODEL_BY_ID(id))
+        : skipToken,
   });
 };

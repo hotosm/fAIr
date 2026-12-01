@@ -4,6 +4,7 @@ import {
   useGetAllAPILocalModels,
   useGetAPIBaseModels,
   useGetAPILocalModels,
+  useGetFeaturesToMap,
 } from "@/features/try-fair/api/features-to-map";
 import {
   getInferenceParams,
@@ -25,8 +26,8 @@ type UseImageryMappingModelOptions = {
  * Resolves the model used for a mapping run.
  *
  * Imagery mode: if the user has explicitly selected a model via the advanced
- * picker (selectedModelId), that model is used; otherwise falls back to the
- * first compatible model returned by the category APIs.
+ * picker (selectedModelId), that model is used; otherwise the category's
+ * default model when pinned, else the first compatible pinned model.
  * Demo mode: uses the model selected from the STAC catalogue.
  */
 export const useImageryMappingModel = ({
@@ -46,10 +47,20 @@ export const useImageryMappingModel = ({
     ...(pinnedBase.data?.results ?? []),
     ...(pinnedLocal.data?.results ?? []),
   ];
+  const categories = useGetFeaturesToMap();
+  const categoriesPending =
+    categories.isPending && categories.errorUpdateCount === 0;
+  const defaultModelId = categories.data?.results.find(
+    (category) => category.slug === feature,
+  )?.default_model;
+  const firstPinned = categoriesPending
+    ? undefined
+    : (pinnedModels.find((model) => model.stac_item_id === defaultModelId) ??
+      pinnedModels[0]);
   const pinnedModel =
     (selectedModelId
       ? pinnedModels.find((model) => model.stac_item_id === selectedModelId)
-      : pinnedModels[0]) ?? (!allowUnpinned ? pinnedModels[0] : undefined);
+      : firstPinned) ?? (!allowUnpinned ? firstPinned : undefined);
   const needsUnpinnedModel =
     allowUnpinned && Boolean(selectedModelId) && !pinnedModel;
   const allBase = useGetAllAPIBaseModels(
@@ -73,7 +84,7 @@ export const useImageryMappingModel = ({
     Boolean(imageryModel) ||
     (needsUnpinnedModel
       ? allBase.isSuccess && allLocal.isSuccess
-      : pinnedBase.isSuccess && pinnedLocal.isSuccess);
+      : pinnedBase.isSuccess && pinnedLocal.isSuccess && !categoriesPending);
 
   const modelForMapping = isImageryMode
     ? (imageryModel?.stac ?? null)

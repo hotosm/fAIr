@@ -406,7 +406,15 @@ class LocalModelViewSet(StacExpandMixin, ModelMetadataMixin, viewsets.ReadOnlyMo
     serializer_class = LocalModelSerializer
     permission_classes = [PublishedReadOrAuthenticatedWrite]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["status", "visibility", "category", "base_model", "is_pinned", "user"]
+    filterset_fields = [
+        "status",
+        "visibility",
+        "category",
+        "base_model",
+        "is_pinned",
+        "user",
+        "stac_item_id",
+    ]
     search_fields = ["name"]
     ordering_fields = ["created_at", "last_modified", "star_count"]
 
@@ -536,7 +544,7 @@ class BaseModelViewSet(
     serializer_class = BaseModelSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["status", "visibility", "category", "is_pinned", "user"]
+    filterset_fields = ["status", "visibility", "category", "is_pinned", "user", "stac_item_id"]
     search_fields = ["name"]
     ordering_fields = ["created_at", "last_modified", "star_count"]
 
@@ -688,7 +696,7 @@ class ArtifactPresignView(APIView):
     destroy=extend_schema(description="Delete a category (admin); blocked if a model uses it."),
 )
 class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
+    queryset = Category.objects.select_related("default_model")
     serializer_class = CategorySerializer
     lookup_field = "slug"
 

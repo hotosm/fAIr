@@ -125,6 +125,10 @@ export const getModelOutputType = (
     ? TryFairMapOutputType.POINTS
     : TryFairMapOutputType.POLYGON;
 
+export const hasPolygonOutput = (model: BaseModelStacItem): boolean =>
+  model.properties.keywords.includes("polygon") ||
+  !model.properties.keywords.includes("point");
+
 /** Tile URLs keyed by the model's input names: `pre` takes the preview's pre-event imagery, every other input `imageUri`. */
 export const getModelImagery = (
   model: BaseModelStacItem,

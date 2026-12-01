@@ -37,6 +37,7 @@ import {
   getModelDefaultResolution,
   imageryKeptOnModelSwitch,
   getModelOutputType,
+  hasPolygonOutput,
   predictErrorMessage,
 } from "@/features/try-fair/utils/common";
 import { Dialog } from "@/components/ui/dialog";
@@ -184,7 +185,27 @@ export const TryFairPage = ({
     setChooseLocation,
     isParametersDefault: hasDefaultParameters,
     resetParameters,
+    linkedModelLoading,
+    linkedModelProblem,
+    categoriesFailed,
   } = useTryFairParams();
+
+  useEffect(() => {
+    if (categoriesFailed) {
+      showErrorToast(
+        undefined,
+        "Couldn't load the model categories. Reload the page to try again.",
+      );
+    }
+  }, [categoriesFailed]);
+
+  useEffect(() => {
+    if (linkedModelProblem === "failed") {
+      showErrorToast(undefined, "Couldn't load the model in this link.");
+    } else if (linkedModelProblem === "not-found") {
+      showErrorToast(undefined, "The model in this link wasn't found.");
+    }
+  }, [linkedModelProblem]);
 
   const isChooseLocationOpen = Boolean(chooseLocation);
 
@@ -244,16 +265,18 @@ export const TryFairPage = ({
     mode === ModelType.DEMO ? (modelPreview?.pre_imagery?.url ?? null) : null;
 
   useEffect(() => {
+    if (linkedModelLoading) return;
     if (modelForMapping?.id && modelForMapping.id !== modelId) {
       setModelId(modelForMapping.id);
     }
-  }, [modelForMapping?.id, modelId, setModelId]);
+  }, [linkedModelLoading, modelForMapping?.id, modelId, setModelId]);
 
   useEffect(() => {
+    if (linkedModelLoading) return;
     if (imageryModelId && imageryModelId !== selectedModelId) {
       setSelectedModelId(imageryModelId);
     }
-  }, [imageryModelId, selectedModelId, setSelectedModelId]);
+  }, [linkedModelLoading, imageryModelId, selectedModelId, setSelectedModelId]);
 
   // applyModelSettings clears restoredSnapshot, so this holds the grid centre across a Models pick.
   const [keptView, setKeptView] = useState<{
@@ -398,7 +421,7 @@ export const TryFairPage = ({
   useEffect(() => {
     if (
       modelForMapping &&
-      getModelOutputType(modelForMapping) === TryFairMapOutputType.POINTS &&
+      !hasPolygonOutput(modelForMapping) &&
       outputType === TryFairMapOutputType.POLYGON
     ) {
       setOutputType(TryFairMapOutputType.POINTS);
@@ -646,8 +669,9 @@ export const TryFairPage = ({
   ]);
 
   // Map is off when there's no model to map with; the sidebar says why.
-  const mapUnavailableReason: MapUnavailableReason | null =
-    hasNoModelsForFeature
+  const mapUnavailableReason: MapUnavailableReason | null = linkedModelLoading
+    ? null
+    : hasNoModelsForFeature
       ? "no-model-for-feature"
       : mode === ModelType.DEMO &&
           !modelsLoading &&
@@ -658,6 +682,7 @@ export const TryFairPage = ({
         : null;
 
   const isMapButtonDisabled =
+    linkedModelLoading ||
     hasNoModelsForFeature ||
     !isDirty ||
     !latestBBox ||
@@ -883,6 +908,7 @@ export const TryFairPage = ({
           enabled={
             hasSuccessfulPrediction &&
             modelsReady &&
+            !linkedModelLoading &&
             (mode === ModelType.DEMO ||
               (Boolean(selectedImagery) && tileServiceTypeValidity.valid)) &&
             !isPredicting &&
@@ -1069,7 +1095,9 @@ export const TryFairPage = ({
               <TryFairSidebar
                 selectedModel={modelForMapping}
                 models={models}
-                modelsLoading={modelsLoading || localModelLoading}
+                modelsLoading={
+                  modelsLoading || localModelLoading || linkedModelLoading
+                }
                 onSelectModel={handleSelectModel}
                 outputType={outputType}
                 onOutputTypeChange={handleOutputTypeChange}
@@ -1122,7 +1150,9 @@ export const TryFairPage = ({
                   <TryFairSidebar
                     selectedModel={modelForMapping}
                     models={models}
-                    modelsLoading={modelsLoading || localModelLoading}
+                    modelsLoading={
+                      modelsLoading || localModelLoading || linkedModelLoading
+                    }
                     onSelectModel={handleSelectModel}
                     outputType={outputType}
                     onOutputTypeChange={handleOutputTypeChange}

@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import { hasPolygonOutput } from "@/features/try-fair/utils/common";
+
+const model = (keywords: string[]): BaseModelStacItem =>
+  ({ properties: { keywords } }) as unknown as BaseModelStacItem;
+
+describe("hasPolygonOutput()", () => {
+  it("is true for a polygon model", () => {
+    expect(hasPolygonOutput(model(["building", "polygon"]))).toBe(true);
+  });
+
+  it("is false for a point-only model", () => {
+    expect(hasPolygonOutput(model(["tree", "point"]))).toBe(false);
+  });
+
+  it("is true for a model that outputs points and polygons", () => {
+    expect(hasPolygonOutput(model(["tree", "point", "polygon"]))).toBe(true);
+  });
+});
