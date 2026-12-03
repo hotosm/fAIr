@@ -25,6 +25,7 @@ import {
 import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import {
+  formatScaled,
   hasTrainingArea,
   getModelMetrics,
   TrainingAreaMap,
@@ -180,12 +181,7 @@ export const ModelDetailsDialog = ({
             </div>
           )}
 
-          {hasTrainingArea(model.stac) && (
-            <div className="flex flex-col gap-2">
-              <h4 className="text-xs text-grey">Training area</h4>
-              <TrainingAreaMap item={model.stac} />
-            </div>
-          )}
+          {hasTrainingArea(model.stac) && <TrainingAreaMap item={model.stac} />}
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
             <Fact label="Model ID" value={model.stac_item_id} />
@@ -220,6 +216,15 @@ export const ModelDetailsDialog = ({
             )}
             <Fact label="Published by" value={model.user?.username} />
             <Fact label="Framework" value={properties["mlm:framework"]} />
+            <Fact
+              label="Parameters"
+              value={formatScaled(properties["mlm:total_parameters"])}
+            />
+            <Fact
+              label="Compute"
+              value={formatScaled(properties["fair:flops"], "FLOPs")}
+              info="Floating-point operations in the model's first prediction on its sample, batch included"
+            />
             <Fact
               label="Tasks"
               value={properties["mlm:tasks"]?.map(humanize).join(", ")}

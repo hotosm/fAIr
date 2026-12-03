@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import {
+  formatScaled,
   getModelMetrics,
+  presentSplits,
   hasTrainingArea,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
@@ -65,5 +67,42 @@ describe("hasTrainingArea()", () => {
 
   it("is false for a global footprint", () => {
     expect(hasTrainingArea(item({}, [-180, -90, 180, 90]))).toBe(false);
+  });
+});
+
+describe("formatScaled()", () => {
+  it.each([
+    [32174509, "", "32.2 M"],
+    [233656732964, "FLOPs", "233.7 GFLOPs"],
+    [1649267956224, "FLOPs", "1.6 TFLOPs"],
+    [512, "", "512"],
+    [999950, "", "1.0 M"],
+  ])("writes %d %s as %s", (value, unit, expected) => {
+    expect(formatScaled(value, unit)).toBe(expected);
+  });
+
+  it("is null without a value", () => {
+    expect(formatScaled(undefined)).toBeNull();
+  });
+});
+
+describe("presentSplits()", () => {
+  const area = (split: string): GeoJSON.Feature => ({
+    type: "Feature",
+    properties: { "ml-aoi:split": split },
+    geometry: { type: "Point", coordinates: [0, 0] },
+  });
+
+  it("lists the splits in the file in train, validate, test order", () => {
+    expect(
+      presentSplits({
+        type: "FeatureCollection",
+        features: [area("validate"), area("train")],
+      }),
+    ).toEqual(["train", "validate"]);
+  });
+
+  it("is empty before the file loads", () => {
+    expect(presentSplits(undefined)).toEqual([]);
   });
 });

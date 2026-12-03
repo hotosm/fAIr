@@ -64,6 +64,8 @@ export type BaseModelStacItem = {
     license?: string;
     "mlm:name": string;
     "mlm:architecture": string;
+    "mlm:total_parameters"?: number;
+    "fair:flops"?: number;
     "mlm:tasks": string[];
     "mlm:framework": string;
     "fair:pinned": boolean;
@@ -93,9 +95,18 @@ export type BaseModelStacItem = {
     "mlm:inference-endpoint"?: StacAsset;
     "source-code"?: StacAsset;
     readme?: StacAsset;
+    /** GeoJSON with one area per STAC ML-AOI `ml-aoi:split` value. */
+    splits?: StacAsset;
     [key: string]: StacAsset | undefined;
   };
   links?: { rel: string; href: string; title?: string }[];
+};
+
+export const fetchSplitAreas = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Split areas ${href} returned ${response.status}`);
+  return (await response.json()) as GeoJSON.FeatureCollection;
 };
 
 /** A single inference-time parameter resolved from the STAC item */
