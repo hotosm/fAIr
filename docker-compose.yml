@@ -186,6 +186,8 @@ services:
       dockerfile: Dockerfile.prod
     environment:
       VITE_FAIR_STAC_CATALOG_BASE_URL: ${VITE_FAIR_STAC_CATALOG_BASE_URL:-http://localhost:${STAC_PORT:-8082}/}
+      VITE_AUTH_PROVIDER: ${AUTH_PROVIDER:-}
+      VITE_FAIR_DEV_TOKEN: ${FAIR_DEV_TOKEN:-}
     volumes:
       - frontend_html:/frontend_html
 

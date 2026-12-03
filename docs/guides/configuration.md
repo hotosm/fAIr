@@ -37,7 +37,7 @@ With `AUTH_PROVIDER=hanko`, the `hotosm_auth` library reads the cookie, JWT and 
 | Name                     | Required                   | Default                              | Description                                                                                             |
 | ------------------------ | -------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `AUTH_PROVIDER`          | no                         | `hanko`                              | One of `hanko`, `dev`.                                                                                  |
-| `FAIR_DEV_TOKEN`         | when `AUTH_PROVIDER=dev`   | `null`                               | Static dev token. Generate with `openssl rand -hex 32`. Never commit.                                   |
+| `FAIR_DEV_TOKEN`         | when `AUTH_PROVIDER=dev`   | `null`                               | Static dev token. Generate with `openssl rand -hex 32`. Never commit. Compose builds it into the UI, which signs in with it, so anyone who can open the UI can read it. |
 | `HANKO_API_URL`          | when `AUTH_PROVIDER=hanko` | `null`                               | Hanko backend URL.                                                                                      |
 | `COOKIE_SECRET`          | when `AUTH_PROVIDER=hanko` | `null`                               | Used to verify Hanko-signed cookies. At least 32 characters.                                            |
 | `COOKIE_DOMAIN`          | no                         | inferred from `HANKO_API_URL`        | Cookie scope domain. Inferred as the last two host labels, or `localhost`.                              |

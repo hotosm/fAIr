@@ -46,6 +46,7 @@ export const HANKO_URL: string = parseStringEnv(
   ENVS.HANKO_URL,
   "https://dev.login.hotosm.org",
 );
+export const FAIR_DEV_TOKEN: string | undefined = ENVS.FAIR_DEV_TOKEN;
 export const FRONTEND_URL: string =
   typeof window !== "undefined"
     ? window.location.origin

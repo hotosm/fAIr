@@ -5,6 +5,7 @@ import {
   AUTH_PROVIDER,
   BASE_API_URL,
   DISABLE_AUTH_ON_TRY_FAIR,
+  FAIR_DEV_TOKEN,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY,
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY,
   HOT_FAIR_SESSION_REDIRECT_KEY,
@@ -57,7 +58,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [token, setToken] = useState<string | undefined>(
     AUTH_PROVIDER === "hanko" && !IS_DEV
       ? "hanko-cookie-auth"
-      : getValue(HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY),
+      : (getValue(HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY) ??
+          (AUTH_PROVIDER === "dev" ? FAIR_DEV_TOKEN : undefined)),
   );
 
   const [user, setUser] = useState<TUser | undefined>(undefined);
