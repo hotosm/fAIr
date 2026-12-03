@@ -36,20 +36,24 @@ The models available in fAIr today and those planned. "Available" names the vers
 | 19  | Roof material                  | Buildings       | Segmentation          | NAXA                             | <span class="status in-development">In development</span> |
 | 20  | Tent detection                 | Tents           | Object detection      | Community members                | <span class="status in-development">In development</span> |
 | 21  | Swimming pools                 | Swimming pools  | Object detection      | HOT                              | <span class="status in-development">In development</span> |
-| 22  | Rural roads                    | Roads           | Segmentation          | Community member                 | <span class="status planned">Planned</span>               |
-| 23  | Surface water                  | Water           | Segmentation          | Community member                 | <span class="status planned">Planned</span>               |
-| 24  | Parking spaces                 | Parking spaces  | Object detection      | HOT                              | <span class="status planned">Planned</span>               |
+| 22  | Rural roads                    | Roads           | Segmentation          | Community member                 | <span class="status in-development">In development</span> |
+| 23  | Surface water                  | Water           | Segmentation          | Catto.in                         | <span class="status in-development">In development</span> |
+| 24  | Fishing boats                  | Boats           | Object detection      | Community member                 | <span class="status planned">Planned</span>               |
+| 25  | Floodwater                     | Water           | Segmentation          | C-Earth Intelligence             | <span class="status planned">Planned</span>               |
+| 26  | Land cover (vegetation)        | Land cover      | Segmentation          | Data Science Nigeria             | <span class="status planned">Planned</span>               |
+| 27  | Buildings (DINOv3, outlines)   | Buildings       | Instance segmentation | Lund AI Society                  | <span class="status planned">Planned</span>               |
 
 The DeepForest trees model uses weights from Weecology, packaged for fAIr by HOT. The Nepal flood damage model on [Activations](../progress/activations.md#nepal-floods-2026) is a local model tuned from the building damage model, so it is not listed here. The swimming pools model builds on Mozilla AI's pretrained [swimming pool detector](https://huggingface.co/mozilla-ai/swimming-pool-detector); it is under review in [pull request 65](https://github.com/hotosm/fAIr-models/pull/65), and its item is already in the base-models STAC collection. Progress across the model pipeline is tracked on the [Milestones](../progress/milestones.md) page.
 
 ### Open geo-AI challenges
 
-Several models are being built through two open geo-AI challenges in 2026, which open model development to a wider community:
+Several models are being built through three open geo-AI challenges in 2026:
 
-- **[Omdena](https://www.omdena.com/)** (around 50 participants): trees, solar panels, bridges, roof type classification, and seagrass.
-- **[Zindi](https://zindi.africa/)**: highway segmentation, in a challenge planned to run from 13 November to 11 December 2026.
+- [Omdena](https://www.omdena.com/) (around 50 participants): trees, solar panels, bridges, roof type classification, and seagrass. Two projects run for 12 weeks from 1 October 2026 on open datasets and base models for buildings, solar panels and trees: [GeoData Scout](https://www.omdena.com/projects/geodata-scout-dataset-research-readiness-for-geospatial-ai-base-models) and [GeoBench](https://www.omdena.com/projects/geobench-foundational-model-research-benchmarking-for-geospatial-ai).
+- [Zindi](https://zindi.world/competitions/hotosm-african-highway-segmentation): highway segmentation, open from 17 November to 13 December 2026.
+- [Data Science Nigeria](https://datasciencenigeria.org/): land cover, with a focus on vegetation, from drone imagery.
 
-Contributions also come through the [open call](https://hotosm.org/en/request-for-proposals/open-call-for-earth-observation-geoai-models/) from **[HeiGIT](https://heigit.org/)** (solid waste, road surface, breeding containers), **[NAXA](https://naxa.com.np/)** (open ground, roof material), **[Togglecorp](https://togglecorp.com/)** (water storage tanks) and community members, alongside HOT's own models.
+Contributions also come through the [open call](https://hotosm.org/en/request-for-proposals/open-call-for-earth-observation-geoai-models/) from **[HeiGIT](https://heigit.org/)** (solid waste, road surface, breeding containers), **[NAXA](https://naxa.com.np/)** (open ground, roof material), **[Togglecorp](https://togglecorp.com/)** (water storage tanks), **Catto.in** (surface water), **C-Earth Intelligence** (floodwater) and community members, alongside HOT's own models.
 
 Through a fellowship with the [Lund AI Society](https://lundaisociety.com/), a student-run nonprofit, a team of students works from September 2026 to January 2027 on cleaner building outlines from the building segmentation model.
 
