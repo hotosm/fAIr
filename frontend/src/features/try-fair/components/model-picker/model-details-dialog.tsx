@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
-import { InfoIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
 import { SHOELACE_SIZES } from "@/enums";
@@ -25,10 +26,18 @@ import {
 import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import {
+  accuracyScope,
+  datasetLink,
+  describeInputs,
+  formatDuration,
   formatScaled,
+  formatSetting,
+  getTrainingSettings,
   hasTrainingArea,
   getModelMetrics,
+  LossChart,
   TrainingAreaMap,
+  TrainingDataset,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
 const formatDay = (iso?: string) =>
@@ -100,7 +109,9 @@ export const ModelDetailsDialog = ({
   onClose: () => void;
   onUseModel: (model: APIBaseModelItem) => void;
 }) => {
+  const [trainingOpen, setTrainingOpen] = useState(false);
   const properties = model?.stac.properties;
+  const dataset = model ? datasetLink(model.stac) : undefined;
   const metrics = model ? getModelMetrics(model.stac) : [];
   const category = properties?.["fair:category"] ?? model?.category ?? "";
   const FeatureIcon = getFeatureIcon(category);
@@ -157,6 +168,11 @@ export const ModelDetailsDialog = ({
                 <Fact label="License" value={getLicenseLabel(model.stac)} />
               </dl>
             )}
+            {source === "local" && properties["fair:base_model_title"] && (
+              <p className="text-sm text-dark">
+                Fine-tuned from {properties["fair:base_model_title"]}
+              </p>
+            )}
           </div>
 
           {properties.description && (
@@ -164,6 +180,35 @@ export const ModelDetailsDialog = ({
               {properties.description}
             </p>
           )}
+
+          <div className="flex flex-col gap-2">
+            <h4 className="text-xs text-grey">Imagery</h4>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+              <Fact label="Inputs" value={describeInputs(model.stac)} />
+              <Fact
+                label="Recommended zoom"
+                value={
+                  properties["fair:recommended_zoom"] != null
+                    ? String(properties["fair:recommended_zoom"])
+                    : null
+                }
+              />
+              <Fact
+                label="Resolution"
+                value={
+                  properties.gsd != null
+                    ? `${properties.gsd} m per pixel`
+                    : null
+                }
+              />
+              <Fact
+                label="Output"
+                value={
+                  properties.keywords ? modelOutputLabel(model.stac) : null
+                }
+              />
+            </dl>
+          </div>
 
           {metrics.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -178,10 +223,98 @@ export const ModelDetailsDialog = ({
                   />
                 ))}
               </dl>
+              {accuracyScope(model.stac) && (
+                <p className="text-xs text-grey">{accuracyScope(model.stac)}</p>
+              )}
             </div>
           )}
 
           {hasTrainingArea(model.stac) && <TrainingAreaMap item={model.stac} />}
+
+          {(properties["mlm:total_parameters"] != null ||
+            properties["fair:flops"] != null) && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs text-grey">Size</h4>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+                <Fact
+                  label="Parameters"
+                  value={formatScaled(properties["mlm:total_parameters"])}
+                />
+                <Fact
+                  label="Compute"
+                  value={formatScaled(properties["fair:flops"], "FLOPs")}
+                  info="Floating-point operations in the model's first prediction on its sample, batch included"
+                />
+              </dl>
+            </div>
+          )}
+
+          {source === "local" && (
+            <details
+              className="group flex flex-col gap-2"
+              onToggle={(event) => setTrainingOpen(event.currentTarget.open)}
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-grey [&::-webkit-details-marker]:hidden">
+                Training
+                <ChevronDownIcon
+                  className="size-3 shrink-0 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="mt-2 flex flex-col gap-3 rounded-lg bg-gray-white p-4">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  {dataset ? (
+                    <TrainingDataset
+                      link={dataset}
+                      datasetId={properties["fair:dataset_id"]}
+                      load={trainingOpen}
+                    />
+                  ) : (
+                    <Fact
+                      label="Dataset"
+                      value={properties["fair:dataset_id"]}
+                    />
+                  )}
+                  <Fact
+                    label="Labelled chips"
+                    value={
+                      properties["fair:labeled_chip_count"] != null
+                        ? String(properties["fair:labeled_chip_count"])
+                        : null
+                    }
+                  />
+                  <Fact
+                    label="Trained"
+                    value={[
+                      formatDay(properties["fair:training_started_at"]),
+                      properties["fair:training_duration_seconds"] != null
+                        ? formatDuration(
+                            properties["fair:training_duration_seconds"],
+                          )
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  />
+                </dl>
+                {getTrainingSettings(model.stac).length > 0 && (
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    {getTrainingSettings(model.stac).map(({ key, value }) => (
+                      <div key={key} className="flex justify-between gap-2">
+                        <dt className="truncate text-grey">{humanize(key)}</dt>
+                        <dd className="text-dark">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {model.stac.assets["training-metrics"] && (
+                  <LossChart
+                    href={model.stac.assets["training-metrics"].href}
+                  />
+                )}
+              </div>
+            </details>
+          )}
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
             <Fact label="Model ID" value={model.stac_item_id} />
@@ -217,29 +350,8 @@ export const ModelDetailsDialog = ({
             <Fact label="Published by" value={model.user?.username} />
             <Fact label="Framework" value={properties["mlm:framework"]} />
             <Fact
-              label="Parameters"
-              value={formatScaled(properties["mlm:total_parameters"])}
-            />
-            <Fact
-              label="Compute"
-              value={formatScaled(properties["fair:flops"], "FLOPs")}
-              info="Floating-point operations in the model's first prediction on its sample, batch included"
-            />
-            <Fact
               label="Tasks"
               value={properties["mlm:tasks"]?.map(humanize).join(", ")}
-            />
-            <Fact
-              label="Output"
-              value={properties.keywords ? modelOutputLabel(model.stac) : null}
-            />
-            <Fact
-              label="Recommended zoom"
-              value={
-                properties["fair:recommended_zoom"] != null
-                  ? String(properties["fair:recommended_zoom"])
-                  : null
-              }
             />
             <Fact label="Created" value={formatDay(model.created_at)} />
             <Fact label="Updated" value={formatDay(model.last_modified)} />
@@ -280,8 +392,21 @@ export const ModelDetailsDialog = ({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 {params.map(({ key, spec }) => (
                   <div key={key} className="flex justify-between gap-2">
-                    <dt className="truncate text-grey">{humanize(key)}</dt>
-                    <dd className="text-dark">{String(spec.default)}</dd>
+                    <dt className="flex min-w-0 items-center text-grey">
+                      <span className="truncate">{humanize(key)}</span>
+                      {spec.description && (
+                        <ToolTip content={spec.description} pinOnClick>
+                          <button
+                            type="button"
+                            className="ml-1 inline-flex shrink-0"
+                            aria-label={`About ${humanize(key)}`}
+                          >
+                            <InfoIcon className="size-3 text-grey" />
+                          </button>
+                        </ToolTip>
+                      )}
+                    </dt>
+                    <dd className="text-dark">{formatSetting(spec.default)}</dd>
                   </div>
                 ))}
               </dl>

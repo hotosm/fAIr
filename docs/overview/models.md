@@ -53,7 +53,7 @@ Several models are being built through three open geo-AI challenges in 2026:
 - [Zindi](https://zindi.world/competitions/hotosm-african-highway-segmentation): highway segmentation, open from 17 November to 13 December 2026.
 - [Data Science Nigeria](https://datasciencenigeria.org/): land cover, with a focus on vegetation, from drone imagery.
 
-Contributions also come through the [open call](https://hotosm.org/en/request-for-proposals/open-call-for-earth-observation-geoai-models/) from **[HeiGIT](https://heigit.org/)** (solid waste, road surface, breeding containers), **[NAXA](https://naxa.com.np/)** (open ground, roof material), **[Togglecorp](https://togglecorp.com/)** (water storage tanks), **Catto.in** (surface water), **C-Earth Intelligence** (floodwater) and community members, alongside HOT's own models.
+Contributions also come through the [open call](https://hotosm.org/en/request-for-proposals/open-call-for-earth-observation-geoai-models/) from **[HeiGIT](https://heigit.org/)** (solid waste, road surface, breeding containers), **[NAXA](https://naxa.com.np/)** (open ground, roof material), **[Togglecorp](https://togglecorp.com/)** (water storage tanks), **[Catto.in](https://www.catto.in/)** (surface water), **[C-Earth Intelligence](https://www.c-earthintelligence.com/)** (floodwater) and community members, alongside HOT's own models.
 
 Through a fellowship with the [Lund AI Society](https://lundaisociety.com/), a student-run nonprofit, a team of students works from September 2026 to January 2027 on cleaner building outlines from the building segmentation model.
 

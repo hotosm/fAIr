@@ -3,8 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
+import { API_ENDPOINTS, apiClient } from "@/services";
 import {
   fetchSplitAreas,
+  fetchStacAssets,
+  fetchTrainingMetrics,
   type BaseModelStacItem,
 } from "@/features/try-fair/api/stac";
 
@@ -39,6 +42,56 @@ export const formatScaled = (value: number | undefined, unit = "") => {
   const number = scale === 1 ? String(value) : (value / scale).toFixed(1);
   return `${number} ${prefix}${unit}`.trim();
 };
+
+/** A setting value to two significant digits, such as 0.9626 as "0.96"; whole numbers print as they are. */
+export const formatSetting = (value: number | string | boolean) =>
+  typeof value === "number" && !Number.isInteger(value)
+    ? String(Number(value.toPrecision(2)))
+    : String(value);
+
+export const formatDuration = (seconds: number) => {
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
+
+/** Sample counts per `ml-aoi:split` value from the run's `fair:split` summary. */
+export const splitCounts = (
+  item: BaseModelStacItem,
+): Partial<Record<keyof typeof SPLIT_COLORS, number>> => {
+  const split = item.properties["fair:split"];
+  return {
+    train: split?.train_count,
+    validate: split?.val_count,
+    test: split?.test_count,
+  };
+};
+
+/** The split the accuracy comes from: test when the run held one out, otherwise validation. */
+export const accuracyScope = (item: BaseModelStacItem) => {
+  const { validate, test } = splitCounts(item);
+  if (test) return `Measured on the test split (${test} samples)`;
+  if (validate) return `Measured on the validation split (${validate} samples)`;
+  return null;
+};
+
+export const describeInputs = (item: BaseModelStacItem) => {
+  const inputs = item.properties["mlm:input"] ?? [];
+  if (inputs.length === 0) return null;
+  const bands = inputs[0].bands?.length;
+  const names = inputs.map(({ name }) => name).join(", ");
+  return bands ? `${names}, ${bands} bands` : names;
+};
+
+export const getTrainingSettings = (item: BaseModelStacItem) =>
+  Object.entries(item.properties["mlm:hyperparameters"] ?? {})
+    .filter(([key]) => key.startsWith("training."))
+    .map(([key, value]) => ({
+      key: key.replace("training.", ""),
+      value: String(value),
+    }));
 
 const formatMetric = (value: number | string) =>
   typeof value === "number" ? value.toFixed(3) : value;
@@ -151,6 +204,8 @@ export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
                     aria-hidden="true"
                   />
                   {SPLIT_LABELS[split]}
+                  {splitCounts(item)[split] != null &&
+                    ` (${splitCounts(item)[split]})`}
                 </li>
               ))}
             </ul>
@@ -171,6 +226,184 @@ export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
           </span>
         </figcaption>
       </figure>
+    </div>
+  );
+};
+
+const CHART = { left: 40, right: 590, top: 10, bottom: 118 };
+
+/** Chart coordinates for per-epoch losses, both series on one y-scale. */
+export const lossChartPoints = (series: number[][]) => {
+  const values = series.flat();
+  const low = Math.min(...values);
+  const span = Math.max(...values) - low || 1;
+  const digits = Math.max(2, 1 - Math.floor(Math.log10(span / 2)));
+  const epochs = Math.max(...series.map((losses) => losses.length));
+  const x = (index: number) =>
+    CHART.left + ((CHART.right - CHART.left) * index) / Math.max(epochs - 1, 1);
+  const y = (value: number) =>
+    CHART.bottom - ((CHART.bottom - CHART.top) * (value - low)) / span;
+  return {
+    lines: series.map((losses) =>
+      losses.map((loss, index) => `${x(index)},${y(loss)}`).join(" "),
+    ),
+    ticks: [low, low + span / 2, low + span].map((value) => ({
+      label: value.toFixed(digits),
+      y: y(value),
+    })),
+    epochs: Array.from({ length: epochs }, (_, index) => ({
+      label: String(index + 1),
+      x: x(index),
+    })).filter((_, index) => index % Math.ceil(epochs / 10) === 0),
+  };
+};
+
+export const LossChart = ({ href }: { href: string }) => {
+  const { data, isError } = useQuery({
+    queryKey: ["model-training-metrics", href],
+    queryFn: ({ signal }) => fetchTrainingMetrics(href, signal),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (isError)
+    return (
+      <p className="text-xs text-grey">Loss history could not be loaded</p>
+    );
+  if (!data || data.train_loss.length < 2 || data.val_loss.length < 2)
+    return null;
+  const { lines, ticks, epochs } = lossChartPoints([
+    data.train_loss,
+    data.val_loss,
+  ]);
+  return (
+    <figure className="flex flex-col gap-1">
+      <svg
+        viewBox="0 0 600 140"
+        className="w-full"
+        role="img"
+        aria-label={`Train and validation loss over ${data.train_loss.length} epochs`}
+      >
+        {ticks.map(({ label, y }, index) => (
+          <g key={index}>
+            <line
+              x1={CHART.left}
+              x2={CHART.right}
+              y1={y}
+              y2={y}
+              className="stroke-gray-border"
+            />
+            <text
+              x={CHART.left - 4}
+              y={y + 3}
+              textAnchor="end"
+              className="fill-grey text-[11px]"
+            >
+              {label}
+            </text>
+          </g>
+        ))}
+        {epochs.map(({ label, x }) => (
+          <text
+            key={label}
+            x={x}
+            y={136}
+            textAnchor="middle"
+            className="fill-grey text-[11px]"
+          >
+            {label}
+          </text>
+        ))}
+        {lines.map((points, index) => (
+          <polyline
+            key={index}
+            points={points}
+            fill="none"
+            strokeWidth={1.8}
+            stroke={index === 0 ? SPLIT_COLORS.train : SPLIT_COLORS.validate}
+          />
+        ))}
+      </svg>
+      <figcaption className="flex gap-3 text-xs text-grey">
+        {[
+          ["Train loss", SPLIT_COLORS.train],
+          ["Validation loss", SPLIT_COLORS.validate],
+        ].map(([label, color]) => (
+          <span key={label} className="flex items-center gap-1">
+            <span
+              className="inline-block size-2.5 rounded-sm"
+              style={{ backgroundColor: color }}
+              aria-hidden="true"
+            />
+            {label}
+          </span>
+        ))}
+        <span className="ml-auto">Epoch</span>
+      </figcaption>
+    </figure>
+  );
+};
+
+/** The `derived_from` link to the dataset a local model trained on. */
+export const datasetLink = (item: BaseModelStacItem) =>
+  item.links?.find(
+    ({ rel, href }) =>
+      rel === "derived_from" && href.includes("/collections/datasets/"),
+  );
+
+export const TrainingDataset = ({
+  link,
+  datasetId,
+  load,
+}: {
+  link: NonNullable<ReturnType<typeof datasetLink>>;
+  datasetId?: string;
+  load: boolean;
+}) => {
+  const stacId = link.href.split("/").pop();
+  const access = useQuery({
+    queryKey: ["model-dataset-access", stacId],
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<{
+        results: { stac_id: string }[];
+      }>(API_ENDPOINTS.GET_TRAINING_DATASETS_V2, {
+        params: { search: stacId },
+        signal,
+      });
+      return data.results.some((dataset) => dataset.stac_id === stacId);
+    },
+    enabled: load && !!stacId,
+    retry: false,
+  });
+  const { data: assets, isError } = useQuery({
+    queryKey: ["model-dataset-assets", link.href],
+    queryFn: ({ signal }) => fetchStacAssets(link.href, signal),
+    enabled: load && access.data === true,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const name = link.title ?? datasetId ?? link.href;
+  const download = access.data ? assets?.download?.href : undefined;
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-grey">Dataset</dt>
+      <dd className="break-words text-sm text-dark">
+        {download ? (
+          <a
+            href={download}
+            title="Download dataset (zip)"
+            className="underline hover:text-primary"
+          >
+            {name}
+          </a>
+        ) : (
+          name
+        )}
+        {(isError ||
+          access.isError ||
+          (access.data && assets && !assets.download)) && (
+          <span className="block text-xs text-grey">Download unavailable</span>
+        )}
+      </dd>
     </div>
   );
 };

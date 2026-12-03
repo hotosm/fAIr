@@ -70,7 +70,7 @@ export type BaseModelStacItem = {
     "mlm:framework": string;
     "fair:pinned": boolean;
     "mlm:hyperparameters": Record<string, string | number | boolean>;
-    "mlm:input": { name: string }[];
+    "mlm:input": { name: string; bands?: unknown[] }[];
     "mlm:output"?: ModelOutput[];
     "cube:variables"?: Record<string, CubeVariable>;
     "fair:hyperparameters_spec": HyperParamSpec[];
@@ -78,9 +78,20 @@ export type BaseModelStacItem = {
     "fair:base_model_title"?: string;
     "fair:category": string;
     "fair:recommended_zoom"?: number;
+    /** STAC common metadata: ground resolution of the training imagery, in metres per pixel. */
+    gsd?: number;
     "fair:metrics_spec"?: MetricSpec[];
     "fair:metrics"?: Record<string, number | string>;
     "fair:split_spec"?: { strategy?: string; description?: string };
+    "fair:split"?: {
+      train_count?: number;
+      val_count?: number;
+      test_count?: number;
+    };
+    "fair:dataset_id"?: string;
+    "fair:labeled_chip_count"?: number;
+    "fair:training_started_at"?: string;
+    "fair:training_duration_seconds"?: number;
     keywords: string[];
     providers: Array<{
       name: string;
@@ -107,6 +118,33 @@ export const fetchSplitAreas = async (href: string, signal: AbortSignal) => {
   if (!response.ok)
     throw new Error(`Split areas ${href} returned ${response.status}`);
   return (await response.json()) as GeoJSON.FeatureCollection;
+};
+
+export const fetchStacAssets = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`STAC item ${href} returned ${response.status}`);
+  return ((await response.json()) as Pick<BaseModelStacItem, "assets">).assets;
+};
+
+/** Per-epoch losses in a local model's `training-metrics` asset. */
+export type TrainingMetrics = {
+  epochs: number[];
+  train_loss: number[];
+  val_loss: number[];
+};
+
+export const fetchTrainingMetrics = async (
+  href: string,
+  signal: AbortSignal,
+) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Training metrics ${href} returned ${response.status}`);
+  const metrics = await response.json();
+  if (!Array.isArray(metrics.train_loss) || !Array.isArray(metrics.val_loss))
+    throw new Error(`Training metrics ${href} lack train_loss or val_loss`);
+  return metrics as TrainingMetrics;
 };
 
 /** A single inference-time parameter resolved from the STAC item */

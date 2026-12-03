@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import {
+  accuracyScope,
+  datasetLink,
+  describeInputs,
+  formatDuration,
   formatScaled,
+  formatSetting,
+  getTrainingSettings,
+  lossChartPoints,
   getModelMetrics,
   presentSplits,
   hasTrainingArea,
@@ -104,5 +111,147 @@ describe("presentSplits()", () => {
 
   it("is empty before the file loads", () => {
     expect(presentSplits(undefined)).toEqual([]);
+  });
+});
+
+describe("formatSetting()", () => {
+  it.each([
+    [0.9626, "0.96"],
+    [2.6465, "2.6"],
+    [0.00005, "0.00005"],
+    [1500, "1500"],
+    ["hot_global", "hot_global"],
+    [true, "true"],
+  ])("prints %s as %s", (value, expected) => {
+    expect(formatSetting(value)).toBe(expected);
+  });
+});
+
+describe("formatDuration()", () => {
+  it.each([
+    [37.4, "37 s"],
+    [600, "10 min"],
+    [5400, "1 h 30 min"],
+  ])("prints %s seconds as %s", (seconds, expected) => {
+    expect(formatDuration(seconds)).toBe(expected);
+  });
+});
+
+describe("accuracyScope()", () => {
+  it("names the test split when the run held one out", () => {
+    expect(
+      accuracyScope(item({ "fair:split": { val_count: 8, test_count: 5 } })),
+    ).toBe("Measured on the test split (5 samples)");
+  });
+
+  it("names the validation split without a test split", () => {
+    expect(accuracyScope(item({ "fair:split": { val_count: 8 } }))).toBe(
+      "Measured on the validation split (8 samples)",
+    );
+  });
+
+  it("is null without split counts", () => {
+    expect(accuracyScope(item({}))).toBeNull();
+  });
+});
+
+describe("describeInputs()", () => {
+  it("lists the input names with the band count", () => {
+    expect(
+      describeInputs(
+        item({
+          "mlm:input": [
+            { name: "pre", bands: ["r", "g", "b"] },
+            { name: "post", bands: ["r", "g", "b"] },
+          ],
+        }),
+      ),
+    ).toBe("pre, post, 3 bands");
+  });
+
+  it("is null without inputs", () => {
+    expect(describeInputs(item({ "mlm:input": [] }))).toBeNull();
+  });
+});
+
+describe("getTrainingSettings()", () => {
+  it("keeps only training settings, without their prefix", () => {
+    expect(
+      getTrainingSettings(
+        item({
+          "mlm:hyperparameters": {
+            "training.epochs": 15,
+            "training.learning_rate": 0.000123456,
+            "inference.confidence_threshold": 0.4371,
+          },
+        }),
+      ),
+    ).toEqual([
+      { key: "epochs", value: "15" },
+      { key: "learning_rate", value: "0.000123456" },
+    ]);
+  });
+});
+
+describe("lossChartPoints()", () => {
+  it("puts the lowest loss at the bottom and the highest at the top", () => {
+    const { lines } = lossChartPoints([
+      [2, 1],
+      [1.5, 1.5],
+    ]);
+    expect(lines[0]).toBe("40,10 590,118");
+    expect(lines[1]).toBe("40,64 590,64");
+  });
+
+  it("numbers one tick per epoch", () => {
+    const { epochs } = lossChartPoints([[3, 2, 1]]);
+    expect(epochs.map(({ label }) => label)).toEqual(["1", "2", "3"]);
+  });
+
+  it("labels every fifth epoch of 50", () => {
+    const { epochs } = lossChartPoints([
+      Array.from({ length: 50 }, (_, i) => i),
+    ]);
+    expect(epochs.map(({ label }) => label)).toEqual([
+      "1",
+      "6",
+      "11",
+      "16",
+      "21",
+      "26",
+      "31",
+      "36",
+      "41",
+      "46",
+    ]);
+  });
+
+  it("gives distinct tick labels to a nearly flat loss", () => {
+    const { ticks } = lossChartPoints([[0.5001, 0.5004]]);
+    expect(new Set(ticks.map(({ label }) => label)).size).toBe(3);
+  });
+});
+
+describe("datasetLink()", () => {
+  it("picks the dataset among the derived_from links", () => {
+    const dataset = {
+      rel: "derived_from",
+      href: "https://stac.example/collections/datasets/items/abc",
+      title: "Freetown buildings",
+    };
+    const model = {
+      links: [
+        {
+          rel: "derived_from",
+          href: "https://stac.example/collections/base-models/items/dino",
+        },
+        dataset,
+      ],
+    } as unknown as BaseModelStacItem;
+    expect(datasetLink(model)).toBe(dataset);
+  });
+
+  it("is undefined without a dataset link", () => {
+    expect(datasetLink({} as BaseModelStacItem)).toBeUndefined();
   });
 });
