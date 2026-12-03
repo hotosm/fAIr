@@ -18,7 +18,10 @@ import {
   getModelOutputType,
   hasPolygonOutput,
 } from "@/features/try-fair/utils/common";
-import { ModelLinks } from "@/features/try-fair/components/model-picker/model-links";
+import {
+  getLicenseLabel,
+  ModelLinks,
+} from "@/features/try-fair/components/model-picker/model-links";
 import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import {
@@ -144,6 +147,15 @@ export const ModelDetailsDialog = ({
                 <StarredIcon />({model.star_count})
               </span>
             </div>
+            {(properties["mlm:architecture"] || properties.license) && (
+              <dl className="grid grid-cols-2 gap-x-4">
+                <Fact
+                  label="Architecture"
+                  value={properties["mlm:architecture"]}
+                />
+                <Fact label="License" value={getLicenseLabel(model.stac)} />
+              </dl>
+            )}
           </div>
 
           {properties.description && (
@@ -207,7 +219,6 @@ export const ModelDetailsDialog = ({
               </div>
             )}
             <Fact label="Published by" value={model.user?.username} />
-            <Fact label="Architecture" value={properties["mlm:architecture"]} />
             <Fact label="Framework" value={properties["mlm:framework"]} />
             <Fact
               label="Tasks"
@@ -239,7 +250,6 @@ export const ModelDetailsDialog = ({
               }
               info={properties["fair:split_spec"]?.description}
             />
-            <Fact label="License" value={properties.license} />
             <ModelLinks item={model.stac} />
           </dl>
 

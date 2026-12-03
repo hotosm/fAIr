@@ -62,3 +62,26 @@ describe.each([
     expect(allUrl.searchParams.get("category")).toBe("buildings");
   });
 });
+
+describe.each([
+  ["base", getAllAPIBaseModels],
+  ["local", getAllAPILocalModels],
+] as const)("%s models with no STAC item yet", (_, fetchModels) => {
+  it("leaves out registry rows with no STAC item yet", async () => {
+    get.mockResolvedValue({
+      data: {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          { stac_item_id: "", stac: null },
+          { stac_item_id: "listed", stac: { properties: { title: "Listed" } } },
+        ],
+      },
+    });
+    const response = await fetchModels("buildings");
+    expect(response.results.map((model) => model.stac_item_id)).toEqual([
+      "listed",
+    ]);
+  });
+});

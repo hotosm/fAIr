@@ -7,15 +7,17 @@ import {
 
 // Expanded API STAC metadata can omit its top-level ID. Selection and URL
 // state use that ID, so restore it from the registry's canonical pointer.
+// Rows still registering or failed have stac: null and are dropped.
 const normalizeModelIds = (
   data: APIBaseModelsResponse,
 ): APIBaseModelsResponse => ({
   ...data,
-  results: data.results.map((model) =>
-    model.stac
-      ? { ...model, stac: { ...model.stac, id: model.stac_item_id } }
-      : model,
-  ),
+  results: data.results
+    .filter((model) => model.stac)
+    .map((model) => ({
+      ...model,
+      stac: { ...model.stac, id: model.stac_item_id },
+    })),
 });
 
 const getFeaturesToMap = async (): Promise<FeaturesToMapResponse> => {

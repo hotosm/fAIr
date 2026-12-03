@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
-import { getModelLinks } from "@/features/try-fair/components/model-picker/model-links";
+import {
+  getLicenseLabel,
+  getModelLinks,
+} from "@/features/try-fair/components/model-picker/model-links";
 import {
   formatRuns,
   getModelUsage,
@@ -123,5 +126,51 @@ describe("formatRuns", () => {
     expect(
       formatRuns(model({ prediction_runs: 2000, map_request_count: 500 })),
     ).toBe(`${(2500).toLocaleString()} runs`);
+  });
+});
+
+describe("getLicenseLabel", () => {
+  const dinoLinks = [
+    { rel: "self", href: "https://stac.example/items/damage" },
+    {
+      rel: "license",
+      href: "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      title:
+        "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International",
+    },
+    {
+      rel: "license",
+      href: "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
+      title: "DINOv3 License",
+    },
+  ];
+
+  it("names an 'other' license by its license link titles", () => {
+    expect(
+      getLicenseLabel({
+        links: dinoLinks,
+        properties: { license: "other" },
+      } as unknown as Parameters<typeof getLicenseLabel>[0]),
+    ).toBe(
+      "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International, DINOv3 License",
+    );
+  });
+
+  it("keeps an SPDX license as it is", () => {
+    expect(
+      getLicenseLabel({
+        links: dinoLinks,
+        properties: { license: "Apache-2.0" },
+      } as unknown as Parameters<typeof getLicenseLabel>[0]),
+    ).toBe("Apache-2.0");
+  });
+
+  it("keeps 'other' when no license link has a title", () => {
+    expect(
+      getLicenseLabel({
+        links: [{ rel: "license", href: "https://example.org/license" }],
+        properties: { license: "other" },
+      } as unknown as Parameters<typeof getLicenseLabel>[0]),
+    ).toBe("other");
   });
 });
