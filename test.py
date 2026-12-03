@@ -36,7 +36,7 @@ IMAGERY = (
 )
 BASE_MODEL_ITEM_URL = (
     "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop"
-    "/models/sklearn_rgb_segmentation/stac-item.json"
+    "/models/dinov3s_buildings/stac-item.json"
 )
 WORKER_LOGS = (
     "see `docker compose logs worker`, or on staging"
@@ -220,6 +220,7 @@ def submit_training(fair: Fair, ctx: dict) -> str:
             "base_model_stac_id": ctx["base_model_stac_id"],
             "dataset_stac_id": ctx["dataset_stac_id"],
             "model_name": ctx["model_name"],
+            "overrides": {"epochs": 1, "tune_postprocess_trials": 5},
         },
     )
     ctx["training_id"] = run["id"]

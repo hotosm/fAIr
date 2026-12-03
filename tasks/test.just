@@ -6,7 +6,7 @@ e2e *args:
     ns=fair-staging
     api="${FAIR_API:-https://stage.ai.hotosm.org}"
     # The base model test.py registers, as a Knative service name.
-    ksvc=sklearn-rgb-segmentation
+    ksvc=dinov3s-buildings
 
     echo "== cluster checks"
     kubectl -n argocd get applications --no-headers -o custom-columns=APP:.metadata.name,HEALTH:.status.health.status \

@@ -25,7 +25,7 @@ Each site's `config.js` names its API in `VITE_BASE_API_URL`.
 
 ## Automated API run
 
-`test.py` runs before the manual checks: `uv run test.py` on a local stack, `just test e2e` on staging. It registers `sklearn-rgb-segmentation`, builds a dataset, trains, promotes and predicts, and on staging also calls the live Knative service. It stops at the first failure. Dev lacks a recipe for it, so dev QA starts at the base model registration. See [Test the whole flow](../guides/run-locally.md#test-the-whole-flow).
+`test.py` runs before the manual checks: `uv run test.py` on a local stack, `just test e2e` on staging. It registers `dinov3s-buildings`, builds a dataset, trains, promotes and predicts, and on staging also calls the live Knative service. It stops at the first failure. Dev lacks a recipe for it, so dev QA starts at the base model registration. See [Test the whole flow](../guides/run-locally.md#test-the-whole-flow).
 
 ## Base model registration
 
@@ -88,8 +88,7 @@ The flow runs for each model in the [model matrix](#model-matrix) that supports 
 | `solid-waste` | `yolo_swag_waste_grid_segmentation` | Yes | Yes | Yes |
 | `building-damage` | `dinov3-damage` | Yes | Yes, with `post` and `pre` imagery | Not on dev, where the 8 GiB step limit stops it |
 | `building-damage` | `nepal-flood-damage` (dev only) | Yes | No, it lacks a batch runtime | No |
-| `buildings` | `dinov3s-buildings` | Yes | Yes | Yes |
-| `buildings` | `sklearn-rgb-segmentation`, the test model `test.py` registers | Yes | Yes | Yes |
+| `buildings` | `dinov3s-buildings`, the test model `test.py` registers | Yes | Yes | Yes |
 
 The standard training run uses `deepforest-tree` in Freetown (around -13.298, 8.494, zoom 20), labels from OSM `natural=tree`, and `model_name` `qa-freetown-trees-test`, which belongs to the QA test account.
 
