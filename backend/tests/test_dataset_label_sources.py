@@ -267,6 +267,7 @@ def _materialize(dataset: Dataset, **sources) -> object:
             class_property=sources.get("class_property", "class"),
             bundle_dir=Path("unused"),
             imagery_quality="high",
+            tile_size=None,
         )
     return built
 
@@ -642,6 +643,7 @@ def test_materialize_hands_the_downloaded_chips_and_label_properties_to_the_bund
             class_property="damage",
             bundle_dir=Path("out"),
             imagery_quality="lossless",
+            tile_size=None,
         )
 
     chips_by_input, features, properties, out, quality = write.call_args.args

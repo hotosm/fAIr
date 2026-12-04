@@ -49,6 +49,18 @@ class PredictionSubmitSerializer(serializers.Serializer):
     )
     geometry = serializers.JSONField(required=False)
     zoom = serializers.IntegerField(min_value=MIN_ZOOM, max_value=MAX_ZOOM)
+    tile_size = serializers.IntegerField(
+        required=False,
+        min_value=settings.TILE_SIZE_MIN,
+        max_value=settings.TILE_SIZE_MAX,
+        help_text=(
+            "Tile width and height in pixels, added to each imagery URL as tilesize, which "
+            "TiTiler 2.0 and later support. Without it, the run uses the chip size recorded on "
+            "the model's training dataset, or else the tile server's size, which is 512 px for a "
+            "TiTiler 2.0 or later TileJSON URL. Whenever a size is set, the run fails if a tile "
+            "has another size or an imagery URL already sets tilesize."
+        ),
+    )
     params = serializers.DictField(required=False, default=dict)
     description = serializers.CharField(required=False, allow_blank=True, default="")
 
@@ -175,6 +187,7 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "image_uri",
             "geometry",
             "zoom",
+            "tile_size",
             "params",
             "visibility",
             "description",
@@ -191,6 +204,7 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "id",
             "zenml_run_id",
             "imagery",
+            "tile_size",
             "model_name",
             "category",
             "status",

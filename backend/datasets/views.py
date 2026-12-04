@@ -282,6 +282,7 @@ class DatasetViewSet(
                     labels_file_uri=labels_file_uri,
                     class_property=payload["class_property"],
                     imagery_quality=payload["imagery_quality"],
+                    tile_size=payload.get("tile_size"),
                 )
         except Exception:
             if labels_file_uri:

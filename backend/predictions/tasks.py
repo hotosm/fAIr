@@ -12,7 +12,13 @@ from django.utils import timezone
 from django_tasks import task
 from upath import UPath
 
-from shared.chips import chip_files, chips_every_input_has, upload_chips
+from shared.chips import (
+    chip_files,
+    chips_every_input_has,
+    require_tile_size,
+    upload_chips,
+    with_tile_size,
+)
 from shared.enums import PipelineRunStatus
 from shared.integrations.zenml import for_user
 from shared.run_endpoints import RUN_GONE_ERROR, run_failure_reason, run_is_gone
@@ -154,6 +160,7 @@ def materialize_prediction_input(prediction: Prediction) -> dict[str, str]:
 
     imagery: dict[str, str] = prediction.imagery  # type: ignore[assignment]
     zoom: int = int(prediction.zoom)
+    tile_size: int | None = prediction.tile_size  # type: ignore[assignment]
     geometry: dict = prediction.geometry  # type: ignore[assignment]
 
     tile_count = len(get_tiles(zoom=zoom, geojson=geometry, within=True))
@@ -164,7 +171,9 @@ def materialize_prediction_input(prediction: Prediction) -> dict[str, str]:
     }
     with tempfile.TemporaryDirectory(prefix=f"fair-predict-{prediction.id}-") as tmp:
         downloads = {
-            name: _download_input_tiles(url, zoom, geometry, tile_count, Path(tmp) / name)
+            name: _download_input_tiles(
+                url, zoom, tile_size, geometry, tile_count, Path(tmp) / name
+            )
             for name, url in imagery.items()
         }
         shared = chips_every_input_has(downloads, f"Prediction {prediction.id}")
@@ -183,14 +192,14 @@ def materialize_prediction_input(prediction: Prediction) -> dict[str, str]:
 
 
 def _download_input_tiles(
-    url: str, zoom: int, geometry: dict, tile_count: int, local_dir: Path
+    url: str, zoom: int, tile_size: int | None, geometry: dict, tile_count: int, local_dir: Path
 ) -> dict[str, Path]:
     """Download the tiles within `geometry` from `url`; returns each file by its relative path."""
     from geomltoolkits.downloader.tms import download_tiles
 
     local_chips = asyncio.run(
         download_tiles(
-            tms=url,
+            tms=with_tile_size(url, tile_size),
             zoom=zoom,
             out=str(local_dir),
             geojson=geometry,
@@ -201,4 +210,6 @@ def _download_input_tiles(
             max_failures=tile_count - 1,
         )
     )
-    return chip_files(Path(local_chips))
+    files = chip_files(Path(local_chips))
+    require_tile_size(files, tile_size, url)
+    return files

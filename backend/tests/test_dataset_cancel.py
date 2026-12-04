@@ -161,6 +161,7 @@ def test_a_build_cancelled_during_an_aoi_stops_before_its_labels(mock_upload, bu
             class_property="class",
             bundle_dir=Path("unused"),
             imagery_quality="high",
+            tile_size=None,
         )
 
     labels.assert_not_called()

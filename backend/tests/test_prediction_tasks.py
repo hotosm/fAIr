@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.conf import settings
 from django.db import connection, connections
 from django.test import override_settings
 from django_tasks_db.models import DBTaskResult
@@ -13,6 +14,7 @@ from fair.zenml.runs import LogEntry
 
 from predictions.tasks import (
     MAX_POST_RUN_ATTEMPTS,
+    _download_input_tiles,
     materialize_prediction_input,
     submit_prediction,
     sync_prediction_status,
@@ -93,6 +95,48 @@ def test_tilejson_input_requests_tilejson_resolution_and_at_least_one_tile(
 
     assert requested["is_tilejson"] is True
     assert requested["max_failures"] == 3
+
+
+def test_a_tile_size_is_requested_from_the_tile_server(prediction: Prediction) -> None:
+    prediction.tile_size = settings.TILE_SIZE_MIN
+    requested: dict = {}
+
+    async def download_tiles(**kwargs) -> str:
+        requested.update(kwargs)
+        raise _DownloadRequested
+
+    with (
+        patch("geomltoolkits.downloader.tms.download_tiles", download_tiles),
+        pytest.raises(_DownloadRequested),
+    ):
+        materialize_prediction_input(prediction)
+
+    assert requested["tms"] == f"{_TILEJSON_URL}&tilesize={settings.TILE_SIZE_MIN}"
+    assert requested["is_tilejson"] is True
+
+
+def test_a_tile_of_another_size_fails_the_prediction_download(tmp_path: Path) -> None:
+    import mercantile
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_bounds
+
+    size = settings.TILE_SIZE_MIN
+    chips = tmp_path / "chips"
+    chips.mkdir()
+    profile = {"driver": "GTiff", "width": size, "height": size, "count": 3, "dtype": "uint8"}
+    profile |= {"crs": "EPSG:4326", "transform": from_bounds(*mercantile.bounds(1, 2, 19), size, size)}
+    with rasterio.open(chips / "OAM-1-2-19.tif", "w", **profile) as chip:
+        chip.write(np.zeros((3, size, size), dtype="uint8"))
+
+    async def download_tiles(**kwargs) -> str:
+        return str(chips)
+
+    with (
+        patch("geomltoolkits.downloader.tms.download_tiles", download_tiles),
+        pytest.raises(RuntimeError, match=f"not {size * 2}x{size * 2}"),
+    ):
+        _download_input_tiles(_TILEJSON_URL, 19, size * 2, _SQUARE, 1, tmp_path)
 
 
 def test_aoi_without_a_whole_tile_fails_before_downloading(prediction: Prediction) -> None:

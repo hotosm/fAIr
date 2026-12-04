@@ -27,6 +27,7 @@ from modelregistry.usage import model_titles, registered_model_name
 from shared.enums import Visibility
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
+    DATASETS_COLLECTION,
     LOCAL_MODELS_COLLECTION,
     get_item,
     item_exists,
@@ -42,6 +43,14 @@ from .serializers import (
     presigned_output_urls,
 )
 from .tasks import delete_prediction_input_tiles, submit_prediction
+
+
+def _dataset_chip_size(model_item: pystac.Item) -> int | None:
+    dataset_id = model_item.properties.get("fair:dataset_id")
+    if not dataset_id or not item_exists(DATASETS_COLLECTION, dataset_id):
+        return None
+    grid = get_item(DATASETS_COLLECTION, dataset_id).properties.get("tiles:tile_matrix_set")
+    return grid["tileMatrix"][0]["tileWidth"] if grid else None
 
 
 def _require_public_url_params(params: dict, model_item: pystac.Item) -> None:
@@ -218,6 +227,7 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
             primary_input=input_names[0],
             geometry=payload["geometry"],
             zoom=payload["zoom"],
+            tile_size=payload.get("tile_size") or _dataset_chip_size(model_item),
             params=payload["params"],
             description=payload["description"],
             user=request.user,

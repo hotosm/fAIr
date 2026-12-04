@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pystac
 import pytest
+from django.conf import settings
 
 from predictions.models import Prediction
 
@@ -50,7 +51,9 @@ def _prediction_only_model(runtime_asset: str | None) -> pystac.Item:
     return model
 
 
-@pytest.mark.parametrize(("runtime_asset", "expected_status"), [(None, 400), ("batch-inference", 202)])
+@pytest.mark.parametrize(
+    ("runtime_asset", "expected_status"), [(None, 400), ("batch-inference", 202)]
+)
 @patch("predictions.views.item_exists", return_value=True)
 @patch("predictions.views.submit_prediction")
 def test_prediction_submit_needs_an_image_for_map_requests(
@@ -171,6 +174,103 @@ def test_prediction_submit_bbox_is_stored_as_geometry(mock_item_exists, mock_tas
     assert prediction.geometry == _bbox_polygon(_BBOX)
 
 
+@pytest.mark.parametrize(
+    ("sent", "stored"),
+    [({}, None), ({"tile_size": settings.TILE_SIZE_MIN}, settings.TILE_SIZE_MIN)],
+)
+@patch("predictions.views.submit_prediction")
+@patch("predictions.views.item_exists", return_value=True)
+def test_prediction_submit_stores_the_tile_size(mock_item_exists, mock_task, client, sent, stored):
+    response = client.post(
+        "/api/v1/predictions/submit/",
+        data={
+            "model_stac_id": _LOCAL_MODEL_UUID,
+            "image_uri": _TMS_URL,
+            "bbox": _BBOX,
+            "zoom": 19,
+            **sent,
+        },
+        format="json",
+    )
+    assert response.status_code == 202, response.json()
+    assert Prediction.objects.get().tile_size == stored
+    assert response.json()["tile_size"] == stored
+
+
+def _trained_on(chip_size: int | None):
+    model = _damage_model()
+    model.properties["fair:dataset_id"] = "dataset-1"
+    dataset = pystac.Item("dataset-1", None, None, datetime.now(UTC), {})
+    if chip_size:
+        dataset.properties["tiles:tile_matrix_set"] = {"tileMatrix": [{"tileWidth": chip_size}]}
+    return lambda collection, item_id: dataset if collection == "datasets" else model
+
+
+@pytest.mark.parametrize(
+    ("sent", "chip_size", "stored"),
+    [({}, 512, 512), ({"tile_size": 256}, 512, 256), ({}, None, None)],
+)
+@patch("predictions.views.submit_prediction")
+@patch("predictions.views.item_exists", return_value=True)
+def test_prediction_submit_defaults_to_the_training_dataset_chip_size(
+    mock_item_exists, mock_task, client, sent, chip_size, stored
+):
+    with patch("predictions.views.get_item", side_effect=_trained_on(chip_size)):
+        response = client.post(
+            "/api/v1/predictions/submit/",
+            data={
+                "model_stac_id": _LOCAL_MODEL_UUID,
+                "image_uri": _TMS_URL,
+                "bbox": _BBOX,
+                "zoom": 19,
+                **sent,
+            },
+            format="json",
+        )
+    assert response.status_code == 202, response.json()
+    assert Prediction.objects.get().tile_size == stored
+
+
+@patch("predictions.views.submit_prediction")
+@patch(
+    "predictions.views.item_exists",
+    side_effect=lambda collection, item_id: collection != "datasets",
+)
+def test_prediction_submit_without_its_training_dataset_keeps_the_server_tile_size(
+    mock_item_exists, mock_task, client
+):
+    with patch("predictions.views.get_item", side_effect=_trained_on(512)):
+        response = client.post(
+            "/api/v1/predictions/submit/",
+            data={
+                "model_stac_id": _LOCAL_MODEL_UUID,
+                "image_uri": _TMS_URL,
+                "bbox": _BBOX,
+                "zoom": 19,
+            },
+            format="json",
+        )
+    assert response.status_code == 202, response.json()
+    assert Prediction.objects.get().tile_size is None
+
+
+@pytest.mark.parametrize("size", [settings.TILE_SIZE_MIN - 1, settings.TILE_SIZE_MAX + 1])
+def test_prediction_submit_rejects_a_tile_size_out_of_range(client, size):
+    response = client.post(
+        "/api/v1/predictions/submit/",
+        data={
+            "model_stac_id": _LOCAL_MODEL_UUID,
+            "image_uri": _TMS_URL,
+            "bbox": _BBOX,
+            "zoom": 19,
+            "tile_size": size,
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert not Prediction.objects.exists()
+
+
 @patch("predictions.views.item_exists", return_value=True)
 def test_prediction_submit_requires_bbox_or_geometry(mock_item_exists, client):
     response = client.post(
@@ -222,7 +322,12 @@ def test_prediction_submit_rejects_params_the_model_does_not_declare(
     model.properties["mlm:input"] = [{"name": "image"}]
     model.properties["mlm:hyperparameters"] = {"inference.confidence_threshold": 0.5}
     model.properties["fair:hyperparameters_spec"] = [
-        {"key": "confidence_threshold", "type": "float", "default": 0.5, "description": "minimum score"}
+        {
+            "key": "confidence_threshold",
+            "type": "float",
+            "default": 0.5,
+            "description": "minimum score",
+        }
     ]
     model.add_asset("mlm:training", pystac.Asset("ghcr.io/hotosm/fair-models/damage:latest"))
     mock_get_item.return_value = model
@@ -233,7 +338,10 @@ def test_prediction_submit_rejects_params_the_model_does_not_declare(
             "image_uri": _TMS_URL,
             "bbox": _BBOX,
             "zoom": 19,
-            "params": {"confidence_threshold": 0.5, "buildings_geojson_uri": "https://data.example/buildings.geojson"},
+            "params": {
+                "confidence_threshold": 0.5,
+                "buildings_geojson_uri": "https://data.example/buildings.geojson",
+            },
         },
         format="json",
     )
@@ -356,7 +464,12 @@ def test_prediction_submit_stores_an_image_uri_longer_than_200_characters(
 def test_prediction_submit_rejects_imagery_on_a_private_host(mock_task, mock_item_exists, client):
     response = client.post(
         "/api/v1/predictions/submit/",
-        data={"model_stac_id": "m", "image_uri": "http://10.0.0.5/{z}/{x}/{y}.png", "bbox": _BBOX, "zoom": 19},
+        data={
+            "model_stac_id": "m",
+            "image_uri": "http://10.0.0.5/{z}/{x}/{y}.png",
+            "bbox": _BBOX,
+            "zoom": 19,
+        },
         format="json",
     )
     assert response.status_code == 400
@@ -376,7 +489,12 @@ def test_prediction_submit_takes_the_model_first_input_as_primary_whatever_the_r
 ):
     response = client.post(
         "/api/v1/predictions/submit/",
-        data={"model_stac_id": "damage", "imagery": {"dsm": _PRE_URL, "rgb": _POST_URL}, "bbox": _BBOX, "zoom": 18},
+        data={
+            "model_stac_id": "damage",
+            "imagery": {"dsm": _PRE_URL, "rgb": _POST_URL},
+            "bbox": _BBOX,
+            "zoom": 18,
+        },
         format="json",
     )
     assert response.status_code == 202, response.json()
@@ -389,7 +507,11 @@ def test_prediction_submit_takes_the_model_first_input_as_primary_whatever_the_r
 
 @pytest.mark.parametrize(
     "imagery",
-    [{"post": _POST_URL}, {"image": _POST_URL}, {"post": _POST_URL, "pre": _PRE_URL, "extra": _PRE_URL}],
+    [
+        {"post": _POST_URL},
+        {"image": _POST_URL},
+        {"post": _POST_URL, "pre": _PRE_URL, "extra": _PRE_URL},
+    ],
 )
 @patch("predictions.views.get_item", return_value=_damage_model("post", "pre"))
 @patch("predictions.views.item_exists", return_value=True)
@@ -434,7 +556,9 @@ def test_prediction_submit_rejects_image_uri_for_a_model_whose_input_is_not_name
 )
 @patch("predictions.views.item_exists", return_value=True)
 @patch("predictions.views.submit_prediction")
-def test_prediction_submit_rejects_invalid_imagery(mock_task, mock_item_exists, client, data, field):
+def test_prediction_submit_rejects_invalid_imagery(
+    mock_task, mock_item_exists, client, data, field
+):
     response = client.post(
         "/api/v1/predictions/submit/",
         data={"model_stac_id": "m", "bbox": _BBOX, "zoom": 19, **data},

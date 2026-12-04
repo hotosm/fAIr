@@ -124,6 +124,16 @@ class DatasetCreateSerializer(serializers.Serializer):
             "lossless keeps every pixel, high and medium are smaller."
         ),
     )
+    tile_size = serializers.IntegerField(
+        required=False,
+        min_value=settings.TILE_SIZE_MIN,
+        max_value=settings.TILE_SIZE_MAX,
+        help_text=(
+            "Chip width and height in pixels, added to each imagery URL as tilesize, which "
+            "TiTiler 2.0 and later support. The build fails if a chip has another size or an "
+            "imagery URL already sets tilesize. Without it, chips keep the server's size."
+        ),
+    )
     keywords = JSONFormListField(child=serializers.CharField(max_length=80), min_length=1)
     label_type = serializers.ChoiceField(choices=["vector", "raster"], default="vector")
     geometry_type = serializers.ChoiceField(

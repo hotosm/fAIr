@@ -26,7 +26,13 @@ from fair.datasets import (
 from shapely.geometry import shape
 from upath import UPath
 
-from shared.chips import chip_files, chips_every_input_has, upload_chips
+from shared.chips import (
+    chip_files,
+    chips_every_input_has,
+    require_tile_size,
+    upload_chips,
+    with_tile_size,
+)
 from shared.integrations.stac import DATASETS_COLLECTION, invalidate_stac_cache
 from shared.integrations.zenml import for_user, get_master_client
 from shared.storage import BackendDatasetPaths, StoragePaths
@@ -66,6 +72,7 @@ def build_dataset(
     labels_file_uri: str | None = None,
     class_property: str = DEFAULT_CLASS_PROPERTY,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
+    tile_size: int | None = None,
 ) -> None:
     """Materialize chips + labels for the AOIs attached to `dataset_id`,
     upload to S3, and register the result as a STAC dataset item.
@@ -87,6 +94,7 @@ def build_dataset(
                     class_property=class_property,
                     bundle_dir=Path(bundle_dir),
                     imagery_quality=imagery_quality,
+                    tile_size=tile_size,
                 )
                 params = DatasetItemParams(
                     label_type=cast(Literal["vector", "raster"], label_type),
@@ -153,6 +161,7 @@ def _materialize_dataset_assets(
     class_property: str,
     bundle_dir: Path,
     imagery_quality: str,
+    tile_size: int | None,
 ) -> tuple[MaterializedDataset, dict[str, Path]]:
     from django.contrib.gis.db.models import Union as GeomUnion
     from geomltoolkits.downloader.osm import download_osm_data
@@ -189,7 +198,9 @@ def _materialize_dataset_assets(
         for aoi in aois:
             aoi_geojson = aoi.geom.geojson
             downloads = {
-                name: _download_chips(url, zoom, aoi_geojson, Path(tmp) / f"aoi-{aoi.id}-{name}")
+                name: _download_chips(
+                    url, zoom, tile_size, aoi_geojson, Path(tmp) / f"aoi-{aoi.id}-{name}"
+                )
                 for name, url in imagery.items()
             }
             shared = chips_every_input_has(downloads, f"Dataset {dataset.id} AOI {aoi.id}")
@@ -274,15 +285,23 @@ def _select_source_labels(
     return select_labels(collection, geometry, geometry_type, class_property)
 
 
-def _download_chips(tms: str, zoom: int, aoi_geojson: str, local_dir: Path) -> dict[str, Path]:
+def _download_chips(
+    tms: str, zoom: int, tile_size: int | None, aoi_geojson: str, local_dir: Path
+) -> dict[str, Path]:
     """Download the AOI's tiles from `tms`; returns each file by its path within the download."""
     from geomltoolkits.downloader.tms import download_tiles
 
     local_chips = Path(
         asyncio.run(
             download_tiles(
-                tms=tms, zoom=zoom, out=str(local_dir), geojson=aoi_geojson, georeference=True
+                tms=with_tile_size(tms, tile_size),
+                zoom=zoom,
+                out=str(local_dir),
+                geojson=aoi_geojson,
+                georeference=True,
             )
         )
     )
-    return chip_files(local_chips)
+    files = chip_files(local_chips)
+    require_tile_size(files, tile_size, tms)
+    return files

@@ -144,6 +144,8 @@ class Settings(BaseSettings):
     validation_refresh_interval: int = 300
     validation_build_timeout: int = 3600
     dataset_build_timeout: int = 21600
+    tile_size_min: int = 64
+    tile_size_max: int = 2048
 
     @field_validator(
         "allowed_hosts",
@@ -172,6 +174,13 @@ class Settings(BaseSettings):
                 raise ValueError(f"AUTH_PROVIDER=hanko requires: {', '.join(missing)}")
         if self.auth_provider is AuthProvider.DEV and not self.fair_dev_token:
             raise ValueError("AUTH_PROVIDER=dev requires: fair_dev_token")
+        return self
+
+    @model_validator(mode="after")
+    def _check_tile_size_bounds(self) -> Self:
+        # 32767 is the largest value Prediction.tile_size, a PositiveSmallIntegerField, can store.
+        if not 0 < self.tile_size_min <= self.tile_size_max <= 32767:
+            raise ValueError("TILE_SIZE_MIN and TILE_SIZE_MAX need 0 < MIN <= MAX <= 32767")
         return self
 
     @model_validator(mode="after")

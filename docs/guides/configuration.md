@@ -153,6 +153,8 @@ Only checked when `DEBUG=false`.
 | `VALIDATION_REFRESH_INTERVAL` | no | `300` | Seconds between rewrites of a published validation project's `done.bin` and `results.parquet`. |
 | `VALIDATION_BUILD_TIMEOUT` | no | `3600` | Seconds a validation build may stay `building` before the next `GET /validation/projects/{slug}/` queues it again. That discards the result of a build still running, so set it above the longest build. |
 | `DATASET_BUILD_TIMEOUT` | no | `21600` | Seconds from submitting a dataset build until it fails, including time waiting for a worker. The build checks it at the start, after each AOI and before publishing; past it, the dataset becomes `failed`. A build whose worker stopped stays `building` until `POST /datasets/{id}/cancel/`. |
+| `TILE_SIZE_MIN` | no | `64` | Smallest `tile_size` a dataset build or prediction accepts. |
+| `TILE_SIZE_MAX` | no | `2048` | Largest `tile_size` a dataset build or prediction accepts. Startup fails unless 0 < `TILE_SIZE_MIN` <= `TILE_SIZE_MAX` <= 32767. |
 
 ## Frontend
 

@@ -25,3 +25,14 @@ def test_startup_fails_without_pipeline_storage_settings(monkeypatch, missing: s
 
     with pytest.raises(ValidationError, match=missing.lower()):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(("low", "high"), [("0", "2048"), ("1024", "512"), ("64", "40000")])
+def test_startup_fails_with_tile_size_bounds_out_of_order(monkeypatch, low: str, high: str) -> None:
+    for name, value in _REQUIRED.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("TILE_SIZE_MIN", low)
+    monkeypatch.setenv("TILE_SIZE_MAX", high)
+
+    with pytest.raises(ValidationError, match="TILE_SIZE_MIN and TILE_SIZE_MAX"):
+        Settings(_env_file=None)  # type: ignore[call-arg]

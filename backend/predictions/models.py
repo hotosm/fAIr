@@ -33,6 +33,11 @@ class Prediction(InputImagery):
     model_name = models.CharField(max_length=200, blank=True, default="", db_index=True)
     geometry = models.JSONField()
     zoom = models.PositiveSmallIntegerField()
+    tile_size = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Tile width and height in pixels; null keeps the server's size.",
+    )
     params = models.JSONField(default=dict, blank=True)
     visibility = models.CharField(
         max_length=20, choices=Visibility.choices, default=Visibility.PRIVATE, db_index=True
