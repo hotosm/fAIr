@@ -17,6 +17,7 @@ import {
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import {
   getModelOutputType,
+  hasLineOutput,
   hasPolygonOutput,
 } from "@/features/try-fair/utils/common";
 import {
@@ -57,9 +58,11 @@ const humanize = (value: string) =>
   value.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export const modelOutputLabel = (item: BaseModelStacItem) =>
-  item.properties.keywords.includes("point") && hasPolygonOutput(item)
-    ? "Points and polygons"
-    : humanize(String(getModelOutputType(item)));
+  hasLineOutput(item)
+    ? "Lines"
+    : item.properties.keywords.includes("point") && hasPolygonOutput(item)
+      ? "Points and polygons"
+      : humanize(String(getModelOutputType(item)));
 
 const Fact = ({
   label,

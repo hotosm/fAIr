@@ -48,6 +48,7 @@ const mainMap = {
   getZoom: () => 18,
   getBearing: () => 0,
   getPitch: () => 0,
+  getContainer: () => ({ clientWidth: 390 }),
   on: vi.fn(),
   off: vi.fn(),
 } as never;
@@ -131,5 +132,50 @@ describe("TryFairSwipe", () => {
       fireEvent.keyDown(handle, { key: "ArrowLeft" });
     }
     expect(clippedOverlay()).toBe("inset(0 95% 0 0)");
+  });
+
+  it("labels each side with the compared results", () => {
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://base.example/{z}/{x}/{y}"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        labels={["Base model", "Fine-tuned"]}
+      />,
+    );
+
+    expect(screen.getByText("Base model")).toBeInTheDocument();
+    expect(screen.getByText("Fine-tuned")).toBeInTheDocument();
+    expect(
+      screen.getByRole("slider", {
+        name: "Drag to compare Base model and Fine-tuned",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("fits each label to the room on its side and hides it when there is too little", () => {
+    renderSwipe("https://pre.example/{z}/{x}/{y}");
+    const handle = screen.getByRole("slider", {
+      name: /compare pre and post/i,
+    });
+    const left = screen.getByText("Pre");
+    const right = screen.getByText("Post");
+
+    expect(left.style.maxWidth).toBe("167px");
+    expect(left.style.opacity).toBe("1");
+
+    for (let press = 0; press < 4; press++) {
+      fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    }
+    expect(handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(left.style.maxWidth).toBe("89px");
+    expect(right.style.maxWidth).toBe("224px");
+
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(left.style.opacity).toBe("0");
+    expect(right.style.opacity).toBe("1");
   });
 });

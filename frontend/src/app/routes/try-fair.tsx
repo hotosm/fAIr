@@ -105,6 +105,13 @@ export const TryFairPage = ({
   );
   const [restoredSnapshot, setRestoredSnapshot] =
     useState<MappingSnapshot | null>(null);
+  const [comparedId, setComparedId] = useState<string | null>(null);
+  const activeEntry = predictionHistory.find(
+    (entry) => entry.id === activePredictionId,
+  );
+  const comparedEntry = activeEntry
+    ? predictionHistory.find((entry) => entry.id === comparedId)
+    : undefined;
   const showPredictionHistory = useStartMappingStore(
     (state) => state.showPredictionHistory,
   );
@@ -641,6 +648,7 @@ export const TryFairPage = ({
             );
           }
           setActivePredictionId(entry.id);
+          setComparedId(null);
           setHasSuccessfulPrediction(true);
         },
         onError: (error) => {
@@ -799,6 +807,7 @@ export const TryFairPage = ({
     setLatestGridZoom(result.gridZoom);
     restoreResult(result);
     setActivePredictionId(entry.id);
+    setComparedId(null);
     lastPredictedInputsRef.current = JSON.stringify({
       mappingModelId: result.modelId,
       bbox: result.bbox,
@@ -1048,7 +1057,12 @@ export const TryFairPage = ({
             entries={predictionHistory}
             activeId={activePredictionId}
             disabled={isPredicting}
+            comparedId={comparedEntry?.id ?? null}
             onSelect={handleRestorePrediction}
+            onCompare={(entry) => {
+              setComparedId(entry?.id ?? null);
+              if (isSmallViewport) setShowPredictionHistory(false);
+            }}
             onClose={() => setShowPredictionHistory(false)}
           />
           <div ref={mapWrapperRef} className="absolute inset-0">
@@ -1071,6 +1085,17 @@ export const TryFairPage = ({
               resolution={resolution}
               isPredicting={isPredicting}
               preImageryUrl={preImageryUrl}
+              comparison={
+                comparedEntry && activeEntry
+                  ? {
+                      result: comparedEntry.snapshot.prediction_result,
+                      labels: [
+                        comparedEntry.snapshot.model.title,
+                        activeEntry.snapshot.model.title,
+                      ],
+                    }
+                  : null
+              }
               predictionClassStyle={predictionClassStyle}
               isFeedbackOpen={featureFeedback.selectedId !== null}
               canFitToBounds={true}

@@ -102,3 +102,25 @@ export function restorePredictionHistory(
     },
   ];
 }
+
+/** Another result can be compared with the active one when it maps the same feature in an overlapping area. */
+export function canCompare(
+  entry: PredictionHistoryEntry,
+  active: PredictionHistoryEntry | undefined,
+): boolean {
+  if (
+    !active ||
+    entry.id === active.id ||
+    entry.snapshot.category !== active.snapshot.category
+  )
+    return false;
+  const [west, south, east, north] = entry.snapshot.prediction_result.bbox;
+  const [activeWest, activeSouth, activeEast, activeNorth] =
+    active.snapshot.prediction_result.bbox;
+  return (
+    west < activeEast &&
+    activeWest < east &&
+    south < activeNorth &&
+    activeSouth < north
+  );
+}

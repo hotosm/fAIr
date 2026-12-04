@@ -5,6 +5,7 @@ import { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { PointsIcon } from "@/components/ui/icons/points-icons";
 import { ClusterIcon } from "@/components/ui/icons/cluster-icon";
 import { PolygonIcon } from "@/components/ui/icons/polygon-icon";
+import { LineIcon } from "@/components/ui/icons/line-icon";
 import React from "react";
 import { TRY_FAIR_GRID_SIZE } from "@/config";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
@@ -128,6 +129,18 @@ export const getModelOutputType = (
 export const hasPolygonOutput = (model: BaseModelStacItem): boolean =>
   model.properties.keywords.includes("polygon") ||
   !model.properties.keywords.includes("point");
+
+export const hasLineOutput = (model: BaseModelStacItem): boolean =>
+  model.properties.keywords.includes("line");
+
+export const outputTypesFor = (model: BaseModelStacItem | null | undefined) =>
+  model && hasLineOutput(model)
+    ? OUTPUT_TYPES.map((option) =>
+        option.type === TryFairMapOutputType.POLYGON
+          ? { ...option, label: "Lines", icon: <LineIcon /> }
+          : option,
+      )
+    : OUTPUT_TYPES;
 
 /** Tile URLs keyed by the model's input names: `pre` takes the preview's pre-event imagery, every other input `imageUri`. */
 export const getModelImagery = (

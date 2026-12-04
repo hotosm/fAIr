@@ -17,7 +17,7 @@ import { ButtonVariant } from "@/enums";
 import {
   getAccuracyLabel,
   hasPolygonOutput,
-  OUTPUT_TYPES,
+  outputTypesFor,
   RESOLUTIONS,
 } from "@/features/try-fair/utils/common";
 import {
@@ -212,7 +212,7 @@ export const TryFairSidebar = ({
           {TRY_FAIR_PAGE_CONTENT.sidebar.mapOutput.label}
         </p>
         <div className="flex items-center gap-2">
-          {OUTPUT_TYPES.map(({ type, label, icon }) => {
+          {outputTypesFor(selectedModel).map(({ type, label, icon }) => {
             const optionDisabled =
               isPredicting ||
               (type === TryFairMapOutputType.POLYGON && !supportsPolygon);

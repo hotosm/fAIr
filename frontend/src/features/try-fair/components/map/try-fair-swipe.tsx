@@ -15,8 +15,10 @@ const MIN_DIVIDER_PERCENT = 5;
 const MAX_DIVIDER_PERCENT = 95;
 const KEYBOARD_STEP_PERCENT = 5;
 const SIDE_LABEL =
-  "absolute top-1/2 -translate-y-1/2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none";
-const LABEL_HIDE_PERCENT = 8;
+  "absolute top-1/2 -translate-y-1/2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none truncate";
+const LABEL_MAX_WIDTH_PX = 224;
+const LABEL_MIN_WIDTH_PX = 64;
+const LABEL_GAP_PX = 28;
 
 type TryFairSwipeProps = {
   map: Map | null;
@@ -26,15 +28,16 @@ type TryFairSwipeProps = {
   predictionGridZoom?: number;
   outputType: TryFairMapOutputType;
   classStyle?: PredictionClassStyle | null;
+  labels?: [string, string];
 };
 
 const clampDivider = (percent: number) =>
   Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, percent));
 
 /**
- * Pre/post swipe for models that declare `fair:preview.pre_imagery`: a
- * non-interactive map of the pre imagery, synced to the main map and clipped
- * left of a draggable divider.
+ * Pre/post swipe for models that declare `fair:preview.pre_imagery`, or
+ * another result being compared: a non-interactive map of that imagery, synced
+ * to the main map and clipped left of a draggable divider.
  */
 export const TryFairSwipe = ({
   map,
@@ -44,6 +47,7 @@ export const TryFairSwipe = ({
   predictionGridZoom,
   outputType,
   classStyle,
+  labels: [leftLabel, rightLabel] = ["Pre", "Post"],
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -116,6 +120,15 @@ export const TryFairSwipe = ({
 
   if (!map || !preImageryUrl) return null;
 
+  const mapWidth = map.getContainer().clientWidth;
+  const labelStyle = (sidePercent: number) => {
+    const room = (mapWidth * sidePercent) / 100 - LABEL_GAP_PX;
+    return {
+      maxWidth: Math.min(LABEL_MAX_WIDTH_PX, room),
+      opacity: room >= LABEL_MIN_WIDTH_PX ? 1 : 0,
+    };
+  };
+
   return (
     <>
       <div
@@ -138,22 +151,20 @@ export const TryFairSwipe = ({
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
         <span
           className={`${SIDE_LABEL} right-full mr-5`}
-          style={{ opacity: dividerPercent > LABEL_HIDE_PERCENT ? 1 : 0 }}
+          style={labelStyle(dividerPercent)}
         >
-          Pre
+          {leftLabel}
         </span>
         <span
           className={`${SIDE_LABEL} left-full ml-5`}
-          style={{
-            opacity: dividerPercent < 100 - LABEL_HIDE_PERCENT ? 1 : 0,
-          }}
+          style={labelStyle(100 - dividerPercent)}
         >
-          Post
+          {rightLabel}
         </span>
         <button
           type="button"
           role="slider"
-          aria-label="Drag to compare pre and post imagery"
+          aria-label={`Drag to compare ${leftLabel} and ${rightLabel}`}
           aria-valuemin={MIN_DIVIDER_PERCENT}
           aria-valuemax={MAX_DIVIDER_PERCENT}
           aria-valuenow={Math.round(dividerPercent)}

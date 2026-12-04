@@ -44,4 +44,8 @@ describe("model details output", () => {
       "Polygon",
     );
   });
+
+  it("names lines for a model tagged with line", () => {
+    expect(modelOutputLabel(withKeywords(["road", "line"]))).toBe("Lines");
+  });
 });

@@ -9,6 +9,7 @@ import {
   limitProjectHistory,
   restorePredictionHistory,
   savableHistory,
+  canCompare,
 } from "@/features/try-fair/utils/prediction-history";
 import { PredictionHistoryPanel } from "@/features/try-fair/components/prediction-history-panel";
 import type {
@@ -247,6 +248,8 @@ describe("prediction history panel", () => {
         entries={entries}
         activeId="2"
         disabled={false}
+        comparedId={null}
+        onCompare={vi.fn()}
         onSelect={onSelect}
         onClose={onClose}
       />,
@@ -272,6 +275,8 @@ describe("prediction history panel", () => {
         entries={entries}
         activeId="1"
         disabled={false}
+        comparedId={null}
+        onCompare={vi.fn()}
         onSelect={onSelect}
         onClose={onClose}
       />,
@@ -297,7 +302,9 @@ describe("prediction history panel", () => {
       entries: [],
       activeId: null,
       disabled: false,
+      comparedId: null,
       onSelect: vi.fn(),
+      onCompare: vi.fn(),
       onClose,
     };
     const view = render(<PredictionHistoryPanel {...props} open={false} />);
@@ -318,6 +325,8 @@ describe("prediction history panel", () => {
         entries={[historyEntry("1")]}
         activeId={null}
         disabled
+        comparedId={null}
+        onCompare={vi.fn()}
         onSelect={onSelect}
         onClose={vi.fn()}
       />,
@@ -330,6 +339,8 @@ describe("prediction history panel", () => {
         entries={[]}
         activeId={null}
         disabled={false}
+        comparedId={null}
+        onCompare={vi.fn()}
         onSelect={onSelect}
         onClose={vi.fn()}
       />,
@@ -337,5 +348,111 @@ describe("prediction history panel", () => {
     expect(
       screen.getByText("Run a prediction to start your history."),
     ).toBeInTheDocument();
+  });
+});
+
+const inArea = (id: string, bbox: [number, number, number, number]) => {
+  const entry = historyEntry(id);
+  entry.snapshot.prediction_result.bbox = bbox;
+  return entry;
+};
+
+describe("comparing two results", () => {
+  it("allows another result of the same feature in an overlapping area, never the current one", () => {
+    const current = inArea("2", [85.51, 27.64, 85.52, 27.65]);
+    expect(
+      canCompare(inArea("1", [85.515, 27.645, 85.53, 27.66]), current),
+    ).toBe(true);
+    expect(canCompare(current, current)).toBe(false);
+    expect(
+      canCompare(inArea("1", [85.51, 27.64, 85.52, 27.65]), undefined),
+    ).toBe(false);
+  });
+
+  it("refuses a result from another area", () => {
+    const current = inArea("2", [85.51, 27.64, 85.52, 27.65]);
+    expect(canCompare(inArea("1", [-13.3, 8.49, -13.29, 8.5]), current)).toBe(
+      false,
+    );
+    expect(canCompare(inArea("1", [85.52, 27.64, 85.53, 27.65]), current)).toBe(
+      false,
+    );
+  });
+
+  it("refuses a result of another feature in the same area", () => {
+    const current = inArea("2", [85.51, 27.64, 85.52, 27.65]);
+    const trees = inArea("1", [85.51, 27.64, 85.52, 27.65]);
+    trees.snapshot.category = "trees";
+    expect(canCompare(trees, current)).toBe(false);
+  });
+
+  it("offers Compare on other results only and toggles it off again", () => {
+    const onCompare = vi.fn();
+    const entries = [historyEntry("1"), historyEntry("2")];
+    const panel = (comparedId: string | null) => (
+      <PredictionHistoryPanel
+        open
+        entries={entries}
+        activeId="2"
+        disabled={false}
+        comparedId={comparedId}
+        onSelect={vi.fn()}
+        onCompare={onCompare}
+        onClose={vi.fn()}
+      />
+    );
+    const view = render(panel(null));
+    const compare = () =>
+      screen.getByRole("button", { name: "Compare with Model 1" });
+    expect(
+      screen.getAllByRole("button", { name: /^Compare with/ }),
+    ).toHaveLength(1);
+    expect(compare()).toHaveTextContent("Compare");
+    fireEvent.click(compare());
+    expect(onCompare).toHaveBeenLastCalledWith(entries[0]);
+
+    view.rerender(panel("1"));
+    expect(compare()).toHaveAttribute("aria-pressed", "true");
+    expect(compare()).toHaveTextContent("Comparing");
+    fireEvent.click(compare());
+    expect(onCompare).toHaveBeenLastCalledWith(null);
+  });
+
+  it("disables Compare for a result from another area", () => {
+    const entries = [
+      inArea("1", [-13.3, 8.49, -13.29, 8.5]),
+      historyEntry("2"),
+    ];
+    render(
+      <PredictionHistoryPanel
+        open
+        entries={entries}
+        activeId="2"
+        disabled={false}
+        comparedId={null}
+        onSelect={vi.fn()}
+        onCompare={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Compare with Model 1" }),
+    ).toBeDisabled();
+  });
+
+  it("hides Compare while no result is on the map", () => {
+    render(
+      <PredictionHistoryPanel
+        open
+        entries={[historyEntry("1"), historyEntry("2")]}
+        activeId={null}
+        disabled={false}
+        comparedId={null}
+        onSelect={vi.fn()}
+        onCompare={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Compare with/ })).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
 import { TryFairDownloadButton } from "@/features/try-fair/components/map/try-fair-download-button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/utils";
+import type { PredictResult } from "@/features/try-fair/hooks/use-fair-predict";
 
 // When the fly-to animation is disabled (VITE_TRY_FAIR_FLY_TO_ANIMATION=false)
 // the camera jumps to the grid instantly instead of easing; otherwise MapLibre
@@ -45,6 +46,8 @@ type TryFairMapProps = {
   resolution?: TryFairResolution;
   isPredicting?: boolean;
   preImageryUrl?: string | null;
+  /** Another result shown left of the swipe divider, with the left and right labels. */
+  comparison?: { result: PredictResult; labels: [string, string] } | null;
   predictionClassStyle?: PredictionClassStyle | null;
   isFeedbackOpen?: boolean;
   canFitToBounds: boolean;
@@ -75,6 +78,7 @@ export const TryFairMap = ({
   resolution,
   isPredicting = false,
   preImageryUrl,
+  comparison,
   predictionClassStyle,
   isFeedbackOpen = false,
   canFitToBounds,
@@ -204,12 +208,15 @@ export const TryFairMap = ({
 
       <TryFairSwipe
         map={map}
-        preImageryUrl={preImageryUrl}
-        predictions={predictions}
-        predictionBBox={predictionBBox}
-        predictionGridZoom={predictionGridZoom ?? undefined}
+        preImageryUrl={comparison?.result.imageUri ?? preImageryUrl}
+        predictions={comparison?.result.predictions ?? predictions}
+        predictionBBox={comparison?.result.bbox ?? predictionBBox}
+        predictionGridZoom={
+          comparison?.result.gridZoom ?? predictionGridZoom ?? undefined
+        }
         outputType={outputType}
         classStyle={predictionClassStyle}
+        labels={comparison?.labels}
       />
 
       <TryFairPredictionsLayer

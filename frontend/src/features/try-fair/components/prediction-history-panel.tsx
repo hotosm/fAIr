@@ -6,24 +6,31 @@ import { DrawerPlacements } from "@/enums";
 import { cn } from "@/utils";
 import { elapsedTime } from "@/features/try-fair/utils/common";
 import useScreenSize from "@/hooks/use-screen-size";
+import { CompareIcon } from "@/components/ui/icons/compare-icon";
+import { canCompare } from "@/features/try-fair/utils/prediction-history";
 
 export function PredictionHistoryPanel({
   open,
   entries,
   activeId,
   disabled,
+  comparedId,
   onSelect,
+  onCompare,
   onClose,
 }: {
   open: boolean;
   entries: PredictionHistoryEntry[];
   activeId: string | null;
   disabled: boolean;
+  comparedId: string | null;
   onSelect: (entry: PredictionHistoryEntry) => void;
+  onCompare: (entry: PredictionHistoryEntry | null) => void;
   onClose: () => void;
 }) {
   const { isSmallViewport } = useScreenSize();
   const [now, setNow] = useState(Date.now);
+  const active = entries.find((entry) => entry.id === activeId);
   useEffect(() => {
     if (!open) return;
     setNow(Date.now());
@@ -62,8 +69,10 @@ export function PredictionHistoryPanel({
             const current = entry.id === activeId;
             const featureCount =
               entry.snapshot.prediction_result.predictions.features.length;
+            const compared = entry.id === comparedId;
+            const comparable = canCompare(entry, active);
             return (
-              <li key={entry.id}>
+              <li key={entry.id} className="relative">
                 <button
                   type="button"
                   disabled={disabled}
@@ -94,6 +103,29 @@ export function PredictionHistoryPanel({
                     {elapsedTime(entry.created_at, now)}
                   </p>
                 </button>
+                {!current && active && (
+                  <button
+                    type="button"
+                    disabled={disabled || !comparable}
+                    aria-pressed={compared}
+                    aria-label={`Compare with ${entry.snapshot.model.title}`}
+                    title={
+                      comparable
+                        ? undefined
+                        : "Only results of the same feature in the same area can be compared"
+                    }
+                    onClick={() => onCompare(compared ? null : entry)}
+                    className={cn(
+                      "absolute right-3 bottom-3 flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40",
+                      compared
+                        ? "bg-secondary text-primary border-[#D63F4080]"
+                        : "bg-white text-dark border-gray-border",
+                    )}
+                  >
+                    <CompareIcon />
+                    {compared ? "Comparing" : "Compare"}
+                  </button>
+                )}
               </li>
             );
           })}
