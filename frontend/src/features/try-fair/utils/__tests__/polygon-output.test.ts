@@ -32,7 +32,17 @@ describe("outputTypesFor()", () => {
   });
 
   it("keeps polygon for polygon models and when no model is selected", () => {
-    expect(outputTypesFor(model(["building", "polygon"]))).toBe(OUTPUT_TYPES);
-    expect(outputTypesFor(null)).toBe(OUTPUT_TYPES);
+    const labels = (options: typeof OUTPUT_TYPES) =>
+      options.map(({ label }) => label);
+    expect(labels(outputTypesFor(model(["building", "polygon"])))).toEqual([
+      "Points",
+      "Polygon",
+      "Cluster",
+    ]);
+    expect(labels(outputTypesFor(null))).toEqual([
+      "Points",
+      "Polygon",
+      "Cluster",
+    ]);
   });
 });

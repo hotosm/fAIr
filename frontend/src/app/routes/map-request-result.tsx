@@ -11,13 +11,9 @@ import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params"
 import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
 import {
   featureDisplayName,
-  OUTPUT_TYPES,
+  outputTypesFor,
 } from "@/features/try-fair/utils/common";
-
-/** Output types available in the map-request result view (choropleth excluded). */
-const MAP_REQUEST_OUTPUT_TYPES = OUTPUT_TYPES.filter(
-  ({ type }) => type !== TryFairMapOutputType.CLUSTER,
-);
+import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { MapRequestResultMap } from "@/features/user-profile/components/map-requests/map-request-result-map";
 import { useGetSinglePrediction } from "@/features/user-profile/hooks/use-predictions";
 import {
@@ -45,6 +41,7 @@ const ResultInfoCard = ({
   imageryLink,
   featureMapped,
   modelName,
+  modelStacId,
   outputType,
   onOutputTypeChange,
   zoom,
@@ -56,6 +53,7 @@ const ResultInfoCard = ({
   imageryLink: string;
   featureMapped: string;
   modelName: string;
+  modelStacId: string;
   outputType: TryFairMapOutputType;
   onOutputTypeChange: (type: TryFairMapOutputType) => void;
   zoom: TOfflinePrediction["zoom"];
@@ -64,6 +62,10 @@ const ResultInfoCard = ({
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
+  const { data: modelItem } = useStacModelItem(modelStacId);
+  const outputTypes = outputTypesFor(modelItem).filter(
+    ({ type }) => type !== TryFairMapOutputType.CLUSTER,
+  );
 
   const copyImageryLink = async () => {
     try {
@@ -141,7 +143,7 @@ const ResultInfoCard = ({
       <div className="border-t border-gray-border pt-4">
         <p className="text-dark text-xs mb-2">Map Output</p>
         <div className="flex items-center gap-2">
-          {MAP_REQUEST_OUTPUT_TYPES.map(({ type, label, icon }) => (
+          {outputTypes.map(({ type, label, icon }) => (
             <button
               key={type}
               type="button"
@@ -310,6 +312,7 @@ export const MapRequestResultPage = () => {
                 imageryLink={prediction.image_uri ?? ""}
                 featureMapped={featureMapped}
                 modelName={getModelUsed(prediction)}
+                modelStacId={prediction.local_model_stac_id}
                 outputType={outputType}
                 onOutputTypeChange={setOutputType}
                 zoom={prediction.zoom}
@@ -328,6 +331,7 @@ export const MapRequestResultPage = () => {
                   imageryLink={prediction.image_uri ?? ""}
                   featureMapped={featureMapped}
                   modelName={getModelUsed(prediction)}
+                  modelStacId={prediction.local_model_stac_id}
                   outputType={outputType}
                   onOutputTypeChange={setOutputType}
                   zoom={prediction.zoom}

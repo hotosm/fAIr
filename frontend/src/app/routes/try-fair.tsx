@@ -1061,7 +1061,7 @@ export const TryFairPage = ({
             onSelect={handleRestorePrediction}
             onCompare={(entry) => {
               setComparedId(entry?.id ?? null);
-              if (isSmallViewport) setShowPredictionHistory(false);
+              setShowPredictionHistory(false);
             }}
             onClose={() => setShowPredictionHistory(false)}
           />
