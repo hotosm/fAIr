@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.text import slugify
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
@@ -33,6 +34,7 @@ from accounts.permissions import (
     is_admin,
 )
 from shared.enums import Visibility
+from shared.exceptions import RunAlreadyFinishedException
 from shared.integrations.stac import (
     DATASETS_COLLECTION,
     FAIR_PINNED_PROPERTY,
@@ -74,6 +76,12 @@ from .tasks import build_dataset
         ),
     ),
     build=extend_schema(description="Submit a dataset build job for the given AOIs."),
+    cancel=extend_schema(
+        description=(
+            "Cancel a dataset that is building (owner/admin only): it becomes `failed` with "
+            "the error `Cancelled`. 409 when it is not building."
+        ),
+    ),
 )
 class DatasetViewSet(
     StacExpandMixin,
@@ -109,9 +117,12 @@ class DatasetViewSet(
     def get_permissions(self):
         if self.action == "pin":
             return [IsAuthenticated(), IsAdmin()]
-        if self.action in {"publish", "unpublish", "build"}:
+        if self.action in {"publish", "unpublish", "build", "cancel"}:
             return [IsAuthenticated(), IsOwnerOrAdmin()]
         return super().get_permissions()
+
+    def stac_id_to_expand(self, row: Dataset) -> str | None:
+        return str(row.stac_id) if row.status == Dataset.Status.BUILT else None
 
     def perform_destroy(self, instance: Dataset) -> None:
         delete_dataset(instance)
@@ -130,6 +141,18 @@ class DatasetViewSet(
         dataset = self.get_object()
         dataset.visibility = Visibility.PRIVATE
         dataset.save(update_fields=["visibility", "last_modified"])
+        return Response(self.get_serializer(dataset).data, status=status.HTTP_200_OK)
+
+    @extend_schema(request=None, responses={200: DatasetSerializer})
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk: int | None = None) -> Response:
+        dataset = self.get_object()
+        cancelled = Dataset.objects.filter(pk=dataset.pk, status=Dataset.Status.BUILDING).update(
+            status=Dataset.Status.FAILED, error="Cancelled", last_modified=timezone.now()
+        )
+        if not cancelled:
+            raise RunAlreadyFinishedException(f"{dataset.title} is not building.")
+        dataset.refresh_from_db()
         return Response(self.get_serializer(dataset).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["patch"], url_path="pin")

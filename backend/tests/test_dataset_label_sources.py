@@ -247,6 +247,7 @@ def _dataset_with_aoi(user: OsmUser, aoi: AOI) -> Dataset:
         title="Survey",
         imagery={"image": "https://t.example/{z}/{x}/{y}"},
         primary_input="image",
+        status=Dataset.Status.BUILDING,
         user=user,
     )
     aoi.dataset = dataset

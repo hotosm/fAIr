@@ -143,6 +143,7 @@ class Settings(BaseSettings):
     pmtiles_max_zoom: int = 20
     validation_refresh_interval: int = 300
     validation_build_timeout: int = 3600
+    dataset_build_timeout: int = 21600
 
     @field_validator(
         "allowed_hosts",

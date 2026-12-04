@@ -2,10 +2,12 @@ import asyncio
 import json
 import logging
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 
 from django.conf import settings
+from django.utils import timezone
 from django_tasks import task
 from fair.bundle import (
     DEFAULT_IMAGERY_QUALITY,
@@ -26,7 +28,7 @@ from upath import UPath
 
 from shared.chips import chip_files, chips_every_input_has, upload_chips
 from shared.integrations.stac import DATASETS_COLLECTION, invalidate_stac_cache
-from shared.integrations.zenml import for_user
+from shared.integrations.zenml import for_user, get_master_client
 from shared.storage import BackendDatasetPaths, StoragePaths
 
 from .label_sources import download_labels
@@ -35,6 +37,18 @@ from .models import AOI, Dataset
 logger = logging.getLogger(__name__)
 
 OSM_LICENSE = "ODbL-1.0"
+
+
+class BuildCancelledError(Exception):
+    pass
+
+
+def _ensure_build_continues(dataset: Dataset) -> None:
+    if not Dataset.objects.filter(pk=dataset.pk, status=Dataset.Status.BUILDING).exists():
+        raise BuildCancelledError
+    limit = timedelta(seconds=settings.DATASET_BUILD_TIMEOUT)
+    if timezone.now() - dataset.created_at > limit:
+        raise TimeoutError(f"Build ran longer than {limit}")
 
 
 @task()
@@ -62,6 +76,7 @@ def build_dataset(
         dataset = Dataset.objects.get(id=dataset_id)
         with tempfile.TemporaryDirectory(prefix=f"fair-bundle-{dataset_id}-") as bundle_dir:
             try:
+                _ensure_build_continues(dataset)
                 built, bundle = _materialize_dataset_assets(
                     dataset,
                     zoom=zoom,
@@ -94,22 +109,33 @@ def build_dataset(
                     license_id=OSM_LICENSE if osm_tags else None,
                     bundle_hrefs={key: str(path) for key, path in bundle.items()},
                 )
+                _ensure_build_continues(dataset)
                 client = for_user(str(dataset.user.osm_id))
                 published_id = client.register_dataset(params, paths=BackendDatasetPaths)
-                dataset.stac_id = published_id
-                dataset.status = Dataset.Status.BUILT
-                dataset.save(update_fields=["stac_id", "status", "last_modified"])
+                built_rows = Dataset.objects.filter(
+                    pk=dataset.pk, status=Dataset.Status.BUILDING
+                ).update(
+                    stac_id=published_id, status=Dataset.Status.BUILT, last_modified=timezone.now()
+                )
+                if not built_rows:
+                    get_master_client().delete_dataset(published_id)
+                    invalidate_stac_cache(DATASETS_COLLECTION, published_id)
+                    raise BuildCancelledError
                 invalidate_stac_cache(DATASETS_COLLECTION, published_id)
                 from modelregistry.tasks import mirror_stac_assets_task
 
                 mirror_stac_assets_task.enqueue(
                     collection_id=DATASETS_COLLECTION, item_id=published_id
                 )
+            except BuildCancelledError:
+                logger.info("dataset build for %s stopped: it is no longer building", dataset_id)
             except Exception as exc:
                 logger.exception("dataset build failed for %s", dataset_id)
-                dataset.status = Dataset.Status.FAILED
-                dataset.error = f"{type(exc).__name__}: {exc}"
-                dataset.save(update_fields=["status", "error", "last_modified"])
+                Dataset.objects.filter(pk=dataset.pk, status=Dataset.Status.BUILDING).update(
+                    status=Dataset.Status.FAILED,
+                    error=f"{type(exc).__name__}: {exc}",
+                    last_modified=timezone.now(),
+                )
                 raise
     finally:
         if labels_file_uri:
@@ -171,6 +197,7 @@ def _materialize_dataset_assets(
                 upload_chips(files, shared, prefixes[name])
                 local_chips[name].update({chip: files[chip] for chip in shared})
             chip_names |= shared
+            _ensure_build_continues(dataset)
 
             if selected is not None:
                 continue

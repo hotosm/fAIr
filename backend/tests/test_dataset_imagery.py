@@ -117,6 +117,7 @@ def _dataset(user: OsmUser, aoi: AOI) -> Dataset:
         stac_id="pokhara-damage",
         title="Pokhara damage",
         imagery={"post": POST_TMS, "pre": PRE_TMS}, primary_input="post",
+        status=Dataset.Status.BUILDING,
         user=user,
     )
     aoi.dataset = dataset

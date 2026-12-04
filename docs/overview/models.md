@@ -5,7 +5,7 @@ description: What fAIr can map today, how base and local models relate, and the 
 
 # Models
 
-fAIr's models are published in an open catalog. A **base model** is a pretrained model that anyone can run. An **advanced user** can fine-tune a base model on their own area to produce a **local model**, which is versioned and published back to the collection. Fine-tuning works through the API today; the screens for it are [planned](../roadmap/index.md#now-and-later).
+fAIr's models are published in an open catalog. A **base model** is a pretrained model that anyone can run. An **advanced user** can fine-tune a base model on their own area to produce a **local model**; each published version is listed in the fAIr STAC catalog. [Definitions](definitions.md) explains both terms. Fine-tuning works through the API today; the screens for it are [planned](../roadmap/index.md#now-and-later).
 
 Models are contributed to the [fAIr-models repository](https://github.com/hotosm/fAIr-models). Registered models and their metadata are listed in the [base-models STAC collection](https://stac.dev.ai.hotosm.org/collections/base-models/items), and can be run at [dev.ai.hotosm.org](https://dev.ai.hotosm.org/); see [What is fAIr](what-is-fair.md#where-it-fits) for the versions.
 

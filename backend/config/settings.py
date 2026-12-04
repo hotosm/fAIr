@@ -292,6 +292,7 @@ PMTILES_MIN_ZOOM = settings.pmtiles_min_zoom
 PMTILES_MAX_ZOOM = settings.pmtiles_max_zoom
 VALIDATION_REFRESH_INTERVAL = settings.validation_refresh_interval
 VALIDATION_BUILD_TIMEOUT = settings.validation_build_timeout
+DATASET_BUILD_TIMEOUT = settings.dataset_build_timeout
 
 AUTH_USER_MODEL = "accounts.OsmUser"
 
