@@ -26,6 +26,7 @@ import {
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
 import { formatRuns } from "@/features/try-fair/components/model-picker/model-usage";
 
 type ModelSource = "base" | "local";
@@ -82,6 +83,7 @@ type AdvancedModelPickerContentProps = {
   onFeatureChange?: (slug: string) => void;
   /** Closes the picker once a model has been applied. */
   onClose?: () => void;
+  onGoToArea?: (area: EvaluationArea) => void;
 };
 
 /**
@@ -97,6 +99,7 @@ export const AdvancedModelPickerContent = ({
   onSelect,
   onFeatureChange,
   onClose,
+  onGoToArea,
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
@@ -263,6 +266,14 @@ export const AdvancedModelPickerContent = ({
               setDetailsModel(null);
               handleSelectModel(model);
             }}
+            onGoToArea={
+              onGoToArea &&
+              ((model, area) => {
+                setDetailsModel(null);
+                applyModel(model);
+                onGoToArea(area);
+              })
+            }
           />,
           document.body,
         )}

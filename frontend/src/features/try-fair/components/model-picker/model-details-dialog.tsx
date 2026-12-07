@@ -38,6 +38,7 @@ import {
   getModelMetrics,
   LossChart,
   TrainingAreaMap,
+  type EvaluationArea,
   TrainingDataset,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
@@ -104,6 +105,7 @@ export const ModelDetailsDialog = ({
   isSelected,
   onClose,
   onUseModel,
+  onGoToArea,
 }: {
   /** The model to show; null keeps the dialog closed. */
   model: APIBaseModelItem | null;
@@ -111,6 +113,7 @@ export const ModelDetailsDialog = ({
   isSelected: boolean;
   onClose: () => void;
   onUseModel: (model: APIBaseModelItem) => void;
+  onGoToArea?: (model: APIBaseModelItem, area: EvaluationArea) => void;
 }) => {
   const [trainingOpen, setTrainingOpen] = useState(false);
   const properties = model?.stac.properties;
@@ -122,6 +125,17 @@ export const ModelDetailsDialog = ({
   const params = properties?.["mlm:hyperparameters"]
     ? listedDefaults(getInferenceParams(model!.stac))
     : [];
+  const splitFact = (
+    <Fact
+      label="Split"
+      value={
+        properties?.["fair:split_spec"]?.strategy
+          ? humanize(properties["fair:split_spec"].strategy)
+          : null
+      }
+      info={properties?.["fair:split_spec"]?.description}
+    />
+  );
   // The producer is the provider with the STAC "producer" role.
   const producers =
     properties?.providers?.filter((provider) =>
@@ -225,14 +239,26 @@ export const ModelDetailsDialog = ({
                     info={description}
                   />
                 ))}
+                {splitFact}
               </dl>
               {accuracyScope(model.stac) && (
                 <p className="text-xs text-grey">{accuracyScope(model.stac)}</p>
               )}
+              {!model.stac.assets.splits && (
+                <p className="text-xs text-grey">
+                  The area these scores were measured on is not published for
+                  this model.
+                </p>
+              )}
             </div>
           )}
 
-          {hasTrainingArea(model.stac) && <TrainingAreaMap item={model.stac} />}
+          {hasTrainingArea(model.stac) && (
+            <TrainingAreaMap
+              item={model.stac}
+              onGoToArea={onGoToArea && ((area) => onGoToArea(model, area))}
+            />
+          )}
 
           {(properties["mlm:total_parameters"] != null ||
             properties["fair:flops"] != null) && (
@@ -361,15 +387,7 @@ export const ModelDetailsDialog = ({
             {getModelUsage(model).map(({ label, value }) => (
               <Fact key={label} label={label} value={value} />
             ))}
-            <Fact
-              label="Split"
-              value={
-                properties["fair:split_spec"]?.strategy
-                  ? humanize(properties["fair:split_spec"].strategy)
-                  : null
-              }
-              info={properties["fair:split_spec"]?.description}
-            />
+            {metrics.length === 0 && splitFact}
             <ModelLinks item={model.stac} />
           </dl>
 

@@ -10,7 +10,7 @@ import { TryFairMapOutputType } from "@/enums/try-fair";
 import { TryFairSwipe } from "@/features/try-fair/components/map/try-fair-swipe";
 
 type FakeMap = {
-  options: { style: { sources: { pre: { tiles: string[] } } } };
+  options: { style: { sources: { pre: { tiles?: string[]; url?: string } } } };
   handlers: Record<string, () => void>;
   once: ReturnType<typeof vi.fn>;
   jumpTo: ReturnType<typeof vi.fn>;
@@ -93,6 +93,27 @@ describe("TryFairSwipe", () => {
     act(() => createdMaps[0].handlers.load());
 
     expect(layerMapProps[layerMapProps.length - 1]).toBe(createdMaps[0]);
+  });
+
+  it("loads OpenAerialMap imagery through its TileJSON", () => {
+    renderSwipe(
+      "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+    );
+
+    const source = createdMaps[0].options.style.sources.pre;
+    expect(source.tiles).toBeUndefined();
+    expect(source.url).toContain("tilejson.json");
+    expect(source.url).toContain(
+      "690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb.tif",
+    );
+  });
+
+  it("loads TileJSON imagery from its URL", () => {
+    renderSwipe("https://titiler.example/tilejson.json");
+
+    const source = createdMaps[0].options.style.sources.pre;
+    expect(source.tiles).toBeUndefined();
+    expect(source.url).toBe("https://titiler.example/tilejson.json");
   });
 
   it("removes the old pre map when the imagery changes and on unmount", () => {

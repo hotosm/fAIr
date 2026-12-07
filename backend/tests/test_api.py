@@ -694,6 +694,27 @@ def test_training_publish_publishes_local_model(mock_for_user, client, training_
 
 
 @patch("trainings.views.for_user")
+def test_training_publish_reports_a_run_that_cannot_be_published_as_a_conflict(
+    mock_for_user, client, training_ref
+):
+    training_ref.status = "completed"
+    training_ref.save(update_fields=["status"])
+    mock_for_user.return_value.promote.side_effect = RuntimeError(
+        "No 'split_info' artifact found for model v1"
+    )
+
+    previous_id = training_ref.local_model.stac_item_id
+
+    response = client.post(f"/api/v1/trainings/{training_ref.id}/publish/", data={}, format="json")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This training run cannot be published."
+    assert "split_info" not in response.content.decode()
+    training_ref.local_model.refresh_from_db()
+    assert training_ref.local_model.stac_item_id == previous_id
+
+
+@patch("trainings.views.for_user")
 def test_publishing_a_new_version_evicts_the_previous_version_from_the_stac_cache(
     mock_for_user, client, training_ref
 ):

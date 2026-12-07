@@ -30,6 +30,7 @@ import {
 import { useImageryMappingModel } from "@/features/try-fair/hooks/use-imagery-mapping-model";
 import useScreenSize from "@/hooks/use-screen-size";
 import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
+import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
@@ -49,7 +50,12 @@ import { SignInPromptDialog } from "@/features/try-fair/components/modals/sign-i
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import { MapLargeAreaRequestSuccess } from "@/features/try-fair/components/start-mapping/map-large-area-request-success-dialog";
 import { useShallow } from "zustand/react/shallow";
-import { showErrorToast, showWarningToast } from "@/utils";
+import {
+  getTileServerTypeFromURL,
+  showErrorToast,
+  showWarningToast,
+} from "@/utils";
+import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
 import { reverseGeocodeCountry } from "@/features/try-fair/api/hot-imagery";
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
@@ -401,7 +407,7 @@ export const TryFairPage = ({
       map.fitBounds(
         [latestBBox[0], latestBBox[1], latestBBox[2], latestBBox[3]],
         {
-          padding: 40,
+          padding: mapFitPadding(isSmallViewport),
           duration: GRID_ZOOM_IN_DURATION,
           essential: true,
         },
@@ -416,7 +422,7 @@ export const TryFairPage = ({
       });
       return;
     }
-  }, [latestBBox, map]);
+  }, [latestBBox, map, isSmallViewport]);
 
   // Map Large Area (Export → Map Large Area). Opens when downloadType is set to
   const [isLargeAreaSuccessDialogOpen, setIsLargeAreaSuccessDialogOpen] =
@@ -674,6 +680,7 @@ export const TryFairPage = ({
     recordMapRun,
     hasNoModelsForFeature,
     isAuthenticated,
+    handleZoomToGrid,
   ]);
 
   // Map is off when there's no model to map with; the sidebar says why.
@@ -776,6 +783,20 @@ export const TryFairPage = ({
     ],
   );
 
+  const handleGoToArea = (area: EvaluationArea) => {
+    handleApplyImagery({
+      source: ImagerySource.CUSTOM,
+      tileUrl: area.imageryUrl,
+      tileServiceType: getTileServerTypeFromURL(area.imageryUrl),
+      bounds: area.bounds,
+    });
+    const [west, south, east, north] = area.bounds;
+    setKeptView({
+      imageryKey: area.imageryUrl,
+      center: [(west + east) / 2, (south + north) / 2],
+    });
+  };
+
   /** Re-apply a previously used imagery from the recent list. */
   const handleApplyRecentImagery = useCallback(
     (entry: RecentImageryEntry) => {
@@ -802,7 +823,10 @@ export const TryFairPage = ({
     setCurrentModelType(snapshot.url_params.mode);
     restoreParams(getHistoryUrlParams(snapshot.url_params, result.params));
     setRestoredSnapshot(snapshot);
-    map?.fitBounds(result.bbox, { padding: 40, duration: 0 });
+    map?.fitBounds(result.bbox, {
+      padding: mapFitPadding(isSmallViewport),
+      duration: 0,
+    });
     setLatestBBox(result.bbox);
     setLatestGridZoom(result.gridZoom);
     restoreResult(result);
@@ -1000,6 +1024,7 @@ export const TryFairPage = ({
             onSelect={handleSelectModel}
             onFeatureChange={setFeature}
             onClose={closeAdvancedModelPickerDialog}
+            onGoToArea={handleGoToArea}
           />
         )}
       </Dialog>

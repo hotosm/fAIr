@@ -6,7 +6,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { TileServiceType } from "@/enums";
 import { TryFairMapOutputType } from "@/enums/try-fair";
+import {
+  extractTileJSONURL,
+  getTileServerTypeFromURL,
+  OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN,
+} from "@/utils";
 import { BBOX } from "@/types";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -15,7 +21,7 @@ const MIN_DIVIDER_PERCENT = 5;
 const MAX_DIVIDER_PERCENT = 95;
 const KEYBOARD_STEP_PERCENT = 5;
 const SIDE_LABEL =
-  "absolute top-1/2 -translate-y-1/2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none truncate";
+  "absolute top-1/2 -translate-y-1/2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none truncate";
 const LABEL_MAX_WIDTH_PX = 224;
 const LABEL_MIN_WIDTH_PX = 64;
 const LABEL_GAP_PX = 28;
@@ -29,6 +35,17 @@ type TryFairSwipeProps = {
   outputType: TryFairMapOutputType;
   classStyle?: PredictionClassStyle | null;
   labels?: [string, string];
+};
+
+// OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
+const rasterSource = (imageryUrl: string) => {
+  if (OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(imageryUrl)) {
+    return { url: extractTileJSONURL(imageryUrl) };
+  }
+  if (getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON) {
+    return { url: imageryUrl };
+  }
+  return { tiles: [imageryUrl] };
 };
 
 const clampDivider = (percent: number) =>
@@ -60,7 +77,11 @@ export const TryFairSwipe = ({
       style: {
         version: 8,
         sources: {
-          pre: { type: "raster", tiles: [preImageryUrl], tileSize: 256 },
+          pre: {
+            type: "raster",
+            ...rasterSource(preImageryUrl),
+            tileSize: 256,
+          },
         },
         layers: [{ id: "pre", type: "raster", source: "pre" }],
       },

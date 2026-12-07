@@ -1019,7 +1019,7 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.3.37" },
+    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.3.40" },
     { name = "fsspec", specifier = ">=2026.4.0" },
     { name = "geomltoolkits", specifier = ">=2.1.0" },
     { name = "geopandas", specifier = ">=1.2" },
@@ -1055,11 +1055,12 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.3.37"
+version = "0.3.40"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "httpx" },
+    { name = "mercantile" },
     { name = "mlflow" },
     { name = "onnxruntime" },
     { name = "pystac", extra = ["validation"] },
@@ -1068,9 +1069,9 @@ dependencies = [
     { name = "universal-pathlib" },
     { name = "zenml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/76/5e/80c622ca99badde7dffbad40143fb70b510d2a720f5bae081c4eb6f197f8/fair_py_ops-0.3.37.tar.gz", hash = "sha256:73f8eee19c6505917b66e82b30d7ee5143bb69b1b97b8091c57b082b4829ef4e", size = 6000889, upload-time = "2026-11-30T19:33:28.051Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fe/d3/306a9b8adebe5223ee8f47dce9fd26426d017538406637a662cbf8e319e0/fair_py_ops-0.3.40.tar.gz", hash = "sha256:671308e335ed975950b6fe26e7b88fb589220cabc14181d9e79530d2a3f44d89", size = 9238011, upload-time = "2026-12-07T20:46:51.238Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/6d/0479d61383a3738348fd9ee93b65cda9d43b390ccbd5e6acb4ae499d760e/fair_py_ops-0.3.37-py3-none-any.whl", hash = "sha256:47ecd82d44298ae3bf90f88567115eb7b4dbd914ae71c8595bb31b390ff928b4", size = 112663, upload-time = "2026-11-30T19:33:26.907Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/6d/78681433a48d5883b3c05ad09c511e68e1e263367b8114cb6dc1c9a14dfe/fair_py_ops-0.3.40-py3-none-any.whl", hash = "sha256:1bb4da2e688bf0e07eb12ba1780b30c1f585cf6f1a74fbe4c12f24de35a9ab17", size = 121963, upload-time = "2026-12-07T20:46:49.96Z" },
 ]
 
 [package.optional-dependencies]
@@ -1087,6 +1088,7 @@ k8s = [
     { name = "opentelemetry-proto" },
     { name = "pypgstac", extra = ["psycopg"] },
     { name = "pystac-client" },
+    { name = "shapely" },
     { name = "zenml", extra = ["connectors-aws", "connectors-kubernetes", "s3fs", "server"] },
 ]
 

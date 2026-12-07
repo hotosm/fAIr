@@ -19,6 +19,7 @@ import { TRY_FAIR_FLY_TO_ANIMATION } from "@/config";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair-layer-control";
 import useScreenSize from "@/hooks/use-screen-size";
+import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
 import { TryFairDownloadButton } from "@/features/try-fair/components/map/try-fair-download-button";
 import { Spinner } from "@/components/ui/spinner";
@@ -105,11 +106,11 @@ export const TryFairMap = ({
 
     map.resize();
     map.fitBounds([bbox[0], bbox[1], bbox[2], bbox[3]], {
-      padding: 40,
+      padding: mapFitPadding(isSmallViewport),
       essential: true,
       ...FLY_TO_OPTIONS,
     });
-  }, [map, canFitToBounds]);
+  }, [map, canFitToBounds, isSmallViewport]);
 
   const handleBBoxChange = useCallback(
     (bbox: BBOX, tileZoom: number) => {

@@ -120,6 +120,18 @@ export const fetchSplitAreas = async (href: string, signal: AbortSignal) => {
   return (await response.json()) as GeoJSON.FeatureCollection;
 };
 
+/** The dataset's source imagery tile URL when it is https, otherwise null. */
+export const fetchSourceImagery = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Dataset item ${href} returned ${response.status}`);
+  const item: { properties?: Record<string, unknown> } = await response.json();
+  const imagery = item.properties?.["fair:source_imagery"];
+  return typeof imagery === "string" && imagery.startsWith("https://")
+    ? imagery
+    : null;
+};
+
 export const fetchStacAssets = async (href: string, signal: AbortSignal) => {
   const response = await fetch(href, { signal });
   if (!response.ok)

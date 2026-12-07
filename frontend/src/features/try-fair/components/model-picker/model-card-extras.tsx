@@ -4,7 +4,9 @@ import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
 import { API_ENDPOINTS, apiClient } from "@/services";
+import type { BBOX } from "@/types";
 import {
+  fetchSourceImagery,
   fetchSplitAreas,
   fetchStacAssets,
   fetchTrainingMetrics,
@@ -124,13 +126,46 @@ export const presentSplits = (areas?: GeoJSON.FeatureCollection) =>
     ),
   );
 
-export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
+/** A held-out area the model's scores were measured on, with the imagery its labels were traced on. */
+export type EvaluationArea = {
+  bounds: BBOX;
+  imageryUrl: string;
+};
+
+/** The test area when the run held one out, otherwise the validation area. */
+export const heldOutArea = (areas?: GeoJSON.FeatureCollection) =>
+  (["test", "validate"] as const)
+    .map((split) => ({
+      split,
+      feature: areas?.features.find(
+        (feature) =>
+          feature.geometry && feature.properties?.["ml-aoi:split"] === split,
+      ),
+    }))
+    .find(({ feature }) => feature);
+
+export const TrainingAreaMap = ({
+  item,
+  onGoToArea,
+}: {
+  item: BaseModelStacItem;
+  onGoToArea?: (area: EvaluationArea) => void;
+}) => {
   const { mapContainerRef, map } = useModalMap();
   const splitsHref = item.assets.splits?.href;
   const { data: splitAreas, isError: splitAreasFailed } = useQuery({
     queryKey: ["model-split-areas", splitsHref],
     queryFn: ({ signal }) => fetchSplitAreas(splitsHref!, signal),
     enabled: !!splitsHref,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const heldOut = heldOutArea(splitAreas);
+  const datasetHref = datasetLink(item)?.href;
+  const { data: imageryUrl } = useQuery({
+    queryKey: ["model-dataset-imagery", datasetHref],
+    queryFn: ({ signal }) => fetchSourceImagery(datasetHref!, signal),
+    enabled: !!onGoToArea && !!heldOut && !!datasetHref,
     staleTime: Infinity,
     retry: false,
   });
@@ -186,9 +221,25 @@ export const TrainingAreaMap = ({ item }: { item: BaseModelStacItem }) => {
 
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-xs text-grey">
-        {splitAreas ? "Data splits" : "Training area"}
-      </h4>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs text-grey">
+          {splitsHref && !splitAreasFailed ? "Data splits" : "Dataset extent"}
+        </h4>
+        {onGoToArea && heldOut?.feature && imageryUrl && (
+          <button
+            type="button"
+            onClick={() =>
+              onGoToArea({
+                bounds: bbox(heldOut.feature!) as BBOX,
+                imageryUrl,
+              })
+            }
+            className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-grey [@media(hover:hover)]:hover:text-dark [@media(hover:hover)]:hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Open in Map
+          </button>
+        )}
+      </div>
       <figure className="flex flex-col gap-1">
         <div className="pointer-events-none h-48 w-full overflow-hidden rounded-lg border border-gray-border">
           <div ref={mapContainerRef} className="h-full w-full" />

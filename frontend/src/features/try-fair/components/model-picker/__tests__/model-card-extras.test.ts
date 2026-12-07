@@ -12,6 +12,7 @@ import {
   getModelMetrics,
   presentSplits,
   hasTrainingArea,
+  heldOutArea,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
 const item = (
@@ -111,6 +112,42 @@ describe("presentSplits()", () => {
 
   it("is empty before the file loads", () => {
     expect(presentSplits(undefined)).toEqual([]);
+  });
+});
+
+describe("heldOutArea()", () => {
+  const area = (split: string): GeoJSON.Feature => ({
+    type: "Feature",
+    properties: { "ml-aoi:split": split },
+    geometry: { type: "Point", coordinates: [0, 0] },
+  });
+  const areas = (...splits: string[]): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: splits.map(area),
+  });
+
+  it("picks the test area when the run held one out", () => {
+    expect(heldOutArea(areas("train", "validate", "test"))?.split).toBe("test");
+  });
+
+  it("falls back to the validation area without a test area", () => {
+    expect(heldOutArea(areas("train", "validate"))?.split).toBe("validate");
+  });
+
+  it("skips an area without geometry", () => {
+    expect(
+      heldOutArea({
+        type: "FeatureCollection",
+        features: [
+          { ...area("validate"), geometry: null } as unknown as GeoJSON.Feature,
+        ],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("is undefined with only a training area or before the file loads", () => {
+    expect(heldOutArea(areas("train"))).toBeUndefined();
+    expect(heldOutArea(undefined)).toBeUndefined();
   });
 });
 
