@@ -65,6 +65,7 @@ same server.
 | ---------------------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
 | `FAIR_ZENML_STORE_URL` | yes              | (none)  | URL of the deployed ZenML server.                                                                                   |
 | `FAIR_STAC_API_URL`    | yes              | (none)  | URL of the STAC API root (eoapi-stac-fastapi). Trailing slashes are stripped.                                       |
+| `FAIR_STAC_PUBLIC_URL` | no               | `null`  | Public URL of the STAC API. Set it when `FAIR_STAC_API_URL` is an internal address, such as `http://stac:8080`. fAIr API responses rewrite STAC item links that start with `FAIR_STAC_API_URL` to this URL, and drop them when unset. Trailing slashes are stripped. |
 | `FAIR_STAC_API_KEY`    | prod             | `null`  | Bearer token for the STAC Transactions extension.                                                                   |
 | `FAIR_STAC_DSN`        | prod             | `null`  | pgstac Postgres DSN. When set, STAC writes go to pgstac directly, so the API can be read-only.                      |
 | `ZENML_STORE_URL`      | yes (at runtime) | `null`  | Same server as `FAIR_ZENML_STORE_URL`.                                                                              |

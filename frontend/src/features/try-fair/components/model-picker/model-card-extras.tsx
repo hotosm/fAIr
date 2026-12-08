@@ -281,7 +281,7 @@ export const TrainingAreaMap = ({
   );
 };
 
-const CHART = { left: 40, right: 590, top: 10, bottom: 118 };
+const CHART = { left: 46, right: 590, top: 10, bottom: 118 };
 
 /** Chart coordinates for per-epoch losses, both series on one y-scale. */
 export const lossChartPoints = (series: number[][]) => {
@@ -295,6 +295,7 @@ export const lossChartPoints = (series: number[][]) => {
   const y = (value: number) =>
     CHART.bottom - ((CHART.bottom - CHART.top) * (value - low)) / span;
   return {
+    digits,
     lines: series.map((losses) =>
       losses.map((loss, index) => `${x(index)},${y(loss)}`).join(" "),
     ),
@@ -322,12 +323,13 @@ export const LossChart = ({ href }: { href: string }) => {
     );
   if (!data || data.train_loss.length < 2 || data.val_loss.length < 2)
     return null;
-  const { lines, ticks, epochs } = lossChartPoints([
+  const { digits, lines, ticks, epochs } = lossChartPoints([
     data.train_loss,
     data.val_loss,
   ]);
   return (
     <figure className="flex flex-col gap-1">
+      <span className="text-xs text-grey">Loss</span>
       <svg
         viewBox="0 0 600 140"
         className="w-full"
@@ -344,7 +346,7 @@ export const LossChart = ({ href }: { href: string }) => {
               className="stroke-gray-border"
             />
             <text
-              x={CHART.left - 4}
+              x={CHART.left - 10}
               y={y + 3}
               textAnchor="end"
               className="fill-grey text-[11px]"
@@ -365,20 +367,36 @@ export const LossChart = ({ href }: { href: string }) => {
           </text>
         ))}
         {lines.map((points, index) => (
-          <polyline
+          <g
             key={index}
-            points={points}
-            fill="none"
-            strokeWidth={1.8}
             stroke={index === 0 ? SPLIT_COLORS.train : SPLIT_COLORS.validate}
-          />
+          >
+            <polyline points={points} fill="none" strokeWidth={1.8} />
+            {epochs.length === data.train_loss.length &&
+              points.split(" ").map((point) => {
+                const [cx, cy] = point.split(",");
+                return (
+                  <circle
+                    key={point}
+                    cx={cx}
+                    cy={cy}
+                    r={3}
+                    fill="currentColor"
+                    className="text-gray-white"
+                    strokeWidth={1.8}
+                  />
+                );
+              })}
+          </g>
         ))}
       </svg>
-      <figcaption className="flex gap-3 text-xs text-grey">
-        {[
-          ["Train loss", SPLIT_COLORS.train],
-          ["Validation loss", SPLIT_COLORS.validate],
-        ].map(([label, color]) => (
+      <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-grey">
+        {(
+          [
+            ["Train loss", SPLIT_COLORS.train, data.train_loss],
+            ["Validation loss", SPLIT_COLORS.validate, data.val_loss],
+          ] as const
+        ).map(([label, color, losses]) => (
           <span key={label} className="flex items-center gap-1">
             <span
               className="inline-block size-2.5 rounded-sm"
@@ -386,6 +404,9 @@ export const LossChart = ({ href }: { href: string }) => {
               aria-hidden="true"
             />
             {label}
+            <span className="tabular-nums text-dark">
+              {losses[losses.length - 1].toFixed(digits)}
+            </span>
           </span>
         ))}
         <span className="ml-auto">Epoch</span>
@@ -432,17 +453,17 @@ export const TrainingDataset = ({
     staleTime: Infinity,
     retry: false,
   });
-  const name = link.title ?? datasetId ?? link.href;
+  const name = datasetId ?? link.title ?? link.href;
   const download = access.data ? assets?.download?.href : undefined;
   return (
-    <div className="min-w-0">
+    <div className="col-span-2 min-w-0">
       <dt className="text-xs text-grey">Dataset</dt>
       <dd className="break-words text-sm text-dark">
         {download ? (
           <a
             href={download}
             title="Download dataset (zip)"
-            className="underline hover:text-primary"
+            className="inline-block max-w-full rounded underline hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {name}
           </a>

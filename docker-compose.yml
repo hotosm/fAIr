@@ -203,6 +203,7 @@ services:
     environment:
       SERVE_FRONTEND: "true"
       FRONTEND_DIST_DIR: /frontend_html
+      FAIR_STAC_PUBLIC_URL: ${FAIR_STAC_PUBLIC_URL:-${VITE_FAIR_STAC_CATALOG_BASE_URL:-http://localhost:${STAC_PORT:-8082}/}}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
@@ -218,6 +219,8 @@ services:
 
   worker:
     <<: [*backend, *zenml-entrypoint]
+    environment:
+      FAIR_STAC_PUBLIC_URL: ${FAIR_STAC_PUBLIC_URL:-${VITE_FAIR_STAC_CATALOG_BASE_URL:-http://localhost:${STAC_PORT:-8082}/}}
     depends_on:
       migrate:
         condition: service_completed_successfully

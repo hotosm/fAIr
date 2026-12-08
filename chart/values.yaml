@@ -48,6 +48,7 @@ backend:
     # API_BASE_URL: "https://fair.example.com/api/v1"
     # ALLOWED_HOSTS: "fair.example.com"
     # FAIR_STAC_API_URL: "http://stac:8080"
+    # FAIR_STAC_PUBLIC_URL: "https://stac.fair.example.com"
     # FAIR_ZENML_STORE_URL: "http://zenml:8080"
     # BUCKET_NAME: "fair-data"
 

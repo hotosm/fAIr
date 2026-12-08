@@ -62,6 +62,24 @@ describe("TrainingDataset", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("names the dataset by its STAC id so two builds of one name differ", async () => {
+    get.mockResolvedValue({
+      data: { results: [{ stac_id: "freetown-abc123" }] },
+    });
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <TrainingDataset link={link} datasetId="freetown-abc123" load />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("link", { name: "freetown-abc123" }),
+    ).toHaveAttribute("href", zip);
+  });
+
   it("says the download is unavailable when the access check fails", async () => {
     get.mockRejectedValue(new Error("502"));
     renderDataset();

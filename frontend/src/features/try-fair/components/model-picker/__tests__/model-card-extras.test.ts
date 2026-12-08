@@ -236,8 +236,8 @@ describe("lossChartPoints()", () => {
       [2, 1],
       [1.5, 1.5],
     ]);
-    expect(lines[0]).toBe("40,10 590,118");
-    expect(lines[1]).toBe("40,64 590,64");
+    expect(lines[0]).toBe("46,10 590,118");
+    expect(lines[1]).toBe("46,64 590,64");
   });
 
   it("numbers one tick per epoch", () => {

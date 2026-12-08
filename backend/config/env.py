@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     # fair-py-ops (ZenML + STAC)
     fair_zenml_store_url: AnyHttpUrl
     fair_stac_api_url: AnyHttpUrl
+    fair_stac_public_url: AnyHttpUrl | None = None
     fair_stac_api_key: SecretStr | None = None
     # Optional: write STAC items to pgstac directly
     fair_stac_dsn: SecretStr | None = None

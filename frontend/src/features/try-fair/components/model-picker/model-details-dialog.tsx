@@ -313,29 +313,23 @@ export const ModelDetailsDialog = ({
                     }
                   />
                   <Fact
-                    label="Trained"
-                    value={[
-                      formatDay(properties["fair:training_started_at"]),
+                    label="Trained on"
+                    value={formatDay(properties["fair:training_started_at"])}
+                  />
+                  <Fact
+                    label="Training time"
+                    value={
                       properties["fair:training_duration_seconds"] != null
                         ? formatDuration(
                             properties["fair:training_duration_seconds"],
                           )
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(", ")}
+                        : null
+                    }
                   />
+                  {getTrainingSettings(model.stac).map(({ key, value }) => (
+                    <Fact key={key} label={humanize(key)} value={value} />
+                  ))}
                 </dl>
-                {getTrainingSettings(model.stac).length > 0 && (
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                    {getTrainingSettings(model.stac).map(({ key, value }) => (
-                      <div key={key} className="flex justify-between gap-2">
-                        <dt className="truncate text-grey">{humanize(key)}</dt>
-                        <dd className="text-dark">{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
                 {model.stac.assets["training-metrics"] && (
                   <LossChart
                     href={model.stac.assets["training-metrics"].href}

@@ -61,6 +61,9 @@ FAIR_ZENML_STORE_URL = str(settings.fair_zenml_store_url)
 # AnyHttpUrl appends a trailing slash when the URL carries no path, which would
 # double up against the "/collections/..." suffixes appended at every call site.
 FAIR_STAC_API_URL = str(settings.fair_stac_api_url).rstrip("/")
+FAIR_STAC_PUBLIC_URL = (
+    str(settings.fair_stac_public_url).rstrip("/") if settings.fair_stac_public_url else None
+)
 FAIR_STAC_API_KEY = _secret(settings.fair_stac_api_key)
 FAIR_STAC_DSN = _secret(settings.fair_stac_dsn)
 
