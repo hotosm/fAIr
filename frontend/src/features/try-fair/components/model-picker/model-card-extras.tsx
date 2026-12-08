@@ -74,8 +74,8 @@ export const splitCounts = (
 /** The split the accuracy comes from: test when the run held one out, otherwise validation. */
 export const accuracyScope = (item: BaseModelStacItem) => {
   const { validate, test } = splitCounts(item);
-  if (test) return `Measured on the test split (${test} samples)`;
-  if (validate) return `Measured on the validation split (${validate} samples)`;
+  if (test) return "Measured on the test split.";
+  if (validate) return "Measured on the validation split.";
   return null;
 };
 
@@ -98,8 +98,18 @@ export const getTrainingSettings = (item: BaseModelStacItem) =>
 const formatMetric = (value: number | string) =>
   typeof value === "number" ? value.toFixed(3) : value;
 
+const formatChange = (value: number | string, base?: number | string) => {
+  if (typeof value !== "number" || typeof base !== "number") return null;
+  const change = Number(
+    (Number(value.toFixed(3)) - Number(base.toFixed(3))).toFixed(3),
+  );
+  if (change === 0) return "0.000";
+  return `${change > 0 ? "+" : "\u2212"}${Math.abs(change).toFixed(3)}`;
+};
+
 export const getModelMetrics = (item: BaseModelStacItem) => {
   const values = item.properties["fair:metrics"] ?? {};
+  const baseline = item.properties["fair:baseline_metrics"] ?? {};
   return (item.properties["fair:metrics_spec"] ?? [])
     .filter(({ key }) => values[key] !== undefined)
     .map(({ key, name, description }) => ({
@@ -107,6 +117,7 @@ export const getModelMetrics = (item: BaseModelStacItem) => {
       name,
       description,
       value: formatMetric(values[key]),
+      change: formatChange(values[key], baseline[key]),
     }));
 };
 

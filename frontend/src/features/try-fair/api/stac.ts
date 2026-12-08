@@ -82,6 +82,8 @@ export type BaseModelStacItem = {
     gsd?: number;
     "fair:metrics_spec"?: MetricSpec[];
     "fair:metrics"?: Record<string, number | string>;
+    /** The base model's scores on the same samples as `fair:metrics`. */
+    "fair:baseline_metrics"?: Record<string, number | string>;
     "fair:split_spec"?: { strategy?: string; description?: string };
     "fair:split"?: {
       train_count?: number;

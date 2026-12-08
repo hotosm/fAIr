@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
+import useScreenSize from "@/hooks/use-screen-size";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
-import { SHOELACE_SIZES } from "@/enums";
+import { SHOELACE_SIZES, ToolTipPlacement } from "@/enums";
 import {
   getInferenceParams,
   type BaseModelStacItem,
@@ -69,10 +70,12 @@ const Fact = ({
   label,
   value,
   info,
+  change,
 }: {
   label: string;
   value?: string | null;
   info?: string;
+  change?: string | null;
 }) =>
   value ? (
     <div className="min-w-0">
@@ -90,7 +93,15 @@ const Fact = ({
           </ToolTip>
         )}
       </dt>
-      <dd className="break-words text-sm text-dark">{value}</dd>
+      <dd className="break-words text-sm text-dark">
+        {value}
+        {change && (
+          <span className="ml-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-grey">
+            <span className="sr-only">, change from the base model: </span>
+            {change}
+          </span>
+        )}
+      </dd>
     </div>
   ) : null;
 
@@ -116,9 +127,17 @@ export const ModelDetailsDialog = ({
   onGoToArea?: (model: APIBaseModelItem, area: EvaluationArea) => void;
 }) => {
   const [trainingOpen, setTrainingOpen] = useState(false);
+  const { isMobile } = useScreenSize();
   const properties = model?.stac.properties;
   const dataset = model ? datasetLink(model.stac) : undefined;
   const metrics = model ? getModelMetrics(model.stac) : [];
+  const accuracyNote = [
+    model && accuracyScope(model.stac),
+    metrics.some(({ change }) => change) &&
+      "The small figure after each score is the change from the base model it was fine-tuned from.",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const category = properties?.["fair:category"] ?? model?.category ?? "";
   const FeatureIcon = getFeatureIcon(category);
   // Some models have no hyperparameters recorded; show no settings then.
@@ -229,21 +248,38 @@ export const ModelDetailsDialog = ({
 
           {metrics.length > 0 && (
             <div className="flex flex-col gap-2">
-              <h4 className="text-xs text-grey">Accuracy</h4>
+              <h4 className="text-xs text-grey">
+                Accuracy
+                {accuracyNote && (
+                  <ToolTip
+                    content={accuracyNote}
+                    placement={
+                      isMobile ? ToolTipPlacement.TOP : ToolTipPlacement.RIGHT
+                    }
+                    pinOnClick
+                  >
+                    <button
+                      type="button"
+                      className="ml-1 inline-flex"
+                      aria-label="About accuracy"
+                    >
+                      <InfoIcon className="size-3 text-grey" />
+                    </button>
+                  </ToolTip>
+                )}
+              </h4>
               <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
-                {metrics.map(({ key, name, value, description }) => (
+                {metrics.map(({ key, name, value, change, description }) => (
                   <Fact
                     key={key}
                     label={name}
                     value={value}
                     info={description}
+                    change={change}
                   />
                 ))}
                 {splitFact}
               </dl>
-              {accuracyScope(model.stac) && (
-                <p className="text-xs text-grey">{accuracyScope(model.stac)}</p>
-              )}
               {!model.stac.assets.splits && (
                 <p className="text-xs text-grey">
                   The area these scores were measured on is not published for

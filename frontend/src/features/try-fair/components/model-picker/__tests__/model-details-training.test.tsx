@@ -35,11 +35,11 @@ const model = {
   },
 } as unknown as APIBaseModelItem;
 
-const renderDetails = () =>
+const renderDetails = (item = model) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ModelDetailsDialog
-        model={model}
+        model={item}
         source="local"
         isSelected={false}
         onClose={vi.fn()}
@@ -60,6 +60,43 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+const withScores = (scores: Record<string, unknown>) =>
+  ({
+    ...model,
+    stac: {
+      ...model.stac,
+      properties: {
+        ...model.stac.properties,
+        "fair:metrics_spec": [{ key: "f1", name: "Road F1" }],
+        "fair:metrics": { f1: 0.067 },
+        ...scores,
+      },
+    },
+  }) as APIBaseModelItem;
+
+describe("Accuracy section", () => {
+  it("shows each score's change from the base model beside the score", () => {
+    renderDetails(withScores({ "fair:baseline_metrics": { f1: 0.027 } }));
+    expect(screen.getByText("Road F1").nextSibling).toHaveTextContent(
+      /^0\.067, change from the base model: \+0\.040$/,
+    );
+    expect(
+      screen.getByText(
+        /small figure after each score is the change from the base model/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no change or explanation when the base model was not scored", () => {
+    renderDetails(withScores({}));
+    expect(screen.getByText("Road F1").nextSibling).toHaveTextContent(
+      /^0\.067$/,
+    );
+    expect(screen.queryByText(/change from the base model/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "About accuracy" })).toBeNull();
+  });
+});
 
 describe("Training section", () => {
   it("shows the training date and duration as separate facts", () => {

@@ -55,7 +55,42 @@ describe("getModelMetrics()", () => {
         name: "Object F1",
         description: "Match at IoU 0.3",
         value: "0.786",
+        change: null,
       },
+    ]);
+  });
+
+  it("states each score's change from the base model as shown on screen, with a minus sign for drops, 0.000 when it rounds to zero, and null without a base score", () => {
+    const metrics = getModelMetrics(
+      item({
+        "fair:metrics_spec": [
+          { key: "f1", name: "F1" },
+          { key: "iou", name: "IoU" },
+          { key: "recall", name: "Recall" },
+          { key: "precision", name: "Precision" },
+          { key: "accuracy", name: "Accuracy" },
+        ],
+        "fair:metrics": {
+          f1: 0.6672,
+          iou: 0.6922,
+          recall: 0.65,
+          precision: 0.6676,
+          accuracy: 0.65,
+        },
+        "fair:baseline_metrics": {
+          f1: 0.6622,
+          iou: 0.6923,
+          recall: 0.6703,
+          precision: 0.6624,
+        },
+      }),
+    );
+    expect(metrics.map(({ change }) => change)).toEqual([
+      "+0.005",
+      "0.000",
+      "\u22120.020",
+      "+0.006",
+      null,
     ]);
   });
 
@@ -178,12 +213,12 @@ describe("accuracyScope()", () => {
   it("names the test split when the run held one out", () => {
     expect(
       accuracyScope(item({ "fair:split": { val_count: 8, test_count: 5 } })),
-    ).toBe("Measured on the test split (5 samples)");
+    ).toBe("Measured on the test split.");
   });
 
   it("names the validation split without a test split", () => {
     expect(accuracyScope(item({ "fair:split": { val_count: 8 } }))).toBe(
-      "Measured on the validation split (8 samples)",
+      "Measured on the validation split.",
     );
   });
 
