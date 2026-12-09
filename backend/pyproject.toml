@@ -21,7 +21,7 @@ dependencies = [
   "djangorestframework>=3.15",
   "djangorestframework-gis>=1.1",
   "drf-spectacular>=0.29",
-  "fair-py-ops[bundle,k8s]==0.3.40",
+  "fair-py-ops[bundle,k8s]==0.3.41",
   "fsspec>=2026.4.0",
   "geomltoolkits>=2.1.0",
   "geopandas>=1.2",
