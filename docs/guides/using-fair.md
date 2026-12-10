@@ -1,37 +1,43 @@
 ---
 icon: lucide/book-open
-description: How to run a fAIr model on your own area and get the results, with prerequisites and support.
+description: How to run an existing fAIr model on your area and export the results.
 ---
 
-# Using fAIr
+# How to use fAIr
 
-This guide covers running a model on your own area with the current version of fAIr at [dev.ai.hotosm.org](https://dev.ai.hotosm.org/). It is aimed at mappers and community project managers.
+This guide explains how to run an existing model on your area in [fAIr](https://ai.hotosm.org/) and export the detected features. It is aimed at mappers and community project managers.
 
-![The six steps to use fAIr: check the model exists, get the imagery, map training samples, train the model, predict across your area, then validate and share.](../assets/flyer/use-fair.png)
+> Note: Creating custom training datasets and training local models are currently handled through the [API](../architecture/ml-pipeline.md). For dataset and model workflows, see [Training Data](training-data.md) and [Register a Base Model](register-a-base-model.md).
 
-Running a model works in the interface today. Creating datasets and training local models works through the [API](../architecture/ml-pipeline.md); the **My Datasets** and **My Models** screens are [planned](../roadmap/index.md#now-and-later).
+## How to run a preview on the map
 
-## Before you start
+For returning `fair.hotosm.org` users, use the account recovery prompt on first sign-in
 
-- An account: sign in with your HOT account.
-- Imagery of your area on [OpenAerialMap](https://openaerialmap.org/) or another open TMS source, at very high resolution (the buildings model expects about 30 to 50 cm per pixel).
-- If you are new to mapping, the [Tasking Manager guide](https://tasks.hotosm.org/learn/map) is a good start.
+See the [Tasking Manager guide](https://tasks.hotosm.org/learn/map) if you are new to OpenStreetMap mapping.
 
-## Run a model on your area
+1. Go to [fAIr](https://ai.hotosm.org/) and sign in or create a HOT account
+2. Click **Start Mapping** or **Resume Mapping** / **Start New Mapping** from **Dashboard**
+3. Choose view mode **Basic** 
+4. Choose a model from the model selector (for example, **DINO Buildings**) 
+5. Click **Change imagery** to change the imagery source
+6. Choose the imagery
+7. Position the red square over land if it lands over the sea or under clouds 
+8. Click **Map** to generate predictions
+9. Zoom in and select predicted buildings
+10. Click **thumb up** for accurate prediction or **thumb down** when a prediction is incorrect
+11. Click **Download results** or **Download predictions**
 
-1. Open fAIr and select **Start Mapping**.
-2. Pick a model from **Samples**, or choose **Custom setup** to pick your own feature and location. **Change imagery** switches to your imagery.
-3. Select **Map**. The predictions appear on the map; adjust **Size** and **Accuracy** to compare results.
-4. For a larger area, select **Map an area**, then draw or upload the area. This sends a map request that runs in the background.
-5. Open **Prediction Requests** from the profile menu. Each map request shows its status; select **View result** to see it on the map and download it as GeoJSON.
+## How to map a larger area in the background
 
-![The Start Mapping screen with a building model selected over drone imagery of Freetown, with the Map button and parameters on the left.](../assets/guide/start-mapping.jpg)
+1. Click **Map an area**
+2. Choose **Draw Specific Area**  / **Map Whole Area** / **Upload Area of Interest**
+3. Name the area
+4. Submit the request
+5. Go to **Dashboard** and scroll to **Map Requests** to track request status and access completed results
 
-To check the results at scale, see [Validation](../overview/validation.md).
+To review and validate mapped features at scale, see [Validation](../overview/validation.md).
 
-## Help and Support
+## How to get help and support
 
-If you encounter any issues or need assistance while using fAIr, you can access the following resources:
-
-- Check the [FAQs](../overview/faq.md).
-- Ask the team on Slack: find **#fair-coord** at [slack.hotosm.org](https://slack.hotosm.org/).
+- Check the [FAQs](../overview/faq.md) 
+- Ask the team on Slack in **#fair-coord** at [slack.hotosm.org](https://slack.hotosm.org/) 
