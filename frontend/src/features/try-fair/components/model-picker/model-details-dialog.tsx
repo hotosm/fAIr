@@ -71,14 +71,16 @@ const Fact = ({
   value,
   info,
   change,
+  className = "",
 }: {
   label: string;
   value?: string | null;
   info?: string;
   change?: string | null;
+  className?: string;
 }) =>
   value ? (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${className}`}>
       <dt className="text-xs text-grey">
         {label}
         {info && (
@@ -104,6 +106,29 @@ const Fact = ({
       </dd>
     </div>
   ) : null;
+
+const PretrainedSource = ({ value }: { value?: string | null }) => {
+  if (!value) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-grey">Pretrained on</dt>
+      <dd className="break-words text-sm text-dark">
+        {/^https?:\/\//.test(value) ? (
+          <a
+            href={value}
+            target="_blank"
+            rel="noreferrer"
+            className="break-all underline hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+};
 
 /**
  * Everything worth knowing about a model before choosing it: description,
@@ -131,13 +156,9 @@ export const ModelDetailsDialog = ({
   const properties = model?.stac.properties;
   const dataset = model ? datasetLink(model.stac) : undefined;
   const metrics = model ? getModelMetrics(model.stac) : [];
-  const accuracyNote = [
-    model && accuracyScope(model.stac),
-    metrics.some(({ change }) => change) &&
-      "The small figure after each score is the change from the base model it was fine-tuned from.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const accuracyNote = metrics.some(({ change }) => change)
+    ? "The small figure after each score is the change from the base model, scored on the same split."
+    : null;
   const category = properties?.["fair:category"] ?? model?.category ?? "";
   const FeatureIcon = getFeatureIcon(category);
   // Some models have no hyperparameters recorded; show no settings then.
@@ -146,7 +167,7 @@ export const ModelDetailsDialog = ({
     : [];
   const splitFact = (
     <Fact
-      label="Split"
+      label="Fine-tuning split"
       value={
         properties?.["fair:split_spec"]?.strategy
           ? humanize(properties["fair:split_spec"].strategy)
@@ -278,7 +299,11 @@ export const ModelDetailsDialog = ({
                     change={change}
                   />
                 ))}
-                {splitFact}
+                <Fact
+                  label="Measured on"
+                  value={accuracyScope(model.stac)}
+                  className="col-span-full"
+                />
               </dl>
               {!model.stac.assets.splits && (
                 <p className="text-xs text-grey">
@@ -408,6 +433,9 @@ export const ModelDetailsDialog = ({
             )}
             <Fact label="Published by" value={model.user?.username} />
             <Fact label="Framework" value={properties["mlm:framework"]} />
+            {source === "base" && (
+              <PretrainedSource value={properties["mlm:pretrained_source"]} />
+            )}
             <Fact
               label="Tasks"
               value={properties["mlm:tasks"]?.map(humanize).join(", ")}
@@ -417,7 +445,7 @@ export const ModelDetailsDialog = ({
             {getModelUsage(model).map(({ label, value }) => (
               <Fact key={label} label={label} value={value} />
             ))}
-            {metrics.length === 0 && splitFact}
+            {splitFact}
             <ModelLinks item={model.stac} />
           </dl>
 

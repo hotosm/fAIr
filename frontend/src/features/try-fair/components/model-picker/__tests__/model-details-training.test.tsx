@@ -82,9 +82,7 @@ describe("Accuracy section", () => {
       /^0\.067, change from the base model: \+0\.040$/,
     );
     expect(
-      screen.getByText(
-        /small figure after each score is the change from the base model/,
-      ),
+      screen.getByText(/change from the base model, scored on the same split/),
     ).toBeInTheDocument();
   });
 

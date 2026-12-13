@@ -152,3 +152,32 @@ describe("accuracy without a published area", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("world-wide split areas", () => {
+  it("hides the map when the split areas fail to load", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("", { status: 404 }),
+    );
+    const client = new QueryClient();
+    const { container } = render(
+      withQueries(
+        <TrainingAreaMap
+          item={
+            {
+              ...item,
+              geometry: square(-155, -35, 139, 40),
+            } as unknown as BaseModelStacItem
+          }
+        />,
+        client,
+      ),
+    );
+
+    await waitFor(() =>
+      expect(
+        client.getQueryState(["model-split-areas", SPLITS_HREF])?.status,
+      ).toBe("error"),
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});

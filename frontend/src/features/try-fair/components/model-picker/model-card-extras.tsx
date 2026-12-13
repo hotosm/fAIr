@@ -14,12 +14,14 @@ import {
 } from "@/features/try-fair/api/stac";
 
 const AREA_SOURCE_ID = "model-training-area";
+const MARKER_SOURCE_ID = "model-training-area-markers";
+const MARKER_MAX_ZOOM = 6;
 const AREA_COLOR = "#D73F3F";
 
 export const SPLIT_COLORS = {
   train: "#D73F3F",
   validate: "#2B6CB0",
-  test: "#6B46C1",
+  test: "#E69F00",
 } as const;
 
 const SPLIT_LABELS = {
@@ -74,8 +76,8 @@ export const splitCounts = (
 /** The split the accuracy comes from: test when the run held one out, otherwise validation. */
 export const accuracyScope = (item: BaseModelStacItem) => {
   const { validate, test } = splitCounts(item);
-  if (test) return "Measured on the test split.";
-  if (validate) return "Measured on the validation split.";
+  if (test) return `Test split (${test.toLocaleString("en")})`;
+  if (validate) return `Validation split (${validate.toLocaleString("en")})`;
   return null;
 };
 
@@ -126,8 +128,33 @@ const trainingAreaBounds = (item: BaseModelStacItem) =>
 
 export const hasTrainingArea = (item: BaseModelStacItem) => {
   const bounds = trainingAreaBounds(item);
-  return !!bounds && bounds[2] - bounds[0] < 180;
+  return !!bounds && (bounds[2] - bounds[0] < 180 || !!item.assets?.splits);
 };
+
+const MARKER_RADIUS = { train: 8, validate: 5, test: 2 } as const;
+
+/** One point per split area at its bounding-box centre, flagged 1 for its split, so clusters can keep the splits they hold. */
+export const splitMarkers = (
+  areas: GeoJSON.FeatureCollection,
+): GeoJSON.FeatureCollection => ({
+  type: "FeatureCollection",
+  features: areas.features
+    .filter((feature) => feature.geometry)
+    .map((feature) => {
+      const [west, south, east, north] = bbox(feature);
+      const split = feature.properties?.["ml-aoi:split"];
+      return {
+        type: "Feature",
+        properties: Object.fromEntries(
+          Object.keys(MARKER_RADIUS).map((key) => [key, key === split ? 1 : 0]),
+        ),
+        geometry: {
+          type: "Point",
+          coordinates: [(west + east) / 2, (south + north) / 2],
+        },
+      };
+    }),
+});
 
 /** The `ml-aoi:split` values present in a `splits` asset, in train, validate, test order. */
 export const presentSplits = (areas?: GeoJSON.FeatureCollection) =>
@@ -219,6 +246,38 @@ export const TrainingAreaMap = ({
         source: AREA_SOURCE_ID,
         paint: { "line-color": color, "line-width": 2 },
       });
+      if (splitAreas) {
+        map.addSource(MARKER_SOURCE_ID, {
+          type: "geojson",
+          data: splitMarkers(splitAreas),
+          cluster: true,
+          clusterRadius: 20,
+          clusterMaxZoom: MARKER_MAX_ZOOM - 1,
+          clusterProperties: Object.fromEntries(
+            Object.keys(MARKER_RADIUS).map((split) => [
+              split,
+              ["max", ["get", split]],
+            ]),
+          ),
+        });
+        (Object.keys(MARKER_RADIUS) as (keyof typeof MARKER_RADIUS)[]).forEach(
+          (split) =>
+            map.addLayer({
+              id: `${MARKER_SOURCE_ID}-${split}`,
+              type: "circle",
+              source: MARKER_SOURCE_ID,
+              maxzoom: MARKER_MAX_ZOOM,
+              filter: [">", ["get", split], 0],
+              paint: {
+                "circle-color": SPLIT_COLORS[split],
+                "circle-opacity": 0.25,
+                "circle-radius": MARKER_RADIUS[split],
+                "circle-stroke-color": SPLIT_COLORS[split],
+                "circle-stroke-width": 1.5,
+              },
+            }),
+        );
+      }
     }
     map.resize();
     map.fitBounds(
@@ -229,6 +288,9 @@ export const TrainingAreaMap = ({
       { padding: 24, duration: 0 },
     );
   }, [map, item, splitsHref, splitAreas, splitAreasFailed]);
+
+  const bounds = trainingAreaBounds(item);
+  if (splitAreasFailed && bounds && bounds[2] - bounds[0] >= 180) return null;
 
   return (
     <div className="flex flex-col gap-2">

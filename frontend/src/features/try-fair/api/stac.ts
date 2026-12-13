@@ -64,6 +64,8 @@ export type BaseModelStacItem = {
     license?: string;
     "mlm:name": string;
     "mlm:architecture": string;
+    /** MLM: the pretraining dataset or weights, as a URL or a name. */
+    "mlm:pretrained_source"?: string | null;
     "mlm:total_parameters"?: number;
     "fair:flops"?: number;
     "mlm:tasks": string[];

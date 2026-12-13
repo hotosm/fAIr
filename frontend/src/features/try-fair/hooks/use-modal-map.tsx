@@ -27,7 +27,7 @@ export const useModalMap = ({
       style: MAP_STYLES[BASEMAPS.OSM],
       center,
       zoom,
-      minZoom: 1,
+      minZoom: -1,
       maxZoom: MAX_ZOOM_LEVEL,
       pitchWithRotate: false,
       attributionControl: false,

@@ -13,6 +13,7 @@ import {
   presentSplits,
   hasTrainingArea,
   heldOutArea,
+  splitMarkers,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
 const item = (
@@ -110,6 +111,16 @@ describe("hasTrainingArea()", () => {
 
   it("is false for a global footprint", () => {
     expect(hasTrainingArea(item({}, [-180, -90, 180, 90]))).toBe(false);
+  });
+
+  it("is true for a global footprint with published split areas", () => {
+    const global = item({}, [-155, -35, 139, 40]);
+    expect(
+      hasTrainingArea({
+        ...global,
+        assets: { splits: { href: "https://data.example/splits.geojson" } },
+      } as unknown as BaseModelStacItem),
+    ).toBe(true);
   });
 });
 
@@ -212,13 +223,13 @@ describe("formatDuration()", () => {
 describe("accuracyScope()", () => {
   it("names the test split when the run held one out", () => {
     expect(
-      accuracyScope(item({ "fair:split": { val_count: 8, test_count: 5 } })),
-    ).toBe("Measured on the test split.");
+      accuracyScope(item({ "fair:split": { val_count: 8, test_count: 1234 } })),
+    ).toBe("Test split (1,234)");
   });
 
   it("names the validation split without a test split", () => {
     expect(accuracyScope(item({ "fair:split": { val_count: 8 } }))).toBe(
-      "Measured on the validation split.",
+      "Validation split (8)",
     );
   });
 
@@ -325,5 +336,50 @@ describe("datasetLink()", () => {
 
   it("is undefined without a dataset link", () => {
     expect(datasetLink({} as BaseModelStacItem)).toBeUndefined();
+  });
+});
+
+describe("splitMarkers()", () => {
+  const square = (west: number, south: number) => ({
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [west, south],
+        [west + 2, south],
+        [west + 2, south + 2],
+        [west, south + 2],
+        [west, south],
+      ],
+    ],
+  });
+
+  it("puts one point at the centre of each split area, flagged for its split", () => {
+    const markers = splitMarkers({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { "ml-aoi:split": "train" },
+          geometry: square(10, 0),
+        },
+        {
+          type: "Feature",
+          properties: { "ml-aoi:split": "test" },
+          geometry: square(14, 4),
+        },
+      ],
+    });
+    expect(markers.features).toEqual([
+      {
+        type: "Feature",
+        properties: { train: 1, validate: 0, test: 0 },
+        geometry: { type: "Point", coordinates: [11, 1] },
+      },
+      {
+        type: "Feature",
+        properties: { train: 0, validate: 0, test: 1 },
+        geometry: { type: "Point", coordinates: [15, 5] },
+      },
+    ]);
   });
 });
