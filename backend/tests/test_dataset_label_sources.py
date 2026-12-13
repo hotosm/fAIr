@@ -164,6 +164,14 @@ def test_build_passes_the_labels_url_and_default_class_property_to_the_task(mock
     assert kwargs["osm_tags"] is None
 
 
+@patch("datasets.views.build_dataset")
+def test_build_passes_several_class_properties_once_each(mock_task, client, aoi):
+    payload = {**_build_payload(aoi), "class_property": "building, destroyed:building,building"}
+    response = client.post("/api/v1/datasets/build/", data=payload, format="json")
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["class_property"] == "building,destroyed:building"
+
+
 @pytest.mark.parametrize(
     ("change", "field"),
     [
@@ -178,6 +186,8 @@ def test_build_passes_the_labels_url_and_default_class_property_to_the_task(mock
         ({"labels_url": None, "osm_tags": {"k" * 256: ["*"]}}, "osm_tags"),
         ({"class_property": "geometry"}, "class_property"),
         ({"class_property": "bbox"}, "class_property"),
+        ({"class_property": "damage,geometry"}, "class_property"),
+        ({"class_property": " , "}, "class_property"),
     ],
     ids=[
         "two-sources",
@@ -188,6 +198,8 @@ def test_build_passes_the_labels_url_and_default_class_property_to_the_task(mock
         "long-osm-key",
         "class-property-geometry",
         "class-property-bbox",
+        "class-property-list-with-geometry",
+        "class-property-blank-list",
     ],
 )
 @patch("datasets.views.build_dataset")
@@ -324,6 +336,38 @@ def test_materialize_keeps_the_class_property_of_labels_url_features(
 @patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
+def test_materialize_keeps_each_features_own_class_property(
+    mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
+):
+    mock_fetch.side_effect = _serves(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                _feature(_square(85.502, 27.602), {"building": "yes", "id": 7}),
+                _feature(_square(85.504, 27.604), {"destroyed:building": "yes"}),
+            ],
+        }
+    )
+    labels_file = mock_upath.return_value.__truediv__.return_value
+
+    built = _materialize(
+        _dataset_with_aoi(user, aoi),
+        labels_url="https://example.org/labels.geojson",
+        class_property="building,destroyed:building",
+    )
+
+    written = json.loads(labels_file.write_text.call_args.args[0])
+    assert [f["properties"] for f in written["features"]] == [
+        {"building": "yes"},
+        {"destroyed:building": "yes"},
+    ]
+    assert built.label_properties == ["building", "destroyed:building"]
+
+
+@patch("datasets.tasks.upload_chips")
+@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks.UPath")
+@patch("datasets.tasks.download_labels")
 def test_materialize_rejects_labels_without_the_class_property(
     mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
 ):
@@ -334,7 +378,7 @@ def test_materialize_rejects_labels_without_the_class_property(
         }
     )
 
-    with pytest.raises(ValueError, match="no 'damage' column"):
+    with pytest.raises(ValueError, match="none of the columns"):
         _materialize(
             _dataset_with_aoi(user, aoi),
             labels_url="https://example.org/labels.geojson",
@@ -458,7 +502,7 @@ def test_materialize_checks_the_labels_before_downloading_any_chip(
         }
     )
 
-    with pytest.raises(ValueError, match="no 'class' column"):
+    with pytest.raises(ValueError, match="none of the columns"):
         _materialize(_dataset_with_aoi(user, aoi), labels_url="https://example.org/labels.geojson")
 
     mock_download.assert_not_called()

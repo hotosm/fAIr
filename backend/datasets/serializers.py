@@ -114,7 +114,11 @@ class DatasetCreateSerializer(serializers.Serializer):
     class_property = serializers.CharField(
         required=False,
         max_length=200,
-        help_text=(f'Feature property holding the class (default "{DEFAULT_CLASS_PROPERTY}").'),
+        help_text=(
+            f'Feature property holding the class (default "{DEFAULT_CLASS_PROPERTY}"); '
+            "comma-separated when features hold their class in different properties, "
+            'such as "building,destroyed:building".'
+        ),
     )
     imagery_quality = serializers.ChoiceField(
         choices=list(IMAGERY_QUALITIES),
@@ -158,9 +162,13 @@ class DatasetCreateSerializer(serializers.Serializer):
         return value
 
     def validate_class_property(self, value: str) -> str:
-        if value in {"geometry", "bbox"}:
-            raise serializers.ValidationError(f"{value!r} is a column of labels.parquet itself")
-        return value
+        names = list(dict.fromkeys(name.strip() for name in value.split(",") if name.strip()))
+        if not names:
+            raise serializers.ValidationError("class_property names no property")
+        for name in names:
+            if name in {"geometry", "bbox"}:
+                raise serializers.ValidationError(f"{name!r} is a column of labels.parquet itself")
+        return ",".join(names)
 
     def validate_labels_url(self, value: str) -> str:
         return validate_public_url(value, ("https",))

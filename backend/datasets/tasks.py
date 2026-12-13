@@ -232,7 +232,7 @@ def _materialize_dataset_assets(
 
         if selected is not None:
             features = selected
-            names = [class_property]
+            names = class_property.split(",")
         else:
             features = osm_label_features(list(osm_features.values()), tags)
             names = list(tags)
@@ -241,7 +241,13 @@ def _materialize_dataset_assets(
         label_classes = label_classes_of(features, names)
 
         chips_by_input = {name: index_chips(files.values()) for name, files in local_chips.items()}
-        bundle = write_bundle(chips_by_input, features, names, bundle_dir, imagery_quality)
+        bundle = write_bundle(
+            chips_by_input,
+            features,
+            [cls["name"] for cls in label_classes],
+            bundle_dir,
+            imagery_quality,
+        )
 
     labels_file.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
 
@@ -279,10 +285,13 @@ def _select_source_labels(
     if labels_url:
         download_labels(labels_url, workdir / "labels")
     source = workdir / "labels" if labels_url else UPath(labels_file_uri)
-    labels = read_labels(source.read_bytes(), shape(geometry), class_property)
-    labels[class_property] = labels[class_property].astype("string")
+    names = class_property.split(",")
+    labels = read_labels(source.read_bytes(), shape(geometry), names)
+    for name in names:
+        if name in labels.columns:
+            labels[name] = labels[name].astype("string")
     collection = labels.to_geo_dict(drop_id=True)
-    return select_labels(collection, geometry, geometry_type, class_property)
+    return select_labels(collection, geometry, geometry_type, names)
 
 
 def _download_chips(
