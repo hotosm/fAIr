@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [manifest]
@@ -954,6 +954,7 @@ wheels = [
 name = "fair-backend"
 version = "3.1.5"
 source = { virtual = "." }
+default-groups = ["dev", "test"]
 dependencies = [
     { name = "aiohttp" },
     { name = "boto3" },
@@ -1019,7 +1020,7 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.3.41" },
+    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.4.0" },
     { name = "fsspec", specifier = ">=2026.4.0" },
     { name = "geomltoolkits", specifier = ">=2.1.0" },
     { name = "geopandas", specifier = ">=1.2" },
@@ -1055,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.3.41"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1069,9 +1070,9 @@ dependencies = [
     { name = "universal-pathlib" },
     { name = "zenml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9b/9d/d04624c998fc6d23eb823e8d969f114b42e919f0be4053f11f0e5d281928/fair_py_ops-0.3.41.tar.gz", hash = "sha256:9c3e6da2cef7be37445911abb3ce38f9704843c86018cc0be8d572bab1f1e07d", size = 9235768, upload-time = "2026-12-08T18:25:59.108Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8f/5c/1e9c5c69f1c71461b1efd25040d5fd903a13060bd9ff60e72aab75a8e07f/fair_py_ops-0.4.0.tar.gz", hash = "sha256:afbd5b72f9223c622f89b15d976cbe64249be6e477f1c8283078ed6b9b3f0097", size = 11672306, upload-time = "2026-12-13T17:45:49.955Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/94/939632f4c3fa5ae7b34150db48d4e71c98d1c594244f2a44a1f417487104/fair_py_ops-0.3.41-py3-none-any.whl", hash = "sha256:fdd34706159345db4373d605b8e46222deb08e22e5516ab4ac6067db02dc7986", size = 122150, upload-time = "2026-12-08T18:25:57.148Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/bc/d7010dfedb38507f0728c5d0eea41a0ee7d2aa9553223da9b99265597947/fair_py_ops-0.4.0-py3-none-any.whl", hash = "sha256:4fcb4cd0c4dabad376cc65fd625db7d3dcec243b6ae11198dfdbc0c84dd7552f", size = 122698, upload-time = "2026-12-13T17:45:48.589Z" },
 ]
 
 [package.optional-dependencies]
