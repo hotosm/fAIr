@@ -180,9 +180,10 @@ export type InferenceParam = {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Extract only the inference-time hyperparameters from a STAC base-model item.
+ * Extract only the inference-time hyperparameters from a model's STAC item.
  * Reads keys prefixed with "inference." from mlm:hyperparameters, then pairs
- * each with its entry in fair:hyperparameters_spec for min / max / default.
+ * each with its entry in fair:hyperparameters_spec for min / max. The item's own
+ * value is the default, so a local model starts from its tuned values.
  */
 export const getInferenceParams = (
   item: BaseModelStacItem,
@@ -197,7 +198,11 @@ export const getInferenceParams = (
       const spec = specs.find((s) => s.key === paramKey);
       if (!spec) return [];
       return [
-        { key: paramKey, value: value as number | string | boolean, spec },
+        {
+          key: paramKey,
+          value: value as number | string | boolean,
+          spec: { ...spec, default: value as number | string | boolean },
+        },
       ];
     });
 };
