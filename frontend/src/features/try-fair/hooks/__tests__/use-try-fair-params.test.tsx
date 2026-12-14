@@ -244,33 +244,20 @@ describe("useTryFairParams", () => {
     expect(result.current.linkedModelLoading).toBe(false);
   });
 
-  it.each([
-    [20, TryFairResolution.LOW],
-    [19, TryFairResolution.MID],
-    [18, TryFairResolution.HIGH],
-    [undefined, TryFairResolution.LOW],
-    [17, TryFairResolution.LOW],
-  ])("uses recommended zoom %s for the default size %s", (zoom, expected) => {
-    catalogue.base = [modelWithZoom(zoom)];
-    const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
-    });
-    expect(result.current.resolution).toBe(expected);
-    expect(result.current.urlState.resolution).toBe(expected);
-    expect(result.current.isParametersDefault).toBe(true);
-  });
+  it.each([20, 18, undefined])(
+    "starts at Mid whatever zoom the model recommends (%s)",
+    (zoom) => {
+      catalogue.base = [modelWithZoom(zoom)];
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({ model: "recommended-model" }),
+      });
+      expect(result.current.resolution).toBe(TryFairResolution.MID);
+      expect(result.current.urlState.resolution).toBe(TryFairResolution.MID);
+      expect(result.current.isParametersDefault).toBe(true);
+    },
+  );
 
-  it("uses local-model recommendations when the catalogue finishes loading", () => {
-    const { result, rerender } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
-    });
-    expect(result.current.resolution).toBe(TryFairResolution.LOW);
-    catalogue.local = [modelWithZoom(18)];
-    rerender();
-    expect(result.current.resolution).toBe(TryFairResolution.HIGH);
-  });
-
-  it("keeps an explicit URL size, including Low, over the model recommendation", () => {
+  it("keeps an explicit URL size until a reset returns it to Mid", () => {
     catalogue.base = [modelWithZoom(18)];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: "recommended-model", resolution: "low" }),
@@ -280,7 +267,7 @@ describe("useTryFairParams", () => {
     act(() => {
       result.current.resetParameters();
     });
-    expect(result.current.resolution).toBe(TryFairResolution.HIGH);
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
     expect(result.current.isParametersDefault).toBe(true);
   });
 
@@ -366,7 +353,7 @@ describe("useTryFairParams", () => {
 
     expect(result.current.modelId).toBe(TRY_FAIR_PARAM_DEFAULTS.model);
     expect(result.current.outputType).toBe(TryFairMapOutputType.POLYGON);
-    expect(result.current.resolution).toBe(TryFairResolution.LOW);
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
     expect(result.current.confidence).toBe(TRY_FAIR_PARAM_DEFAULTS.confidence);
     expect(result.current.feature).toBe(TRY_FAIR_PARAM_DEFAULTS.feature);
     expect(result.current.mode).toBe(ModelType.DEMO);

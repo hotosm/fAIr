@@ -36,7 +36,6 @@ import type { MapUnavailableReason } from "@/features/try-fair/components/map-un
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
 import {
-  getModelDefaultResolution,
   getSecondaryImagery,
   imageryKeptOnModelSwitch,
   inputLabel,
@@ -475,7 +474,7 @@ export const TryFairPage = ({
 
   const applyModelSettings = (model: BaseModelStacItem) => {
     setModelId(model.id);
-    setResolution(getModelDefaultResolution(model));
+    setResolution(TryFairResolution.MID);
     // Keep the feature in step with the chosen model. Otherwise e.g. the
     // Freetown Trees sample leaves feature=buildings, and the advanced picker
     // then "corrects" the model back to the buildings default.

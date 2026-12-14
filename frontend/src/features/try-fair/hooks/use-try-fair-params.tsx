@@ -23,7 +23,6 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import { getSelectedModel } from "@/features/try-fair/utils/models";
 import { getInferenceParams } from "@/features/try-fair/api/stac";
-import { getModelDefaultResolution } from "@/features/try-fair/utils/common";
 
 const VALID_OUTPUTS = Object.values(TryFairMapOutputType) as string[];
 const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
@@ -32,7 +31,7 @@ const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
 export const TRY_FAIR_PARAM_DEFAULTS = {
   model: "dinov3s-buildings",
   output: TryFairMapOutputType.POLYGON,
-  resolution: TryFairResolution.LOW,
+  resolution: TryFairResolution.MID,
   confidence: 0.7,
   feature: "buildings",
   mode: ModelType.DEMO,
@@ -227,7 +226,7 @@ export const useTryFairParams = () => {
     ? (params.output as TryFairMapOutputType)
     : TryFairMapOutputType.POINTS;
 
-  const defaultResolution = getModelDefaultResolution(selectedModel);
+  const defaultResolution = TRY_FAIR_PARAM_DEFAULTS.resolution;
   const resolution =
     params.resolution !== null && VALID_RESOLUTIONS.includes(params.resolution)
       ? (params.resolution as TryFairResolution)

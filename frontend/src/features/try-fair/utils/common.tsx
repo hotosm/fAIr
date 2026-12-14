@@ -80,16 +80,6 @@ export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
   [TryFairResolution.HIGH]: 18,
 };
 
-/** Older catalogue items without a supported recommendation keep the Low fallback. */
-export const getModelDefaultResolution = (
-  model: BaseModelStacItem | null,
-): TryFairResolution =>
-  Object.values(TryFairResolution).find(
-    (resolution) =>
-      TRY_FAIR_RESOLUTION_ZOOM[resolution] ===
-      model?.properties["fair:recommended_zoom"],
-  ) ?? TryFairResolution.LOW;
-
 const HOT_OAM_ITEM_TILE_URL =
   /^https:\/\/(?:api|tiles)\.imagery\.hotosm\.org\/raster\/collections\/openaerialmap\/items\/([^/?#]+)\/tiles\/WebMercatorQuad\/\{z\}\/\{x\}\/\{y\}/;
 
