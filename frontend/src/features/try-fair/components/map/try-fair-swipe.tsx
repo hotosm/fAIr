@@ -20,11 +20,13 @@ import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-class
 const MIN_DIVIDER_PERCENT = 5;
 const MAX_DIVIDER_PERCENT = 95;
 const KEYBOARD_STEP_PERCENT = 5;
+// Swipe labels clear the phone's Mode/Menu chips and the desktop panel over the map (16 px in, 300 px wide).
+export const SWIPE_LABEL_INSET = {
+  phone: { top: 60, left: 12 },
+  desktop: { top: 20, left: 332 },
+};
 const SIDE_LABEL =
-  "absolute top-1/2 -translate-y-1/2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none truncate";
-const LABEL_MAX_WIDTH_PX = 224;
-const LABEL_MIN_WIDTH_PX = 64;
-const LABEL_GAP_PX = 28;
+  "absolute max-w-56 truncate rounded bg-black/60 px-2 py-1 text-xs font-semibold text-white";
 
 type TryFairSwipeProps = {
   map: Map | null;
@@ -35,6 +37,8 @@ type TryFairSwipeProps = {
   outputType: TryFairMapOutputType;
   classStyle?: PredictionClassStyle | null;
   labels?: [string, string];
+  /** Top offset of both labels and left offset of the left label, in px, to clear controls over the map. */
+  labelInset?: { top: number; left: number };
 };
 
 // OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
@@ -65,6 +69,7 @@ export const TryFairSwipe = ({
   outputType,
   classStyle,
   labels: [leftLabel, rightLabel] = ["Pre", "Post"],
+  labelInset = SWIPE_LABEL_INSET.phone,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -141,15 +146,6 @@ export const TryFairSwipe = ({
 
   if (!map || !preImageryUrl) return null;
 
-  const mapWidth = map.getContainer().clientWidth;
-  const labelStyle = (sidePercent: number) => {
-    const room = (mapWidth * sidePercent) / 100 - LABEL_GAP_PX;
-    return {
-      maxWidth: Math.min(LABEL_MAX_WIDTH_PX, room),
-      opacity: room >= LABEL_MIN_WIDTH_PX ? 1 : 0,
-    };
-  };
-
   return (
     <>
       <div
@@ -166,22 +162,29 @@ export const TryFairSwipe = ({
         classStyle={classStyle}
       />
       <div
+        className="absolute inset-0 z-[4] pointer-events-none"
+        style={{ clipPath: `inset(0 ${100 - dividerPercent}% 0 0)` }}
+      >
+        <span className={SIDE_LABEL} style={labelInset}>
+          {leftLabel}
+        </span>
+      </div>
+      <div
+        className="absolute inset-0 z-[4] pointer-events-none"
+        style={{ clipPath: `inset(0 0 0 ${dividerPercent}%)` }}
+      >
+        <span
+          className={`${SIDE_LABEL} right-14`}
+          style={{ top: labelInset.top }}
+        >
+          {rightLabel}
+        </span>
+      </div>
+      <div
         className="absolute top-0 bottom-0 z-[4]"
         style={{ left: `${dividerPercent}%`, transform: "translateX(-50%)" }}
       >
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
-        <span
-          className={`${SIDE_LABEL} right-full mr-5`}
-          style={labelStyle(dividerPercent)}
-        >
-          {leftLabel}
-        </span>
-        <span
-          className={`${SIDE_LABEL} left-full ml-5`}
-          style={labelStyle(100 - dividerPercent)}
-        >
-          {rightLabel}
-        </span>
         <button
           type="button"
           role="slider"

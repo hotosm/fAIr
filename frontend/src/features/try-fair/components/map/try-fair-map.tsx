@@ -5,7 +5,10 @@ import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { BBOX } from "@/types";
 import { TryFairDraggableGrid } from "@/features/try-fair/components/map/draggable-grid";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
-import { TryFairSwipe } from "@/features/try-fair/components/map/try-fair-swipe";
+import {
+  SWIPE_LABEL_INSET,
+  TryFairSwipe,
+} from "@/features/try-fair/components/map/try-fair-swipe";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import { ChoroplethBucket } from "@/features/try-fair/utils/helpers";
 import { TryFairChoroplethLegend } from "@/features/try-fair/components/map/chloropleth-legend";
@@ -221,6 +224,7 @@ export const TryFairMap = ({
         outputType={outputType}
         classStyle={predictionClassStyle}
         labels={comparison?.labels ?? preImageryLabels}
+        labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
       />
 
       <TryFairPredictionsLayer
@@ -322,8 +326,12 @@ export const TryFairMap = ({
         (showLegend || outputType === TryFairMapOutputType.CLUSTER) &&
         isSmallViewport &&
         hasPredictions && (
-          // Under the Mode/Menu chips, clear of the settings sheet.
-          <div className="absolute left-3 top-14 z-10">{legend}</div>
+          // Under the Mode/Menu chips and the swipe labels, clear of the settings sheet.
+          <div
+            className={`absolute left-3 z-10 ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
+          >
+            {legend}
+          </div>
         )}
     </div>
   );

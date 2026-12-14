@@ -7,7 +7,10 @@ import { showErrorToast } from "@/utils";
 import { BBOX } from "@/types";
 import { Spinner } from "@/components/ui/spinner";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
-import { TryFairSwipe } from "@/features/try-fair/components/map/try-fair-swipe";
+import {
+  SWIPE_LABEL_INSET,
+  TryFairSwipe,
+} from "@/features/try-fair/components/map/try-fair-swipe";
 import {
   getSecondaryImagery,
   inputLabel,
@@ -193,6 +196,7 @@ export const MapRequestResultMap = ({
           predictionGridZoom={gridZoom}
           outputType={outputType}
           classStyle={classStyle}
+          labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
           labels={
             secondaryImagery && modelItem
               ? [

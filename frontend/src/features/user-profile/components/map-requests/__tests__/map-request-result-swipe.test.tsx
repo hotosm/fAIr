@@ -37,20 +37,26 @@ vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
     error: null,
   }),
 }));
-vi.mock("@/features/try-fair/components/map/try-fair-swipe", () => ({
-  TryFairSwipe: ({
-    preImageryUrl,
-    labels,
-  }: {
-    preImageryUrl?: string | null;
-    labels?: [string, string];
-  }) =>
-    preImageryUrl ? (
-      <div data-testid="swipe" data-labels={labels?.join(",")}>
-        {preImageryUrl}
-      </div>
-    ) : null,
-}));
+vi.mock(
+  "@/features/try-fair/components/map/try-fair-swipe",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/features/try-fair/components/map/try-fair-swipe")
+    >()),
+    TryFairSwipe: ({
+      preImageryUrl,
+      labels,
+    }: {
+      preImageryUrl?: string | null;
+      labels?: [string, string];
+    }) =>
+      preImageryUrl ? (
+        <div data-testid="swipe" data-labels={labels?.join(",")}>
+          {preImageryUrl}
+        </div>
+      ) : null,
+  }),
+);
 vi.mock(
   "@/features/try-fair/components/map/try-fair-prediction-results",
   () => ({ TryFairPredictionsLayer: () => null }),

@@ -48,7 +48,6 @@ const mainMap = {
   getZoom: () => 18,
   getBearing: () => 0,
   getPitch: () => 0,
-  getContainer: () => ({ clientWidth: 390 }),
   on: vi.fn(),
   off: vi.fn(),
 } as never;
@@ -176,27 +175,37 @@ describe("TryFairSwipe", () => {
     ).toBeInTheDocument();
   });
 
-  it("fits each label to the room on its side and hides it when there is too little", () => {
+  it("keeps each label in its top corner and clips it with its side of the divider", () => {
     renderSwipe("https://pre.example/{z}/{x}/{y}");
     const handle = screen.getByRole("slider", {
       name: /compare pre and post/i,
     });
-    const left = screen.getByText("Pre");
-    const right = screen.getByText("Post");
-
-    expect(left.style.maxWidth).toBe("167px");
-    expect(left.style.opacity).toBe("1");
+    const leftSide = screen.getByText("Pre").parentElement as HTMLElement;
+    const rightSide = screen.getByText("Post").parentElement as HTMLElement;
 
     for (let press = 0; press < 4; press++) {
       fireEvent.keyDown(handle, { key: "ArrowLeft" });
     }
     expect(handle.getAttribute("aria-valuenow")).toBe("30");
-    expect(left.style.maxWidth).toBe("89px");
-    expect(right.style.maxWidth).toBe("224px");
+    expect(screen.getByText("Pre").style.left).toBe("12px");
+    expect(screen.getByText("Post").style.top).toBe("60px");
+    expect(leftSide.style.clipPath).toBe("inset(0 70% 0 0)");
+    expect(rightSide.style.clipPath).toBe("inset(0 0 0 30%)");
+  });
 
-    fireEvent.keyDown(handle, { key: "ArrowLeft" });
-    fireEvent.keyDown(handle, { key: "ArrowLeft" });
-    expect(left.style.opacity).toBe("0");
-    expect(right.style.opacity).toBe("1");
+  it("places the labels at the inset it is given", () => {
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://pre.example/{z}/{x}/{y}"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        labelInset={{ top: 20, left: 332 }}
+      />,
+    );
+
+    expect(screen.getByText("Pre").style.left).toBe("332px");
+    expect(screen.getByText("Post").style.top).toBe("20px");
   });
 });
