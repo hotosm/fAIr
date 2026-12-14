@@ -249,7 +249,7 @@ export const TryFairSidebar = ({
                   "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
                   outputType === type
                     ? "bg-secondary text-primary border-[#D63F4080] border"
-                    : "bg-off-white",
+                    : "bg-off-white border border-transparent",
                 )}
               >
                 {icon}
@@ -335,7 +335,7 @@ export const TryFairSidebar = ({
             aria-label={
               TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label
             }
-            className="flex items-center gap-1"
+            className="flex items-center gap-2"
           >
             {RESOLUTIONS.map(({ value, label, cells }) => {
               const outOfRange = isOutOfRange(value);
@@ -353,13 +353,13 @@ export const TryFairSidebar = ({
                   } ${
                     resolution === value
                       ? "bg-secondary border-[#D63F4080] border"
-                      : "bg-off-white"
+                      : "bg-off-white border border-transparent"
                   }`}
                 >
                   <GridIcon
                     cells={cells}
-                    width={14}
-                    height={14}
+                    width={16}
+                    height={16}
                     aria-hidden="true"
                   />
                   {label}
@@ -392,7 +392,7 @@ export const TryFairSidebar = ({
             aria-label={
               TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label
             }
-            className="flex items-center gap-1"
+            className="flex items-center gap-2"
           >
             {CONFIDENCE_PRESETS.map(({ value, label, Icon }) => (
               <button
@@ -404,10 +404,13 @@ export const TryFairSidebar = ({
                 className={`flex-1 gap-1 flex disabled:cursor-wait text-xs items-center justify-center py-2 rounded-lg ${
                   confidencePreset === value
                     ? "bg-secondary border-[#D63F4080] border"
-                    : "bg-off-white"
+                    : "bg-off-white border border-transparent"
                 }`}
               >
-                <Icon className="h-3.5 w-auto" aria-hidden="true" />
+                <Icon
+                  className="w-4 h-auto text-[#141B34]"
+                  aria-hidden="true"
+                />
                 {label}
               </button>
             ))}
