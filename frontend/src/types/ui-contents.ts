@@ -819,17 +819,21 @@ export type TTryFairPageContent = {
     };
     parameters: {
       label: string;
-      description: string;
-      advancedModeDescription: string;
+      info: string;
       learnMore: string;
       resolution: {
         label: string;
+        info: string;
         low: string;
         mid: string;
         high: string;
       };
       confidence: {
         label: string;
+        info: string;
+        low: string;
+        mid: string;
+        high: string;
       };
     };
   };

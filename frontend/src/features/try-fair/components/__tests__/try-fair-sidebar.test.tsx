@@ -1,13 +1,21 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { TryFairSidebar } from "@/features/try-fair/components/try-fair-sidebar";
+import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
+const params = vi.hoisted(() => ({ mappingMode: "advanced" }));
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
-  useTryFairParams: () => ({ mappingMode: "advanced" }),
+  useTryFairParams: () => params,
 }));
 vi.mock("@/app/providers/auth-provider", () => ({
   useAuth: () => ({ isAuthenticated: true }),
@@ -58,11 +66,18 @@ vi.mock("@/components/ui/dialog", () => ({
   ),
 }));
 
-const renderSidebar = () => {
+const renderSidebar = ({
+  selectedModel = null,
+  paramValues = {},
+}: {
+  selectedModel?: BaseModelStacItem | null;
+  paramValues?: Record<string, number>;
+} = {}) => {
   const onApplyAdvancedSettings = vi.fn();
+  const onParamChange = vi.fn();
   const sidebar = (isPredicting: boolean) => (
     <TryFairSidebar
-      selectedModel={null}
+      selectedModel={selectedModel}
       models={[]}
       modelsLoading={false}
       onSelectModel={vi.fn()}
@@ -70,6 +85,7 @@ const renderSidebar = () => {
       onOutputTypeChange={vi.fn()}
       resolution={TryFairResolution.MID}
       onResolutionChange={vi.fn()}
+      groundLatitude={27.93}
       inferenceParams={[
         {
           key: "simplify_m",
@@ -84,8 +100,8 @@ const renderSidebar = () => {
           },
         },
       ]}
-      paramValues={{}}
-      onParamChange={vi.fn()}
+      paramValues={paramValues}
+      onParamChange={onParamChange}
       onApplyAdvancedSettings={onApplyAdvancedSettings}
       onResetParameters={vi.fn()}
       isParametersDefault
@@ -98,6 +114,7 @@ const renderSidebar = () => {
   const { rerender } = render(sidebar(false));
   return {
     onApplyAdvancedSettings,
+    onParamChange,
     setPredicting: (isPredicting: boolean) => rerender(sidebar(isPredicting)),
   };
 };
@@ -146,5 +163,117 @@ describe("TryFairSidebar Advanced Settings", () => {
     typeZoom("17");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss sheet" }));
     expect(zoomBox()).toHaveValue("19");
+  });
+});
+
+const modelWithZoom = (zoom: {
+  recommended: number;
+  min: number;
+  max: number;
+}) =>
+  ({
+    id: "damage",
+    properties: {
+      "fair:preview": {
+        center: [85.15, 27.93],
+        zoom,
+        imagery: { url: "https://example.com/{z}/{x}/{y}.png" },
+      },
+      keywords: ["building", "polygon"],
+    },
+  }) as unknown as BaseModelStacItem;
+
+const presets = (group: "Resolution" | "Confidence") =>
+  within(screen.getByRole("group", { name: group }));
+
+describe("TryFairSidebar Parameters", () => {
+  afterEach(() => {
+    cleanup();
+    params.mappingMode = "advanced";
+  });
+
+  it("sets the confidence threshold from its preset", () => {
+    const { onParamChange } = renderSidebar({
+      paramValues: { confidence_threshold: 0.5 },
+    });
+    fireEvent.click(
+      presets("Confidence").getByRole("button", { name: "High" }),
+    );
+    expect(onParamChange).toHaveBeenCalledWith("confidence_threshold", 0.75);
+    expect(
+      presets("Confidence").getByRole("button", { name: "Mid" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each([
+    [0.08, "Low"],
+    [0.375, "Mid"],
+    [0.62, "Mid"],
+    [0.625, "High"],
+    [0.7, "High"],
+  ])(
+    "selects the preset that confidence %s falls under: %s",
+    (threshold, name) => {
+      params.mappingMode = "basic";
+      renderSidebar({ paramValues: { confidence_threshold: threshold } });
+      const pressed = presets("Confidence")
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-pressed") === "true");
+      expect(pressed.map((button) => button.textContent)).toEqual([name]);
+    },
+  );
+
+  it.each([
+    [{ recommended: 18, min: 17, max: 19 }, ["Low", "Mid"], ["High"]],
+    [{ recommended: 20, min: 19, max: 21 }, ["Mid", "High"], ["Low"]],
+  ])(
+    "disables the resolution presets outside zoom range %o",
+    (zoom, enabled, disabled) => {
+      renderSidebar({ selectedModel: modelWithZoom(zoom) });
+      for (const name of enabled) {
+        expect(
+          presets("Resolution").getByRole("button", { name }),
+        ).toBeEnabled();
+      }
+      for (const name of disabled) {
+        expect(
+          presets("Resolution").getByRole("button", { name }),
+        ).toBeDisabled();
+      }
+    },
+  );
+
+  it.each([
+    [{ recommended: 18, min: 17, max: 19 }, true],
+    [{ recommended: 19, min: 17, max: 21 }, false],
+  ])(
+    "names the model's zoom range when %o disables a preset: %s",
+    (zoom, named) => {
+      renderSidebar({ selectedModel: modelWithZoom(zoom) });
+      expect(
+        screen.queryByText(/This model reads zoom \d+ to \d+\./) !== null,
+      ).toBe(named);
+    },
+  );
+
+  it("explains each control behind an info button", () => {
+    params.mappingMode = "basic";
+    renderSidebar();
+    for (const label of ["Parameters", "Resolution", "Confidence"]) {
+      expect(
+        screen.getByRole("button", { name: `About ${label}` }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("shows the zoom and threshold in Advanced mode only", () => {
+    renderSidebar({ paramValues: { confidence_threshold: 0.62 } });
+    expect(screen.getByRole("button", { name: "Zoom 19" })).toBeInTheDocument();
+    expect(screen.getByText("0.62")).toBeInTheDocument();
+    cleanup();
+    params.mappingMode = "basic";
+    renderSidebar({ paramValues: { confidence_threshold: 0.62 } });
+    expect(screen.queryByRole("button", { name: "Zoom 19" })).toBeNull();
+    expect(screen.queryByText("0.62")).toBeNull();
   });
 });

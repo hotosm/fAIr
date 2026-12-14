@@ -1,3 +1,4 @@
+import { getResolutionForZoom } from "@/features/try-fair/utils/common";
 import type {
   MappingSnapshot,
   PredictionHistoryEntry,
@@ -37,13 +38,18 @@ export function getSavedPrediction(project: SavedUserState | undefined) {
   return state?.prediction_result ?? null;
 }
 
-/** Confidence has its own control; keeping it in overrides would lock that slider. */
+/**
+ * Confidence has its own control; keeping it in overrides would lock that control.
+ * `zoom` is the zoom the prediction ran at, which wins over a saved preset name.
+ */
 export function getHistoryUrlParams(
   urlParams: MappingSnapshot["url_params"],
   { confidence_threshold, ...overrides }: MappingSnapshot["params"],
+  zoom: number,
 ): MappingSnapshot["url_params"] {
   return {
     ...urlParams,
+    resolution: String(getResolutionForZoom(zoom)),
     confidence:
       typeof confidence_threshold === "number"
         ? confidence_threshold

@@ -236,7 +236,7 @@ describe("useTryFairParams", () => {
   });
 
   it.each([
-    [{ recommended: 18, min: 17, max: 20 }, TryFairResolution.HIGH],
+    [{ recommended: 18, min: 17, max: 20 }, TryFairResolution.LOW],
     [{ recommended: 17, min: 16, max: 19 }, 17],
   ])("starts at the zoom the model recommends (%o)", (zoom, expected) => {
     const model = stacModel();
@@ -251,6 +251,20 @@ describe("useTryFairParams", () => {
     });
     expect(result.current.resolution).toBe(expected);
     expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("reads a URL preset outside the model's zoom range as its recommended zoom", () => {
+    const model = stacModel();
+    model.properties["fair:preview"] = {
+      center: [0, 0],
+      zoom: { recommended: 18, min: 17, max: 19 },
+      imagery: { url: "https://example.com/{z}/{x}/{y}.png", type: "tms" },
+    };
+    catalogue.base = [model];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model", resolution: "high" }),
+    });
+    expect(result.current.resolution).toBe(TryFairResolution.LOW);
   });
 
   it("starts at Mid", () => {
@@ -281,7 +295,7 @@ describe("useTryFairParams", () => {
     ["17", 17],
     ["16", 16],
     ["22", 22],
-    ["18", TryFairResolution.HIGH],
+    ["18", TryFairResolution.LOW],
     ["15", TryFairResolution.MID],
     ["23", TryFairResolution.MID],
     ["17.5", TryFairResolution.MID],

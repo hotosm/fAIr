@@ -17,18 +17,21 @@ export const TRY_FAIR_PAGE_CONTENT: TTryFairPageContent = {
     },
     parameters: {
       label: "Parameters",
-      description:
-        "Adjust size and accuracy to explore different prediction results.",
-      advancedModeDescription: "Adjust settings and parameters",
+      info: "These settings change what fAIr finds on the map. The defaults suit most imagery.",
       learnMore: "Learn more",
       resolution: {
-        label: "Size",
+        label: "Resolution",
+        info: "How closely fAIr looks at the map. High looks closer, so it spots smaller things, but it is slower.",
         low: "Low",
         mid: "Mid",
         high: "High",
       },
       confidence: {
         label: "Confidence",
+        info: "How sure fAIr must be before it shows something. High shows fewer results, but more of them are right.",
+        low: "Low",
+        mid: "Mid",
+        high: "High",
       },
     },
   },
