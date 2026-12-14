@@ -6,6 +6,7 @@ import { AdvancedSettingsPanel } from "@/features/try-fair/components/advanced-s
 const renderPanel = (
   resolution: TryFairResolution | number,
   isParametersDefault = true,
+  modelZoom = { recommended: 19, min: 16, max: 22 },
 ) => {
   const onApply = vi.fn();
   const onReset = vi.fn();
@@ -59,6 +60,7 @@ const renderPanel = (
       ]}
       paramValues={{}}
       resolution={shownResolution}
+      modelZoom={modelZoom}
       onApply={onApply}
       onReset={onReset}
       isPredicting={false}
@@ -139,6 +141,19 @@ describe("AdvancedSettingsPanel", () => {
       );
     },
   );
+
+  it("accepts only the zooms the model declares", () => {
+    renderPanel(TryFairResolution.HIGH, true, {
+      recommended: 18,
+      min: 17,
+      max: 19,
+    });
+    fireEvent.change(zoomBox(), { target: { value: "20" } });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(zoomBox()).toHaveAccessibleDescription(
+      "Enter a whole number from 17 to 19",
+    );
+  });
 
   it("has nothing to apply before an edit", () => {
     renderPanel(TryFairResolution.MID);

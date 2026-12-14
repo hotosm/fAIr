@@ -235,6 +235,24 @@ describe("useTryFairParams", () => {
     expect(result.current.linkedModelLoading).toBe(false);
   });
 
+  it.each([
+    [{ recommended: 18, min: 17, max: 20 }, TryFairResolution.HIGH],
+    [{ recommended: 17, min: 16, max: 19 }, 17],
+  ])("starts at the zoom the model recommends (%o)", (zoom, expected) => {
+    const model = stacModel();
+    model.properties["fair:preview"] = {
+      center: [0, 0],
+      zoom,
+      imagery: { url: "https://example.com/{z}/{x}/{y}.png", type: "tms" },
+    };
+    catalogue.base = [model];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model", resolution: "21" }),
+    });
+    expect(result.current.resolution).toBe(expected);
+    expect(result.current.isParametersDefault).toBe(true);
+  });
+
   it("starts at Mid", () => {
     catalogue.base = [stacModel()];
     const { result } = renderHook(() => useTryFairParams(), {

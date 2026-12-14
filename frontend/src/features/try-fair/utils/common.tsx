@@ -83,6 +83,31 @@ export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
 /** Zoom levels Advanced Settings accepts as a resolution. */
 export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 22 } as const;
 
+export type ModelZoom = { recommended: number; min: number; max: number };
+
+/** The model's recommended zoom and range, else Mid within TRY_FAIR_ZOOM_RANGE. */
+export const getModelZoom = (model: BaseModelStacItem | null): ModelZoom => {
+  const zoom = model?.properties["fair:preview"]?.zoom;
+  return {
+    recommended:
+      zoom?.recommended ?? TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID],
+    min: zoom?.min ?? TRY_FAIR_ZOOM_RANGE.min,
+    max: zoom?.max ?? TRY_FAIR_ZOOM_RANGE.max,
+  };
+};
+
+/** The resolution a model starts at: its recommended zoom, read as the Size preset with that zoom. */
+export const getModelDefaultResolution = (
+  model: BaseModelStacItem | null,
+): TryFairResolution | number => {
+  const { recommended } = getModelZoom(model);
+  return (
+    Object.values(TryFairResolution).find(
+      (preset) => TRY_FAIR_RESOLUTION_ZOOM[preset] === recommended,
+    ) ?? recommended
+  );
+};
+
 const HOT_OAM_ITEM_TILE_URL =
   /^https:\/\/(?:api|tiles)\.imagery\.hotosm\.org\/raster\/collections\/openaerialmap\/items\/([^/?#]+)\/tiles\/WebMercatorQuad\/\{z\}\/\{x\}\/\{y\}/;
 
