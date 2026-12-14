@@ -296,22 +296,26 @@ export const TryFairSidebar = ({
 
         {/* Resolution */}
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <p className="text-dark text-xs font-medium">
-              {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
-            </p>
-            <InfoTip
-              label={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
-              content={
-                RESOLUTIONS.some(({ value }) => isOutOfRange(value))
-                  ? `${TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info} This model reads zoom ${modelZoom.min} to ${modelZoom.max}.`
-                  : TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info
-              }
-              placement={tipPlacement}
-            />
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <p className="text-dark text-xs font-medium">
+                {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
+              </p>
+              <InfoTip
+                label={
+                  TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label
+                }
+                content={
+                  RESOLUTIONS.some(({ value }) => isOutOfRange(value))
+                    ? `${TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info} This model reads zoom ${modelZoom.min} to ${modelZoom.max}.`
+                    : TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info
+                }
+                placement={tipPlacement}
+              />
+            </div>
             {isAdvancedMode &&
               (groundLatitude === null ? (
-                <span className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs">
+                <span className="text-grey text-[10px] italic">
                   Zoom {zoom}
                 </span>
               ) : (
@@ -322,7 +326,7 @@ export const TryFairSidebar = ({
                 >
                   <button
                     type="button"
-                    className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs cursor-help"
+                    className="text-grey text-[10px] italic cursor-help"
                   >
                     Zoom {zoom}
                   </button>
@@ -371,17 +375,23 @@ export const TryFairSidebar = ({
 
         {/* Confidence */}
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <p className="text-dark text-xs font-medium">
-              {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label}
-            </p>
-            <InfoTip
-              label={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label}
-              content={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.info}
-              placement={tipPlacement}
-            />
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2">
+              <p className="text-dark text-xs font-medium">
+                {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label}
+              </p>
+              <InfoTip
+                label={
+                  TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label
+                }
+                content={
+                  TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.info
+                }
+                placement={tipPlacement}
+              />
+            </div>
             {isAdvancedMode && (
-              <span className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs">
+              <span className="text-grey text-[10px] italic">
                 {confidenceValue.toFixed(2)}
               </span>
             )}
