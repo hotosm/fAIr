@@ -49,6 +49,8 @@ export function getHistoryUrlParams(
         ? confidence_threshold
         : urlParams.confidence,
     params: overrides,
+    // A saved entry can lack the key.
+    inputImagery: urlParams.inputImagery ?? null,
     chooseLocation: false,
   };
 }

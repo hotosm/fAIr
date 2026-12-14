@@ -4,6 +4,7 @@ import {
   ImagerySource,
   ModelType,
   SHOELACE_SIZES,
+  TileServiceType,
   TryFairMapOutputType,
   TryFairResolution,
 } from "@/enums";
@@ -36,7 +37,9 @@ import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
 import {
   getModelDefaultResolution,
+  getSecondaryImagery,
   imageryKeptOnModelSwitch,
+  inputLabel,
   getModelOutputType,
   hasPolygonOutput,
   predictErrorMessage,
@@ -56,7 +59,11 @@ import {
   showWarningToast,
 } from "@/utils";
 import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
-import { reverseGeocodeCountry } from "@/features/try-fair/api/hot-imagery";
+import { getTMSTileJSON } from "@/features/model-creation/api/get-tms-tilejson";
+import {
+  getImageryPredictionTileUrl,
+  reverseGeocodeCountry,
+} from "@/features/try-fair/api/hot-imagery";
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -192,6 +199,8 @@ export const TryFairPage = ({
     imageryUrl,
     imageryTileServiceType,
     oamItemId,
+    inputImagery,
+    setInputImagery,
     setImagery,
     setImageryMode,
     chooseLocation,
@@ -274,8 +283,14 @@ export const TryFairPage = ({
   );
 
   const modelPreview = modelForMapping?.properties["fair:preview"];
-  const preImageryUrl =
-    mode === ModelType.DEMO ? (modelPreview?.pre_imagery?.url ?? null) : null;
+  const modelInputs = modelForMapping?.properties["mlm:input"] ?? [];
+  const [secondaryImagery] = modelForMapping
+    ? getSecondaryImagery(modelForMapping, predictionImageUri, inputImagery)
+    : [];
+  const preImageryUrl = secondaryImagery?.url ?? null;
+  const preImageryLabels: [string, string] | undefined = secondaryImagery
+    ? [inputLabel(secondaryImagery.input), inputLabel(modelInputs[0])]
+    : undefined;
 
   useEffect(() => {
     if (linkedModelLoading) return;
@@ -615,6 +630,7 @@ export const TryFairPage = ({
         model: modelForMapping,
         modelUri,
         imageUri: predictionImageUri,
+        inputImagery,
         bbox: latestBBox,
         gridZoom: latestGridZoom ?? undefined,
         resolution,
@@ -782,6 +798,34 @@ export const TryFairPage = ({
       setChooseLocation,
     ],
   );
+
+  const handleApplyInputImagery = async (
+    name: string,
+    selection: ImagerySelection,
+  ) => {
+    setChooseLocation(false);
+    let url = selection.tileUrl;
+    if (selection.source === ImagerySource.OPEN_AERIAL_MAP) {
+      url = getImageryPredictionTileUrl(
+        selection.item.id,
+        selection.item.assetName,
+      );
+    } else if (selection.tileServiceType === TileServiceType.TILEJSON) {
+      // The model downloads {z}/{x}/{y} tiles, which a TileJSON lists under "tiles".
+      const tiles: unknown = (await getTMSTileJSON(selection.tileUrl))?.tiles;
+      if (!Array.isArray(tiles) || typeof tiles[0] !== "string") {
+        showErrorToast(undefined, "Couldn't read tiles from this TileJSON.");
+        return;
+      }
+      url = tiles[0];
+    }
+    setInputImagery(name, url);
+    // A prediction made with other input imagery is stale.
+    lastPredictedInputsRef.current = null;
+    clearPredictions();
+    setActivePredictionId(null);
+    setRestoredSnapshot(null);
+  };
 
   const handleGoToArea = (area: EvaluationArea) => {
     handleApplyImagery({
@@ -1046,9 +1090,29 @@ export const TryFairPage = ({
               }
             : undefined
         }
-        onApply={(selection) => {
+        inputTabs={
+          !isChoosingImageryFromModelPicker && modelInputs.length > 1
+            ? modelInputs.map((input, index) => ({
+                name: input.name,
+                label: inputLabel(input),
+                optional: Boolean(input["fair:optional"]),
+                chosen: index > 0 && input.name in inputImagery,
+              }))
+            : undefined
+        }
+        onApply={(selection, inputName) => {
           if (isChoosingImageryFromModelPicker) {
             setStagedImagery(selection);
+            return;
+          }
+          if (inputName && inputName !== modelInputs[0]?.name) {
+            handleApplyInputImagery(inputName, selection).catch(
+              (error: unknown) =>
+                showErrorToast(
+                  error,
+                  "Couldn't read tiles from this TileJSON.",
+                ),
+            );
             return;
           }
           handleApplyImagery(selection);
@@ -1110,6 +1174,7 @@ export const TryFairPage = ({
               resolution={resolution}
               isPredicting={isPredicting}
               preImageryUrl={preImageryUrl}
+              preImageryLabels={preImageryLabels}
               comparison={
                 comparedEntry && activeEntry
                   ? {

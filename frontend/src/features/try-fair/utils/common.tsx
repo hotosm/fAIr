@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import { TRY_FAIR_PAGE_CONTENT } from "@/constants/ui-contents/try-fair-contents";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
-import { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import { BaseModelStacItem, ModelInput } from "@/features/try-fair/api/stac";
 import { PointsIcon } from "@/components/ui/icons/points-icons";
 import { ClusterIcon } from "@/components/ui/icons/cluster-icon";
 import { PolygonIcon } from "@/components/ui/icons/polygon-icon";
@@ -142,21 +142,47 @@ export const outputTypesFor = (model: BaseModelStacItem | null | undefined) =>
       )
     : OUTPUT_TYPES;
 
-/** Tile URLs keyed by the model's input names: `pre` takes the preview's pre-event imagery, every other input `imageUri`. */
+export const inputLabel = (input: ModelInput): string =>
+  input.description ?? input.name;
+
+/** Imagery of each input after the first: its `inputImagery` entry, else the preview's `pre_imagery` when `imageUri` is the preview imagery. */
+export const getSecondaryImagery = (
+  model: BaseModelStacItem,
+  imageUri: string,
+  inputImagery: Record<string, string> = {},
+): { input: ModelInput; url: string }[] => {
+  const preview = model.properties["fair:preview"];
+  const previewUrl =
+    imageUri === preview?.imagery.url ? preview.pre_imagery?.url : undefined;
+  return model.properties["mlm:input"].slice(1).flatMap((input) => {
+    const url = inputImagery[input.name] ?? previewUrl;
+    return url ? [{ input, url }] : [];
+  });
+};
+
+/** Tile URLs by input name, the first being `imageUri`. Throws when a required input lacks imagery. */
 export const getModelImagery = (
   model: BaseModelStacItem,
   imageUri: string,
-): Record<string, string> =>
-  Object.fromEntries(
-    model.properties["mlm:input"].map(({ name }) => {
-      if (name !== "pre") return [name, imageUri];
-      const preImageryUrl = model.properties["fair:preview"]?.pre_imagery?.url;
-      if (!preImageryUrl) {
-        throw new Error(`${model.id} needs pre-event imagery in its preview.`);
-      }
-      return [name, preImageryUrl];
-    }),
+  inputImagery: Record<string, string> = {},
+): Record<string, string> => {
+  const [first, ...others] = model.properties["mlm:input"];
+  const imagery: Record<string, string> = {
+    [first.name]: imageUri,
+    ...Object.fromEntries(
+      getSecondaryImagery(model, imageUri, inputImagery).map(
+        ({ input, url }) => [input.name, url],
+      ),
+    ),
+  };
+  const missing = others.find(
+    (input) => !input["fair:optional"] && !(input.name in imagery),
   );
+  if (missing) {
+    throw new Error(`Choose imagery for: ${inputLabel(missing)}.`);
+  }
+  return imagery;
+};
 
 // Prediction layer IDs (kept in sync with try-fair-prediction-results.tsx)
 export const PREDICTION_LAYER_IDS = [

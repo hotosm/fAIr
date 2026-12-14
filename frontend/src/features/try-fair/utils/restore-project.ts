@@ -34,7 +34,12 @@ export const getProjectSearchParams = ({ state }: SavedUserState) => {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value === null) continue;
-    search.set(key, key === "params" ? JSON.stringify(value) : String(value));
+    search.set(
+      key,
+      key === "params" || key === "inputImagery"
+        ? JSON.stringify(value)
+        : String(value),
+    );
   }
   return search;
 };

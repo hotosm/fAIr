@@ -47,6 +47,8 @@ type TryFairMapProps = {
   resolution?: TryFairResolution;
   isPredicting?: boolean;
   preImageryUrl?: string | null;
+  /** Left and right swipe labels for `preImageryUrl`. */
+  preImageryLabels?: [string, string];
   /** Another result shown left of the swipe divider, with the left and right labels. */
   comparison?: { result: PredictResult; labels: [string, string] } | null;
   predictionClassStyle?: PredictionClassStyle | null;
@@ -79,6 +81,7 @@ export const TryFairMap = ({
   resolution,
   isPredicting = false,
   preImageryUrl,
+  preImageryLabels,
   comparison,
   predictionClassStyle,
   isFeedbackOpen = false,
@@ -217,7 +220,7 @@ export const TryFairMap = ({
         }
         outputType={outputType}
         classStyle={predictionClassStyle}
-        labels={comparison?.labels}
+        labels={comparison?.labels ?? preImageryLabels}
       />
 
       <TryFairPredictionsLayer

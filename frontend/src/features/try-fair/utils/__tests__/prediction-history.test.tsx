@@ -68,6 +68,7 @@ export const historyEntry = (id: string): PredictionHistoryEntry => ({
       imagery: null,
       imageryType: null,
       oamItem: null,
+      inputImagery: null,
       chooseLocation: false,
       params: null,
     },
@@ -113,6 +114,18 @@ describe("project prediction history", () => {
     );
     expect(restored.confidence).toBe(0.12);
     expect(restored.params).toEqual({ simplify_m: 2 });
+  });
+
+  it("clears input imagery when restoring an entry saved without it", () => {
+    const { inputImagery: _, ...withoutInputImagery } =
+      historyEntry("1").snapshot.url_params;
+    const restored = getHistoryUrlParams(
+      withoutInputImagery as typeof withoutInputImagery & {
+        inputImagery: null;
+      },
+      {},
+    );
+    expect(restored).toHaveProperty("inputImagery", null);
   });
 
   it("honors another configured capacity", () => {

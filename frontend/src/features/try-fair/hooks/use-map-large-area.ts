@@ -94,8 +94,13 @@ export const useMapLargeArea = ({
   const { mutate: submitMapLargeArea, isPending: isSubmittingMapLargeArea } =
     useSubmitMapLargeArea();
 
-  const { selectedModel, inferenceParams, resolution, confidence } =
-    useTryFairParams();
+  const {
+    selectedModel,
+    inferenceParams,
+    resolution,
+    confidence,
+    inputImagery,
+  } = useTryFairParams();
   const [activeTab, setActiveTab] = useState<AOITab>("draw");
   const [selectedAOI, setSelectedAOI] = useState<Feature | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
@@ -554,6 +559,7 @@ export const useMapLargeArea = ({
         currentModelType === ModelType.DEMO
           ? (tileServerURL ?? "")
           : (selectedImagery?.tileUrl ?? ""),
+        inputImagery,
       );
     } catch (error) {
       showErrorToast(error);

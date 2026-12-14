@@ -26,6 +26,8 @@ type PredictArgs = {
   model: BaseModelStacItem;
   modelUri: string;
   imageUri: string;
+  /** Tile URLs of the model inputs after the first, by input name. */
+  inputImagery?: Record<string, string>;
   bbox: BBOX;
   /** Exact tile zoom used to build the bbox from draggable grid tile boundaries. */
   gridZoom?: number;
@@ -47,6 +49,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
       model,
       modelUri,
       imageUri,
+      inputImagery,
       bbox,
       gridZoom,
       resolution,
@@ -65,7 +68,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
           inferenceEndpoint,
           {
             model_uri: modelUri,
-            imagery: getModelImagery(model, imageUri),
+            imagery: getModelImagery(model, imageUri, inputImagery),
             bbox,
             zoom: gridZoom ?? TRY_FAIR_RESOLUTION_ZOOM[resolution],
             params,

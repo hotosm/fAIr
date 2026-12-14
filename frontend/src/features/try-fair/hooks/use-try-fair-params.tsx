@@ -81,6 +81,14 @@ const writeStoredMappingMode = (mode: MappingModeType) => {
   }
 };
 
+const parseInputImagery = (value: unknown): Record<string, string> | null =>
+  value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.values(value).every((url) => typeof url === "string")
+    ? (value as Record<string, string>)
+    : null;
+
 /**
  * Persists the Try fAIr sidebar UI state in URL search params via nuqs.
  *
@@ -94,6 +102,7 @@ const writeStoredMappingMode = (mode: MappingModeType) => {
  *   imagery        — custom imagery tile URL (never a bbox)
  *   imageryType    — selected custom imagery service type
  *   oamItem        — OpenAerialMap item ID; its URL and bbox are hydrated on load
+ *   inputImagery   : tile URLs of the model inputs after the first, by input name
  *   chooseLocation — boolean indicating whether the change location imagery modal is open
  *   params         — advanced inference parameter overrides
  */
@@ -112,6 +121,7 @@ export const useTryFairParams = () => {
       imagery: parseAsString,
       imageryType: parseAsString,
       oamItem: parseAsString,
+      inputImagery: parseAsJson<Record<string, string>>(parseInputImagery),
       chooseLocation: parseAsBoolean.withDefault(false),
       selectedModelId: parseAsString,
       params: parseAsJson<InferenceParamValues>(parseInferenceParamValues),
@@ -282,6 +292,7 @@ export const useTryFairParams = () => {
     imageryUrl: params.imagery,
     imageryTileServiceType,
     oamItemId: params.oamItem,
+    inputImagery: params.inputImagery ?? {},
     chooseLocation: params.chooseLocation,
     parameterOverrides: params.params ?? {},
 
@@ -306,6 +317,10 @@ export const useTryFairParams = () => {
       writeStoredMappingMode(mappingMode);
       setParams({ mappingMode });
     },
+    setInputImagery: (name: string, url: string) =>
+      setParams((current) => ({
+        inputImagery: { ...(current.inputImagery ?? {}), [name]: url },
+      })),
     setChooseLocation: (show: boolean) =>
       setParams({ chooseLocation: show ? true : null }),
     setImagery: ({
@@ -321,6 +336,7 @@ export const useTryFairParams = () => {
         imagery: url,
         imageryType: tileServiceType,
         oamItem: oamItemId,
+        inputImagery: null,
       }),
 
     /** Atomically switches to imagery mode and persists all imagery params in
@@ -340,6 +356,7 @@ export const useTryFairParams = () => {
         imagery: url,
         imageryType: tileServiceType,
         oamItem: oamItemId,
+        inputImagery: null,
       }),
 
     isParametersDefault,

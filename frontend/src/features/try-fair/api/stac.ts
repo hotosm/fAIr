@@ -52,6 +52,14 @@ export type CubeVariable = {
 
 export type MetricSpec = { key: string; name: string; description?: string };
 
+/** An MLM input; `fair:optional` inputs may be left out of a prediction. */
+export type ModelInput = {
+  name: string;
+  description?: string;
+  bands?: unknown[];
+  "fair:optional"?: boolean;
+};
+
 export type BaseModelStacItem = {
   id: string;
   bbox?: BBOX;
@@ -72,7 +80,7 @@ export type BaseModelStacItem = {
     "mlm:framework": string;
     "fair:pinned": boolean;
     "mlm:hyperparameters": Record<string, string | number | boolean>;
-    "mlm:input": { name: string; bands?: unknown[] }[];
+    "mlm:input": ModelInput[];
     "mlm:output"?: ModelOutput[];
     "cube:variables"?: Record<string, CubeVariable>;
     "fair:hyperparameters_spec": HyperParamSpec[];

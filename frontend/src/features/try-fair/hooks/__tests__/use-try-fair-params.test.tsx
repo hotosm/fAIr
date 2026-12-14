@@ -496,6 +496,9 @@ describe("useTryFairParams", () => {
         imagery: "https://example.com/tiles/{z}/{x}/{y}.png",
         imageryType: "XYZ",
         oamItem: "item-123",
+        inputImagery: JSON.stringify({
+          pre: "https://pre.example/{z}/{x}/{y}",
+        }),
         chooseLocation: "true",
         mappingMode: "advanced",
         selectedModelId: "chosen-model",
@@ -514,6 +517,9 @@ describe("useTryFairParams", () => {
     );
     expect(result.current.imageryTileServiceType).toBe(TileServiceType.XYZ);
     expect(result.current.oamItemId).toBe("item-123");
+    expect(result.current.inputImagery).toEqual({
+      pre: "https://pre.example/{z}/{x}/{y}",
+    });
     expect(result.current.chooseLocation).toBe(true);
     expect(result.current.isParametersDefault).toBe(false);
     expect(result.current.parameterOverrides).toEqual({
@@ -530,6 +536,7 @@ describe("useTryFairParams", () => {
       imagery: "https://example.com/tiles/{z}/{x}/{y}.png",
       imageryType: "XYZ",
       oamItem: "item-123",
+      inputImagery: { pre: "https://pre.example/{z}/{x}/{y}" },
       chooseLocation: true,
       mappingMode: "advanced",
       selectedModelId: "chosen-model",
@@ -595,6 +602,28 @@ describe("useTryFairParams", () => {
     );
     expect(result.current.imageryTileServiceType).toBe(TileServiceType.TMS);
     expect(result.current.oamItemId).toBe("oam-999");
+  });
+
+  it("clears input imagery when the main imagery changes", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => {
+      result.current.setInputImagery("pre", "https://pre.example/{z}/{x}/{y}");
+    });
+    expect(result.current.inputImagery).toEqual({
+      pre: "https://pre.example/{z}/{x}/{y}",
+    });
+
+    act(() => {
+      result.current.setImageryMode({
+        url: "https://post.example/{z}/{x}/{y}",
+        tileServiceType: TileServiceType.XYZ,
+        oamItemId: null,
+      });
+    });
+    expect(result.current.inputImagery).toEqual({});
   });
 
   it("should reset parameters to default values when resetParameters is called", () => {
