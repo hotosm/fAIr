@@ -245,14 +245,6 @@ export const ModelDetailsDialog = ({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
               <Fact label="Inputs" value={describeInputs(model.stac)} />
               <Fact
-                label="Recommended zoom"
-                value={
-                  properties["fair:recommended_zoom"] != null
-                    ? String(properties["fair:recommended_zoom"])
-                    : null
-                }
-              />
-              <Fact
                 label="Resolution"
                 value={
                   properties.gsd != null

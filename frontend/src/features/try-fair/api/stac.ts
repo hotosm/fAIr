@@ -87,7 +87,6 @@ export type BaseModelStacItem = {
     "fair:preview"?: FairPreview;
     "fair:base_model_title"?: string;
     "fair:category": string;
-    "fair:recommended_zoom"?: number;
     /** STAC common metadata: ground resolution of the training imagery, in metres per pixel. */
     gsd?: number;
     "fair:metrics_spec"?: MetricSpec[];

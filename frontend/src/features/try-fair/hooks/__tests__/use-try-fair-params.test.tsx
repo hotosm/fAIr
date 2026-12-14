@@ -33,8 +33,8 @@ const catalogue = vi.hoisted(() => ({
     stac: BaseModelStacItem;
   }[],
 }));
-const modelWithZoom = (zoom?: number): BaseModelStacItem => ({
-  id: "recommended-model",
+const stacModel = (): BaseModelStacItem => ({
+  id: "sample-model",
   type: "Feature",
   assets: {},
   properties: {
@@ -50,7 +50,6 @@ const modelWithZoom = (zoom?: number): BaseModelStacItem => ({
     "mlm:hyperparameters": {},
     "fair:hyperparameters_spec": [],
     "fair:category": "buildings",
-    "fair:recommended_zoom": zoom,
     keywords: ["buildings"],
     providers: [],
   },
@@ -133,7 +132,7 @@ describe("useTryFairParams", () => {
   };
 
   it("restores an unpinned advanced model from the URL in sample mode", () => {
-    const unpinned = { ...modelWithZoom(19), id: "sklearn-rgb-segmentation" };
+    const unpinned = { ...stacModel(), id: "sklearn-rgb-segmentation" };
     catalogue.unpinned = [unpinned];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
@@ -149,11 +148,9 @@ describe("useTryFairParams", () => {
   });
 
   it("restores the pinned default in basic mode for an old unpinned URL", () => {
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
-    catalogue.unpinned = [
-      { ...modelWithZoom(), id: "sklearn-rgb-segmentation" },
-    ];
+    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
         model: "sklearn-rgb-segmentation",
@@ -164,11 +161,9 @@ describe("useTryFairParams", () => {
   });
 
   it("selects the default building model on a clean visit", () => {
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
-    catalogue.unpinned = [
-      { ...modelWithZoom(), id: "sklearn-rgb-segmentation" },
-    ];
+    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
@@ -176,9 +171,9 @@ describe("useTryFairParams", () => {
   });
 
   it("opens the buildings category's default model on a clean visit", () => {
-    const chosen = { ...modelWithZoom(), id: "chosen-buildings" };
+    const chosen = { ...stacModel(), id: "chosen-buildings" };
     catalogue.base = [
-      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
+      { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model },
       chosen,
     ];
     catalogue.buildingsDefault = "chosen-buildings";
@@ -190,7 +185,7 @@ describe("useTryFairParams", () => {
   });
 
   it("ignores a category default that isn't a sample", () => {
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
     catalogue.buildingsDefault = "unpinned-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
@@ -201,9 +196,7 @@ describe("useTryFairParams", () => {
 
   it("holds a clean visit until the categories load", () => {
     catalogue.categoriesLoading = true;
-    catalogue.base = [
-      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
-    ];
+    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
@@ -212,8 +205,8 @@ describe("useTryFairParams", () => {
   });
 
   it("keeps the URL's model over the category default", () => {
-    const linked = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
-    catalogue.base = [linked, { ...modelWithZoom(), id: "chosen-buildings" }];
+    const linked = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [linked, { ...stacModel(), id: "chosen-buildings" }];
     catalogue.buildingsDefault = "chosen-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
@@ -223,7 +216,7 @@ describe("useTryFairParams", () => {
 
   it("reports failed categories and keeps the fallback while they refetch", () => {
     catalogue.categoriesFailed = true;
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
@@ -235,32 +228,27 @@ describe("useTryFairParams", () => {
 
   it("does not wait on the categories when the URL names a model", () => {
     catalogue.categoriesLoading = true;
-    catalogue.base = [
-      { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model },
-    ];
+    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
     });
     expect(result.current.linkedModelLoading).toBe(false);
   });
 
-  it.each([20, 18, undefined])(
-    "starts at Mid whatever zoom the model recommends (%s)",
-    (zoom) => {
-      catalogue.base = [modelWithZoom(zoom)];
-      const { result } = renderHook(() => useTryFairParams(), {
-        wrapper: createWrapper({ model: "recommended-model" }),
-      });
-      expect(result.current.resolution).toBe(TryFairResolution.MID);
-      expect(result.current.urlState.resolution).toBe(TryFairResolution.MID);
-      expect(result.current.isParametersDefault).toBe(true);
-    },
-  );
+  it("starts at Mid", () => {
+    catalogue.base = [stacModel()];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model" }),
+    });
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.urlState.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.isParametersDefault).toBe(true);
+  });
 
   it("keeps an explicit URL size until a reset returns it to Mid", () => {
-    catalogue.base = [modelWithZoom(18)];
+    catalogue.base = [stacModel()];
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model", resolution: "low" }),
+      wrapper: createWrapper({ model: "sample-model", resolution: "low" }),
     });
     expect(result.current.resolution).toBe(TryFairResolution.LOW);
     expect(result.current.isParametersDefault).toBe(false);
@@ -282,14 +270,14 @@ describe("useTryFairParams", () => {
     ["invalid", TryFairResolution.MID],
   ])("reads the URL resolution %s as %s", (resolution, expected) => {
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model", resolution }),
+      wrapper: createWrapper({ model: "sample-model", resolution }),
     });
     expect(result.current.resolution).toBe(expected);
   });
 
   it("stores a zoom set in Advanced Settings in the resolution param", () => {
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
+      wrapper: createWrapper({ model: "sample-model" }),
     });
     act(() => {
       result.current.setResolution(17);
@@ -299,9 +287,9 @@ describe("useTryFairParams", () => {
   });
 
   it("keeps a restored prediction's zoom from Advanced Settings", async () => {
-    catalogue.base = [modelWithZoom(18)];
+    catalogue.base = [stacModel()];
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
+      wrapper: createWrapper({ model: "sample-model" }),
     });
     await act(async () => {
       await result.current.restoreParams({
@@ -382,10 +370,10 @@ describe("useTryFairParams", () => {
 
   it("takes the feature from the linked model when the URL has none", () => {
     const tanks = {
-      ...modelWithZoom(),
+      ...stacModel(),
       id: "bogota-tanks",
       properties: {
-        ...modelWithZoom().properties,
+        ...stacModel().properties,
         "fair:category": "water-tanks",
       },
     };
@@ -399,9 +387,9 @@ describe("useTryFairParams", () => {
 
   it("finds an unpinned linked model by id and takes its feature", () => {
     const trees = {
-      ...modelWithZoom(),
+      ...stacModel(),
       id: "my-trees",
-      properties: { ...modelWithZoom().properties, "fair:category": "trees" },
+      properties: { ...stacModel().properties, "fair:category": "trees" },
     };
     catalogue.unpinned = [trees];
     const { result } = renderHook(() => useTryFairParams(), {
@@ -413,9 +401,9 @@ describe("useTryFairParams", () => {
 
   it("takes a pinned local model's feature from its API row", () => {
     const { "fair:category": _category, ...properties } =
-      modelWithZoom().properties;
+      stacModel().properties;
     const localTrees = {
-      ...modelWithZoom(),
+      ...stacModel(),
       id: "local-trees",
       properties,
     } as BaseModelStacItem;
@@ -448,7 +436,7 @@ describe("useTryFairParams", () => {
 
   it("does not report a failed category lookup for a pinned local model", () => {
     catalogue.lookupFailed = true;
-    catalogue.local = [{ ...modelWithZoom(), id: "local-trees" }];
+    catalogue.local = [{ ...stacModel(), id: "local-trees" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: "local-trees" }),
     });
@@ -480,7 +468,7 @@ describe("useTryFairParams", () => {
 
   it("does not wait on a lookup for a pinned base model", () => {
     catalogue.lookupLoading = true;
-    catalogue.base = [{ ...modelWithZoom(), id: "bogota-trees" }];
+    catalogue.base = [{ ...stacModel(), id: "bogota-trees" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: "bogota-trees" }),
     });
