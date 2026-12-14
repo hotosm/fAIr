@@ -16,6 +16,7 @@ import { ButtonVariant } from "@/enums";
 
 import {
   getAccuracyLabel,
+  getModelZoom,
   hasPolygonOutput,
   outputTypesFor,
   RESOLUTIONS,
@@ -387,6 +388,7 @@ export const TryFairSidebar = ({
                   inferenceParams={inferenceParams}
                   paramValues={paramValues}
                   resolution={resolution}
+                  modelZoom={getModelZoom(selectedModel)}
                   onApply={(settings) => {
                     onApplyAdvancedSettings(settings);
                     setIsAdvancedSheetOpen(false);
@@ -428,6 +430,7 @@ export const TryFairSidebar = ({
               inferenceParams={inferenceParams}
               paramValues={paramValues}
               resolution={resolution}
+              modelZoom={getModelZoom(selectedModel)}
               onApply={onApplyAdvancedSettings}
               onReset={onResetParameters}
               isPredicting={isPredicting}

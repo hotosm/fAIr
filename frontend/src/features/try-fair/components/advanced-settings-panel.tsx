@@ -7,7 +7,7 @@ import { useState } from "react";
 import { TryFairResolution } from "@/enums/try-fair";
 import {
   TRY_FAIR_RESOLUTION_ZOOM,
-  TRY_FAIR_ZOOM_RANGE,
+  type ModelZoom,
 } from "@/features/try-fair/utils/common";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import type { AdvancedSettings } from "@/features/try-fair/hooks/use-try-fair-params";
@@ -17,6 +17,8 @@ type AdvancedSettingsPanelProps = {
   inferenceParams: InferenceParam[];
   paramValues: Record<string, number | string | boolean>;
   resolution: TryFairResolution | number;
+  /** The model's recommended zoom and the range it accepts. */
+  modelZoom: ModelZoom;
   onApply: (settings: AdvancedSettings) => void;
   onReset: () => void;
   isPredicting: boolean;
@@ -31,6 +33,7 @@ export const AdvancedSettingsPanel = ({
   inferenceParams,
   paramValues,
   resolution,
+  modelZoom,
   onApply,
   onReset,
   isPredicting,
@@ -52,9 +55,9 @@ export const AdvancedSettingsPanel = ({
     spec: {
       key: "resolution",
       type: "int",
-      default: TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID],
-      min: TRY_FAIR_ZOOM_RANGE.min,
-      max: TRY_FAIR_ZOOM_RANGE.max,
+      default: modelZoom.recommended,
+      min: modelZoom.min,
+      max: modelZoom.max,
       description: `Zoom level the imagery is read at. A higher zoom sees more detail. The Size presets Low, Mid and High are ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.LOW]}, ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID]} and ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.HIGH]}.`,
     },
   };

@@ -25,7 +25,8 @@ import { getSelectedModel } from "@/features/try-fair/utils/models";
 import { getInferenceParams } from "@/features/try-fair/api/stac";
 import {
   TRY_FAIR_RESOLUTION_ZOOM,
-  TRY_FAIR_ZOOM_RANGE,
+  getModelDefaultResolution,
+  getModelZoom,
 } from "@/features/try-fair/utils/common";
 
 const VALID_OUTPUTS = Object.values(TryFairMapOutputType) as string[];
@@ -236,15 +237,14 @@ export const useTryFairParams = () => {
     ? (params.output as TryFairMapOutputType)
     : TryFairMapOutputType.POINTS;
 
-  const defaultResolution = TRY_FAIR_PARAM_DEFAULTS.resolution;
+  const defaultResolution = getModelDefaultResolution(selectedModel);
+  const modelZoom = getModelZoom(selectedModel);
   // A preset, or a zoom set in Advanced Settings; a zoom matching a preset reads as that preset.
   const zoom = Number(params.resolution);
   const resolution: TryFairResolution | number =
     params.resolution !== null && VALID_RESOLUTIONS.includes(params.resolution)
       ? (params.resolution as TryFairResolution)
-      : Number.isInteger(zoom) &&
-          zoom >= TRY_FAIR_ZOOM_RANGE.min &&
-          zoom <= TRY_FAIR_ZOOM_RANGE.max
+      : Number.isInteger(zoom) && zoom >= modelZoom.min && zoom <= modelZoom.max
         ? (Object.values(TryFairResolution).find(
             (preset) => TRY_FAIR_RESOLUTION_ZOOM[preset] === zoom,
           ) ?? zoom)
