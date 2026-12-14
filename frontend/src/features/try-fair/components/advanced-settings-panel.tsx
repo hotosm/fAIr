@@ -41,7 +41,7 @@ export const AdvancedSettingsPanel = ({
   isParametersDefault,
 }: AdvancedSettingsPanelProps) => {
   // Surface Confidence (confidence_threshold) here too, first, so it can be set
-  // to a precise number — the sidebar only exposes it as a coarse slider.
+  // to a precise number; the sidebar only offers three presets.
   const confidenceParam = inferenceParams.find(
     ({ key }) => key === "confidence_threshold",
   );
@@ -58,7 +58,7 @@ export const AdvancedSettingsPanel = ({
       default: modelZoom.recommended,
       min: modelZoom.min,
       max: modelZoom.max,
-      description: `Zoom level the imagery is read at. A higher zoom sees more detail. The Size presets Low, Mid and High are ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.LOW]}, ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID]} and ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.HIGH]}.`,
+      description: `Zoom level the imagery is read at. A higher zoom sees more detail. The Resolution presets Low, Mid and High are ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.LOW]}, ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID]} and ${TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.HIGH]}.`,
     },
   };
   const advancedParams = [

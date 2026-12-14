@@ -21,7 +21,7 @@ Running a model works in the interface today. Creating datasets and training loc
 
 1. Open fAIr and select **Start Mapping**.
 2. Pick a model from **Samples**, or choose **Custom setup** to pick your own feature and location. **Change imagery** switches to your imagery.
-3. Select **Map**. The predictions appear on the map; adjust **Size** and **Accuracy** to compare results.
+3. Select **Map**. The predictions appear on the map; adjust **Resolution** and **Confidence** to compare results.
 4. For a larger area, select **Map an area**, then draw or upload the area. This sends a map request that runs in the background.
 5. Open **Prediction Requests** from the profile menu. Each map request shows its status; select **View result** to see it on the map and download it as GeoJSON.
 

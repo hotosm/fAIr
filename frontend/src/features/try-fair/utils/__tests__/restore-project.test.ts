@@ -4,12 +4,12 @@ import { getProjectSearchParams } from "@/features/try-fair/utils/restore-projec
 
 const PRE = "https://pre.example/{z}/{x}/{y}";
 
-const project = (urlParams: Record<string, unknown>) =>
+const project = (urlParams: Record<string, unknown>, zoom = 19) =>
   ({
     state: {
       model: { id: "dinov3-damage" },
       imagery: { url: "https://post.example/{z}/{x}/{y}" },
-      zoom: 19,
+      zoom,
       params: {},
       url_params: urlParams,
     },
@@ -24,6 +24,19 @@ describe("getProjectSearchParams()", () => {
       pre: PRE,
     });
   });
+
+  it.each([
+    [20, "high"],
+    [17, "17"],
+  ])(
+    "restores a project saved at zoom %s as resolution %s",
+    (zoom, expected) => {
+      const search = getProjectSearchParams(
+        project({ resolution: "low" }, zoom),
+      );
+      expect(search.get("resolution")).toBe(expected);
+    },
+  );
 
   it("leaves input imagery out of projects saved without it", () => {
     expect(getProjectSearchParams(project({})).has("inputImagery")).toBe(false);

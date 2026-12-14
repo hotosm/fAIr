@@ -1,5 +1,6 @@
 import {
   DropdownPlacement,
+  ToolTipPlacement,
   TryFairMapOutputType,
   TryFairResolution,
 } from "@/enums";
@@ -9,25 +10,27 @@ import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { Button } from "@/components/ui/button";
 import { MapPlayIcon, MapStopIcon } from "@/components/ui/icons/map-play-icon";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
-import { SnowflakeIcon } from "@/components/ui/icons/snow-flake-icon";
 import { GridIcon } from "@/components/ui/icons/grid-icon";
-import { FlameIcon } from "@/components/ui/icons/flame-icon";
 import { ButtonVariant } from "@/enums";
 
 import {
-  getAccuracyLabel,
+  CONFIDENCE_PRESETS,
+  getConfidencePreset,
   getModelZoom,
+  groundSizePerPixel,
   hasPolygonOutput,
   outputTypesFor,
   RESOLUTIONS,
+  TRY_FAIR_RESOLUTION_ZOOM,
 } from "@/features/try-fair/utils/common";
+import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import {
   BaseModelStacItem,
   InferenceParam,
 } from "@/features/try-fair/api/stac";
 import { cn } from "@/utils";
 import useScreenSize from "@/hooks/use-screen-size";
-import { RefreshIcon } from "@/components/ui/icons";
+import { InfoIcon, RefreshIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { AdvancedModelPicker } from "@/features/try-fair/components/model-picker/advanced-model-picker-dialog";
@@ -54,6 +57,8 @@ type TryFairSidebarProps = {
   onOutputTypeChange: (type: TryFairMapOutputType) => void;
   resolution: TryFairResolution | number;
   onResolutionChange: (resolution: TryFairResolution | number) => void;
+  /** Latitude the zoom chip measures ground size at: the prediction area, else the model's sample. */
+  groundLatitude: number | null;
   inferenceParams: InferenceParam[];
   paramValues: Record<string, number | string | boolean>;
   onParamChange: (key: string, value: number | string | boolean) => void;
@@ -82,6 +87,7 @@ export const TryFairSidebar = ({
   onOutputTypeChange,
   resolution,
   onResolutionChange,
+  groundLatitude,
   inferenceParams,
   paramValues,
   onParamChange,
@@ -119,10 +125,16 @@ export const TryFairSidebar = ({
   const confidenceValue = Number(
     paramValues.confidence_threshold ?? confidenceParam?.spec.default ?? 0.7,
   );
-  // The Accuracy slider exposes three fixed stops: Low (0.25), Medium (0.5),
-  // High (0.75) — driven by min/max/step below rather than the model spec.
-  const confidenceMin = 0.25;
-  const confidenceMax = 0.75;
+  const confidencePreset = getConfidencePreset(confidenceValue);
+  const modelZoom = getModelZoom(selectedModel);
+  const zoom = getTileZoomForResolution(resolution);
+  const isOutOfRange = (preset: TryFairResolution) =>
+    TRY_FAIR_RESOLUTION_ZOOM[preset] < modelZoom.min ||
+    TRY_FAIR_RESOLUTION_ZOOM[preset] > modelZoom.max;
+  // Tips open over the map on desktop, so they cover none of the panel.
+  const tipPlacement = isSmallViewport
+    ? ToolTipPlacement.TOP
+    : ToolTipPlacement.RIGHT;
   const hasAdvancedSettings = inferenceParams.some(
     ({ key }) => key !== "confidence_threshold",
   );
@@ -237,7 +249,7 @@ export const TryFairSidebar = ({
                   "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
                   outputType === type
                     ? "bg-secondary text-primary border-[#D63F4080] border"
-                    : "bg-off-white",
+                    : "bg-off-white border border-transparent",
                 )}
               >
                 {icon}
@@ -259,6 +271,11 @@ export const TryFairSidebar = ({
             <p className="text-dark font-bold uppercase text-xs">
               {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.label}
             </p>
+            <InfoTip
+              label={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.label}
+              content={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.info}
+              placement={tipPlacement}
+            />
           </div>
 
           <ToolTip content={"Reset Parameters"}>
@@ -277,85 +294,126 @@ export const TryFairSidebar = ({
           </ToolTip>
         </div>
 
-        {/* Description */}
-        <div className="flex items-start gap-2">
-          <div>
-            <p className="text-grey text-xs leading-relaxed">
-              {isAdvancedMode
-                ? TRY_FAIR_PAGE_CONTENT.sidebar.parameters
-                    .advancedModeDescription
-                : TRY_FAIR_PAGE_CONTENT.sidebar.parameters.description}{" "}
+        {/* Resolution */}
+        <div>
+          <div className="flex items-center gap-2 mb-2">
+            <p className="text-dark text-xs font-medium">
+              {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
             </p>
+            <InfoTip
+              label={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
+              content={
+                RESOLUTIONS.some(({ value }) => isOutOfRange(value))
+                  ? `${TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info} This model reads zoom ${modelZoom.min} to ${modelZoom.max}.`
+                  : TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.info
+              }
+              placement={tipPlacement}
+            />
+            {isAdvancedMode &&
+              (groundLatitude === null ? (
+                <span className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs">
+                  Zoom {zoom}
+                </span>
+              ) : (
+                <ToolTip
+                  content={`Each pixel is about ${groundSizePerPixel(zoom, groundLatitude)} on the ground`}
+                  placement={tipPlacement}
+                  pinOnClick
+                >
+                  <button
+                    type="button"
+                    className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs cursor-help"
+                  >
+                    Zoom {zoom}
+                  </button>
+                </ToolTip>
+              ))}
+          </div>
+
+          <div
+            role="group"
+            aria-label={
+              TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label
+            }
+            className="flex items-center gap-2"
+          >
+            {RESOLUTIONS.map(({ value, label, cells }) => {
+              const outOfRange = isOutOfRange(value);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={isPredicting || outOfRange}
+                  aria-pressed={resolution === value}
+                  onClick={() => onResolutionChange(value)}
+                  className={`flex-1 gap-1 flex text-xs items-center justify-center py-2 rounded-lg ${
+                    outOfRange
+                      ? "cursor-not-allowed opacity-40"
+                      : "disabled:cursor-wait"
+                  } ${
+                    resolution === value
+                      ? "bg-secondary border-[#D63F4080] border"
+                      : "bg-off-white border border-transparent"
+                  }`}
+                >
+                  <GridIcon
+                    cells={cells}
+                    width={16}
+                    height={16}
+                    aria-hidden="true"
+                  />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Resolution */}
+        {/* Confidence */}
         <div>
-          <p className="text-dark text-xs mb-2 font-medium">
-            {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.label}
-          </p>
+          <div className="flex items-center gap-2 mb-2">
+            <p className="text-dark text-xs font-medium">
+              {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label}
+            </p>
+            <InfoTip
+              label={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label}
+              content={TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.info}
+              placement={tipPlacement}
+            />
+            {isAdvancedMode && (
+              <span className="text-[#404446] bg-off-white px-1.5 py-0.5 rounded-md text-xs">
+                {confidenceValue.toFixed(2)}
+              </span>
+            )}
+          </div>
 
-          <div className="flex items-center gap-1">
-            {RESOLUTIONS.map(({ value, label, size }) => (
+          <div
+            role="group"
+            aria-label={
+              TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.label
+            }
+            className="flex items-center gap-2"
+          >
+            {CONFIDENCE_PRESETS.map(({ value, label, Icon }) => (
               <button
                 key={value}
                 type="button"
                 disabled={isPredicting}
-                onClick={() => onResolutionChange(value)}
+                aria-pressed={confidencePreset === value}
+                onClick={() => onParamChange("confidence_threshold", value)}
                 className={`flex-1 gap-1 flex disabled:cursor-wait text-xs items-center justify-center py-2 rounded-lg ${
-                  resolution === value
+                  confidencePreset === value
                     ? "bg-secondary border-[#D63F4080] border"
-                    : "bg-off-white"
+                    : "bg-off-white border border-transparent"
                 }`}
               >
-                <GridIcon width={size} height={size} />
+                <Icon
+                  className="w-4 h-auto text-[#141B34]"
+                  aria-hidden="true"
+                />
                 {label}
               </button>
             ))}
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <p className="text-dark text-xs font-medium">Accuracy</p>
-            <span className="text-[#404446] bg-off-white p-1 rounded-md text-xs ">
-              {getAccuracyLabel(confidenceValue)}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <SnowflakeIcon />
-            <div className="relative flex-1">
-              {[50].map((pct) => (
-                <div
-                  key={pct}
-                  className="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-white/80 pointer-events-none z-10"
-                  style={{ left: `${pct}%` }}
-                />
-              ))}
-              <input
-                type="range"
-                min={confidenceMin}
-                max={confidenceMax}
-                step={0.25}
-                disabled={isPredicting}
-                // Inverted: the left/min end is High (0.75) and the right/max
-                // end is Low (0.25). A range input requires min < max, so we
-                // map the raw track position to its mirror around the midpoint.
-                value={confidenceMin + confidenceMax - confidenceValue}
-                onChange={(e) =>
-                  onParamChange(
-                    "confidence_threshold",
-                    confidenceMin + confidenceMax - parseFloat(e.target.value),
-                  )
-                }
-                className="try-fair-confidence-slider disabled:cursor-wait w-full h-1.5 rounded-full appearance-none cursor-pointer outline-none"
-                style={{
-                  background: `linear-gradient(90deg, #0088FF 0%, #FF383C 100%)`,
-                }}
-              />
-            </div>
-            <FlameIcon />
           </div>
         </div>
 
@@ -442,3 +500,23 @@ export const TryFairSidebar = ({
     </div>
   );
 };
+
+const InfoTip = ({
+  label,
+  content,
+  placement,
+}: {
+  label: string;
+  content: string;
+  placement: ToolTipPlacement;
+}) => (
+  <ToolTip content={content} placement={placement} pinOnClick>
+    <button
+      type="button"
+      aria-label={`About ${label}`}
+      className="flex items-center text-grey p-1.5 -m-1.5"
+    >
+      <InfoIcon className="size-3 text-grey" />
+    </button>
+  </ToolTip>
+);

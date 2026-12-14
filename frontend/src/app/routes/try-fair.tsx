@@ -320,6 +320,9 @@ export const TryFairPage = ({
   const [latestBBox, setLatestBBox] = useState<BBOX | null>(
     initialProject?.state.bbox ?? null,
   );
+  const groundLatitude = latestBBox
+    ? (latestBBox[1] + latestBBox[3]) / 2
+    : (modelPreview?.center[1] ?? null);
 
   const [latestGridZoom, setLatestGridZoom] = useState<number | null>(
     initialProject?.state.zoom ?? null,
@@ -654,6 +657,7 @@ export const TryFairPage = ({
               url_params: getHistoryUrlParams(
                 currentSnapshot.url_params,
                 result.params,
+                result.gridZoom,
               ),
               prediction_result: result,
             },
@@ -866,7 +870,9 @@ export const TryFairPage = ({
       setSeletedImagery(null);
     }
     setCurrentModelType(snapshot.url_params.mode);
-    restoreParams(getHistoryUrlParams(snapshot.url_params, result.params));
+    restoreParams(
+      getHistoryUrlParams(snapshot.url_params, result.params, result.gridZoom),
+    );
     setRestoredSnapshot(snapshot);
     map?.fitBounds(result.bbox, {
       padding: mapFitPadding(isSmallViewport),
@@ -1220,6 +1226,7 @@ export const TryFairPage = ({
                 onOutputTypeChange={handleOutputTypeChange}
                 resolution={resolution}
                 onResolutionChange={handleResolutionChange}
+                groundLatitude={groundLatitude}
                 inferenceParams={inferenceParams}
                 paramValues={paramValues}
                 onParamChange={handleParamChange}
@@ -1276,6 +1283,7 @@ export const TryFairPage = ({
                     onOutputTypeChange={handleOutputTypeChange}
                     resolution={resolution}
                     onResolutionChange={handleResolutionChange}
+                    groundLatitude={groundLatitude}
                     inferenceParams={inferenceParams}
                     paramValues={paramValues}
                     onParamChange={handleParamChange}

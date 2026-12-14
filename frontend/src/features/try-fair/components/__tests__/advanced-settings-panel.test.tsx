@@ -79,7 +79,7 @@ describe("AdvancedSettingsPanel", () => {
   afterEach(cleanup);
 
   it.each([
-    [TryFairResolution.HIGH, "18"],
+    [TryFairResolution.HIGH, "20"],
     [17, "17"],
   ])("shows resolution %s as zoom %s", (resolution, zoom) => {
     renderPanel(resolution);
@@ -143,7 +143,7 @@ describe("AdvancedSettingsPanel", () => {
   );
 
   it("accepts only the zooms the model declares", () => {
-    renderPanel(TryFairResolution.HIGH, true, {
+    renderPanel(TryFairResolution.LOW, true, {
       recommended: 18,
       min: 17,
       max: 19,
@@ -189,7 +189,7 @@ describe("AdvancedSettingsPanel", () => {
     const { setResolution } = renderPanel(TryFairResolution.MID);
     fireEvent.change(zoomBox(), { target: { value: "17" } });
     setResolution(TryFairResolution.HIGH);
-    expect(zoomBox()).toHaveValue("18");
+    expect(zoomBox()).toHaveValue("20");
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });
 

@@ -111,6 +111,7 @@ describe("project prediction history", () => {
     const restored = getHistoryUrlParams(
       entry.snapshot.url_params,
       entry.snapshot.prediction_result.params,
+      19,
     );
     expect(restored.confidence).toBe(0.12);
     expect(restored.params).toEqual({ simplify_m: 2 });
@@ -124,8 +125,20 @@ describe("project prediction history", () => {
         inputImagery: null;
       },
       {},
+      19,
     );
     expect(restored).toHaveProperty("inputImagery", null);
+  });
+
+  it.each([
+    [20, "high"],
+    [17, "17"],
+  ])("restores an entry run at zoom %s as resolution %s", (zoom, expected) => {
+    const entry = historyEntry("1");
+    entry.snapshot.url_params.resolution = "low";
+    expect(
+      getHistoryUrlParams(entry.snapshot.url_params, {}, zoom),
+    ).toHaveProperty("resolution", expected);
   });
 
   it("honors another configured capacity", () => {

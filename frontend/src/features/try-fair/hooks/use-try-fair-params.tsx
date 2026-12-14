@@ -26,6 +26,7 @@ import { getInferenceParams } from "@/features/try-fair/api/stac";
 import {
   TRY_FAIR_RESOLUTION_ZOOM,
   getModelDefaultResolution,
+  getResolutionForZoom,
   getModelZoom,
 } from "@/features/try-fair/utils/common";
 
@@ -239,16 +240,15 @@ export const useTryFairParams = () => {
 
   const defaultResolution = getModelDefaultResolution(selectedModel);
   const modelZoom = getModelZoom(selectedModel);
-  // A preset, or a zoom set in Advanced Settings; a zoom matching a preset reads as that preset.
-  const zoom = Number(params.resolution);
-  const resolution: TryFairResolution | number =
+  // A preset, or a zoom set in Advanced Settings, within the model's range; a zoom matching a preset reads as that preset.
+  const zoom =
     params.resolution !== null && VALID_RESOLUTIONS.includes(params.resolution)
-      ? (params.resolution as TryFairResolution)
-      : Number.isInteger(zoom) && zoom >= modelZoom.min && zoom <= modelZoom.max
-        ? (Object.values(TryFairResolution).find(
-            (preset) => TRY_FAIR_RESOLUTION_ZOOM[preset] === zoom,
-          ) ?? zoom)
-        : defaultResolution;
+      ? TRY_FAIR_RESOLUTION_ZOOM[params.resolution as TryFairResolution]
+      : Number(params.resolution);
+  const resolution: TryFairResolution | number =
+    Number.isInteger(zoom) && zoom >= modelZoom.min && zoom <= modelZoom.max
+      ? getResolutionForZoom(zoom)
+      : defaultResolution;
 
   const confidence = params.confidence ?? defaultConfidence;
 
