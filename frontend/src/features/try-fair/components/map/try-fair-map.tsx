@@ -44,7 +44,7 @@ type TryFairMapProps = {
   predictionGridZoom?: number | null;
   hasNoResults?: boolean;
   imageryCenter?: [number, number];
-  resolution?: TryFairResolution;
+  resolution?: TryFairResolution | number;
   isPredicting?: boolean;
   preImageryUrl?: string | null;
   /** Left and right swipe labels for `preImageryUrl`. */

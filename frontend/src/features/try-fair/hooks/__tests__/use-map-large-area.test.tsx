@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   },
   imagery: { selectedImagery: null, currentModelType: "demo" },
   submit: vi.fn(),
+  parameterOverrides: {} as Record<string, string>,
 }));
 vi.mock("@/hooks/use-map-instance", async () => {
   const { useState, useRef } = await import("react");
@@ -52,8 +53,21 @@ vi.mock("@/features/try-fair/utils/start-mapping-store", () => ({
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({
     modelId: "test",
-    resolution: "medium",
+    resolution: 17,
     confidence: 50,
+    selectedModel: {
+      id: "test",
+      properties: { "mlm:input": [{ name: "post" }] },
+    },
+    inferenceParams: [
+      {
+        key: "buildings_geojson_uri",
+        value: "",
+        spec: { key: "buildings_geojson_uri", type: "str", default: "" },
+      },
+    ],
+    parameterOverrides: mocks.parameterOverrides,
+    inputImagery: {},
   }),
 }));
 vi.mock("@/features/try-fair/api/map-large-area", () => ({
@@ -164,4 +178,30 @@ describe("cached area modal lifecycle", () => {
       expect.objectContaining({ duration: 0 }),
     );
   });
+
+  it.each([
+    [{}, ""],
+    [
+      { buildings_geojson_uri: "https://example.com/footprints.geojson" },
+      "https://example.com/footprints.geojson",
+    ],
+  ])(
+    "sends the applied zoom and each parameter's override, else its default (%o)",
+    (overrides, footprints) => {
+      mocks.parameterOverrides = overrides;
+      const { result } = renderHook(() =>
+        useMapLargeArea({ ...options, isOpened: true }),
+      );
+      act(() => {
+        result.current.setDescription("Damage after the flood");
+        result.current.handleTabChange("whole");
+      });
+      act(() => {
+        result.current.handleSubmit();
+      });
+      const payload = mocks.submit.mock.calls[0][0];
+      expect(payload.params.buildings_geojson_uri).toBe(footprints);
+      expect(payload.zoom).toBe(17);
+    },
+  );
 });

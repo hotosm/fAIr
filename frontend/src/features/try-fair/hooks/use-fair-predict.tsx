@@ -6,10 +6,8 @@ import {
 } from "@/features/try-fair/api/stac";
 import { TryFairResolution } from "@/enums/try-fair";
 import { BBOX } from "@/types";
-import {
-  getModelImagery,
-  TRY_FAIR_RESOLUTION_ZOOM,
-} from "@/features/try-fair/utils/common";
+import { getModelImagery } from "@/features/try-fair/utils/common";
+import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import { useCallback, useEffect, useRef, useState } from "react";
 export type PredictResult = {
   predictions: GeoJSON.FeatureCollection;
@@ -17,7 +15,7 @@ export type PredictResult = {
   gridZoom: number;
   modelId: string;
   imageUri: string;
-  resolution: TryFairResolution;
+  resolution: TryFairResolution | number;
   params: Record<string, number | string | boolean>;
 };
 
@@ -31,7 +29,7 @@ type PredictArgs = {
   bbox: BBOX;
   /** Exact tile zoom used to build the bbox from draggable grid tile boundaries. */
   gridZoom?: number;
-  resolution: TryFairResolution;
+  resolution: TryFairResolution | number;
   params: Record<string, number | string | boolean>;
 };
 
@@ -70,7 +68,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
             model_uri: modelUri,
             imagery: getModelImagery(model, imageUri, inputImagery),
             bbox,
-            zoom: gridZoom ?? TRY_FAIR_RESOLUTION_ZOOM[resolution],
+            zoom: gridZoom ?? getTileZoomForResolution(resolution),
             params,
           },
           controller.signal,
@@ -78,7 +76,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
         return {
           predictions,
           bbox,
-          gridZoom: gridZoom ?? TRY_FAIR_RESOLUTION_ZOOM[resolution],
+          gridZoom: gridZoom ?? getTileZoomForResolution(resolution),
           modelId: model.id,
           imageUri,
           resolution,

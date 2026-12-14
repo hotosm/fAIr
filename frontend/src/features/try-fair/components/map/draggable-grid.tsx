@@ -33,7 +33,7 @@ type TryFairDraggableGridProps = {
   /** Imagery center from tileJSON — snaps the grid here when it resolves. */
   center?: [number, number];
   /** Current resolution selection — triggers a re-center when it changes. */
-  resolution?: TryFairResolution;
+  resolution?: TryFairResolution | number;
   /** When true, grid dragging is disabled. */
   isPredicting?: boolean;
   hasNoResults?: boolean;

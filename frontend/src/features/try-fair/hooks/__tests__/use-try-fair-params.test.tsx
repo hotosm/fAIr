@@ -271,18 +271,34 @@ describe("useTryFairParams", () => {
     expect(result.current.isParametersDefault).toBe(true);
   });
 
-  it("uses the recommendation when a URL size is invalid", () => {
-    catalogue.base = [modelWithZoom(19)];
+  it.each([
+    ["17", 17],
+    ["16", 16],
+    ["22", 22],
+    ["18", TryFairResolution.HIGH],
+    ["15", TryFairResolution.MID],
+    ["23", TryFairResolution.MID],
+    ["17.5", TryFairResolution.MID],
+    ["invalid", TryFairResolution.MID],
+  ])("reads the URL resolution %s as %s", (resolution, expected) => {
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({
-        model: "recommended-model",
-        resolution: "invalid",
-      }),
+      wrapper: createWrapper({ model: "recommended-model", resolution }),
     });
-    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.resolution).toBe(expected);
   });
 
-  it("keeps a restored prediction's size instead of replacing it with the recommendation", async () => {
+  it("stores a zoom set in Advanced Settings in the resolution param", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "recommended-model" }),
+    });
+    act(() => {
+      result.current.setResolution(17);
+    });
+    expect(result.current.resolution).toBe(17);
+    expect(result.current.urlState.resolution).toBe("17");
+  });
+
+  it("keeps a restored prediction's zoom from Advanced Settings", async () => {
     catalogue.base = [modelWithZoom(18)];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({ model: "recommended-model" }),
@@ -290,10 +306,10 @@ describe("useTryFairParams", () => {
     await act(async () => {
       await result.current.restoreParams({
         ...result.current.urlState,
-        resolution: TryFairResolution.MID,
+        resolution: "17",
       });
     });
-    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.resolution).toBe(17);
   });
 
   it("restores a history entry's model, imagery, output, and parameters atomically", async () => {
@@ -630,6 +646,33 @@ describe("useTryFairParams", () => {
     expect(result.current.resolution).toBe(TRY_FAIR_PARAM_DEFAULTS.resolution);
     expect(result.current.confidence).toBe(TRY_FAIR_PARAM_DEFAULTS.confidence);
     expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("applies a zoom, confidence and several parameters from Advanced Settings together", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ params: JSON.stringify({ kept: 1 }) }),
+    });
+
+    act(() => {
+      result.current.applySettings({
+        resolution: 17,
+        params: {
+          confidence_threshold: 0.6,
+          simplify_m: 0.5,
+          seed_min_distance: 6,
+          buildings_geojson_uri: "https://example.com/buildings.geojson",
+        },
+      });
+    });
+
+    expect(result.current.resolution).toBe(17);
+    expect(result.current.confidence).toBe(0.6);
+    expect(result.current.parameterOverrides).toEqual({
+      kept: 1,
+      simplify_m: 0.5,
+      seed_min_distance: 6,
+      buildings_geojson_uri: "https://example.com/buildings.geojson",
+    });
   });
 
   it("stores advanced inference parameter overrides in URL state", async () => {

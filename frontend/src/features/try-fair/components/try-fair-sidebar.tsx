@@ -39,6 +39,7 @@ import {
   type MapUnavailableReason,
 } from "@/features/try-fair/components/map-unavailable-notice";
 import { AdvancedSettingsPanel } from "@/features/try-fair/components/advanced-settings-panel";
+import type { AdvancedSettings } from "@/features/try-fair/hooks/use-try-fair-params";
 import { DropDown } from "@/components/ui/dropdown";
 import type { SlDropdownType } from "@/types";
 import { useAuth } from "@/app/providers/auth-provider";
@@ -50,11 +51,12 @@ type TryFairSidebarProps = {
   onSelectModel: (model: BaseModelStacItem) => void;
   outputType: TryFairMapOutputType;
   onOutputTypeChange: (type: TryFairMapOutputType) => void;
-  resolution: TryFairResolution;
-  onResolutionChange: (resolution: TryFairResolution) => void;
+  resolution: TryFairResolution | number;
+  onResolutionChange: (resolution: TryFairResolution | number) => void;
   inferenceParams: InferenceParam[];
   paramValues: Record<string, number | string | boolean>;
   onParamChange: (key: string, value: number | string | boolean) => void;
+  onApplyAdvancedSettings: (settings: AdvancedSettings) => void;
   onResetParameters: () => void;
   isParametersDefault: boolean;
   onMap: () => void;
@@ -82,6 +84,7 @@ export const TryFairSidebar = ({
   inferenceParams,
   paramValues,
   onParamChange,
+  onApplyAdvancedSettings,
   onResetParameters,
   isParametersDefault,
   onMap,
@@ -99,6 +102,11 @@ export const TryFairSidebar = ({
   const { isAuthenticated } = useAuth();
   const advancedSettingsDropdownRef = useRef<SlDropdownType>(null);
   const [isAdvancedSheetOpen, setIsAdvancedSheetOpen] = useState(false);
+  // A new key remounts the panel, which discards unapplied edits on close and on predict.
+  const [advancedSettingsClosings, setAdvancedSettingsClosings] = useState(0);
+  const advancedSettingsKey = `${selectedModel?.id}-${advancedSettingsClosings}-${isPredicting}`;
+  const discardAdvancedSettings = () =>
+    setAdvancedSettingsClosings((count) => count + 1);
   const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
 
   const supportsPolygon = selectedModel
@@ -306,55 +314,49 @@ export const TryFairSidebar = ({
           </div>
         </div>
 
-        {/* Accuracy (confidence) is basic-mode only — advanced users adjust it
-            in the Advanced Settings panel instead. */}
-        {!isAdvancedMode && (
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <p className="text-dark text-xs font-medium">Accuracy</p>
-              <span className="text-[#404446] bg-off-white p-1 rounded-md text-xs ">
-                {getAccuracyLabel(confidenceValue)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <SnowflakeIcon />
-              <div className="relative flex-1">
-                {[50].map((pct) => (
-                  <div
-                    key={pct}
-                    className="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-white/80 pointer-events-none z-10"
-                    style={{ left: `${pct}%` }}
-                  />
-                ))}
-                <input
-                  type="range"
-                  min={confidenceMin}
-                  max={confidenceMax}
-                  step={0.25}
-                  disabled={isPredicting}
-                  // Inverted: the left/min end is High (0.75) and the right/max
-                  // end is Low (0.25). A range input requires min < max, so we
-                  // map the raw track position to its mirror around the midpoint.
-                  value={confidenceMin + confidenceMax - confidenceValue}
-                  onChange={(e) =>
-                    onParamChange(
-                      "confidence_threshold",
-                      confidenceMin +
-                        confidenceMax -
-                        parseFloat(e.target.value),
-                    )
-                  }
-                  className="try-fair-confidence-slider disabled:cursor-wait w-full h-1.5 rounded-full appearance-none cursor-pointer outline-none"
-                  style={{
-                    background: `linear-gradient(90deg, #0088FF 0%, #FF383C 100%)`,
-                  }}
-                />
-              </div>
-              <FlameIcon />
-            </div>
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <p className="text-dark text-xs font-medium">Accuracy</p>
+            <span className="text-[#404446] bg-off-white p-1 rounded-md text-xs ">
+              {getAccuracyLabel(confidenceValue)}
+            </span>
           </div>
-        )}
+
+          <div className="flex items-center gap-2">
+            <SnowflakeIcon />
+            <div className="relative flex-1">
+              {[50].map((pct) => (
+                <div
+                  key={pct}
+                  className="absolute top-1/2 -translate-y-1/2 w-0.5 h-3 bg-white/80 pointer-events-none z-10"
+                  style={{ left: `${pct}%` }}
+                />
+              ))}
+              <input
+                type="range"
+                min={confidenceMin}
+                max={confidenceMax}
+                step={0.25}
+                disabled={isPredicting}
+                // Inverted: the left/min end is High (0.75) and the right/max
+                // end is Low (0.25). A range input requires min < max, so we
+                // map the raw track position to its mirror around the midpoint.
+                value={confidenceMin + confidenceMax - confidenceValue}
+                onChange={(e) =>
+                  onParamChange(
+                    "confidence_threshold",
+                    confidenceMin + confidenceMax - parseFloat(e.target.value),
+                  )
+                }
+                className="try-fair-confidence-slider disabled:cursor-wait w-full h-1.5 rounded-full appearance-none cursor-pointer outline-none"
+                style={{
+                  background: `linear-gradient(90deg, #0088FF 0%, #FF383C 100%)`,
+                }}
+              />
+            </div>
+            <FlameIcon />
+          </div>
+        </div>
 
         {hasAdvancedSettings && isAdvancedMode && isSmallViewport && (
           <>
@@ -372,17 +374,26 @@ export const TryFairSidebar = ({
             {createPortal(
               <Dialog
                 isOpened={isAdvancedSheetOpen}
-                closeDialog={() => setIsAdvancedSheetOpen(false)}
+                closeDialog={() => {
+                  setIsAdvancedSheetOpen(false);
+                  discardAdvancedSettings();
+                }}
                 noHeader
                 noPadding
               >
                 <AdvancedSettingsPanel
+                  key={advancedSettingsKey}
                   closePanel={() => setIsAdvancedSheetOpen(false)}
                   inferenceParams={inferenceParams}
                   paramValues={paramValues}
-                  onParamChange={onParamChange}
+                  resolution={resolution}
+                  onApply={(settings) => {
+                    onApplyAdvancedSettings(settings);
+                    setIsAdvancedSheetOpen(false);
+                  }}
                   onReset={onResetParameters}
                   isPredicting={isPredicting}
+                  isParametersDefault={isParametersDefault}
                   className="w-full max-h-none rounded-none border-0 shadow-none"
                 />
               </Dialog>,
@@ -399,6 +410,7 @@ export const TryFairSidebar = ({
             hoist
             disableCheveronIcon
             disabled={isPredicting}
+            onDropdownHide={discardAdvancedSettings}
             triggerComponent={
               <button
                 type="button"
@@ -411,12 +423,15 @@ export const TryFairSidebar = ({
             }
           >
             <AdvancedSettingsPanel
+              key={advancedSettingsKey}
               closePanel={() => advancedSettingsDropdownRef.current?.hide()}
               inferenceParams={inferenceParams}
               paramValues={paramValues}
-              onParamChange={onParamChange}
+              resolution={resolution}
+              onApply={onApplyAdvancedSettings}
               onReset={onResetParameters}
               isPredicting={isPredicting}
+              isParametersDefault={isParametersDefault}
             />
           </DropDown>
         )}

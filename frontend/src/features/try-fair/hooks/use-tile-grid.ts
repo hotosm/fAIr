@@ -17,7 +17,7 @@ type UseTileGridOptions = {
   /** Imagery center [lng, lat] — snaps the grid here when it resolves. */
   imageryCenter?: [number, number];
   /** Current resolution selection. */
-  resolution?: TryFairResolution;
+  resolution?: TryFairResolution | number;
   /** Callback fired whenever the snapped grid bbox changes. */
   onBBoxChange: (bbox: BBOX, tileZoom: number) => void;
 };
@@ -67,7 +67,7 @@ export const useTileGrid = ({
 
   // ── Track previous values to detect what changed ─────────────────────────
 
-  const previousResolutionRef = useRef<TryFairResolution | undefined>(
+  const previousResolutionRef = useRef<TryFairResolution | number | undefined>(
     resolution,
   );
   const previousImageryCenterRef = useRef<[number, number] | undefined>(

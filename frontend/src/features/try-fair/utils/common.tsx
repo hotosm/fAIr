@@ -80,6 +80,9 @@ export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
   [TryFairResolution.HIGH]: 18,
 };
 
+/** Zoom levels Advanced Settings accepts as a resolution. */
+export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 22 } as const;
+
 const HOT_OAM_ITEM_TILE_URL =
   /^https:\/\/(?:api|tiles)\.imagery\.hotosm\.org\/raster\/collections\/openaerialmap\/items\/([^/?#]+)\/tiles\/WebMercatorQuad\/\{z\}\/\{x\}\/\{y\}/;
 

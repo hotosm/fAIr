@@ -189,6 +189,7 @@ export const TryFairPage = ({
     setConfidence,
     parameterOverrides,
     setParameterOverride,
+    applySettings,
     resetParameterOverrides,
     feature,
     setFeature,
@@ -542,7 +543,7 @@ export const TryFairPage = ({
     applyModelSettings(model);
   };
 
-  const handleResolutionChange = (res: TryFairResolution) => {
+  const handleResolutionChange = (res: TryFairResolution | number) => {
     setResolution(res);
   };
 
@@ -1220,6 +1221,7 @@ export const TryFairPage = ({
                 inferenceParams={inferenceParams}
                 paramValues={paramValues}
                 onParamChange={handleParamChange}
+                onApplyAdvancedSettings={applySettings}
                 onResetParameters={handleResetAllParameters}
                 isParametersDefault={isParametersDefault}
                 onMap={handleMap}
@@ -1275,6 +1277,7 @@ export const TryFairPage = ({
                     inferenceParams={inferenceParams}
                     paramValues={paramValues}
                     onParamChange={handleParamChange}
+                    onApplyAdvancedSettings={applySettings}
                     onResetParameters={handleResetAllParameters}
                     isParametersDefault={isParametersDefault}
                     onMap={handleMap}

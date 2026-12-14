@@ -23,6 +23,10 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import { getSelectedModel } from "@/features/try-fair/utils/models";
 import { getInferenceParams } from "@/features/try-fair/api/stac";
+import {
+  TRY_FAIR_RESOLUTION_ZOOM,
+  TRY_FAIR_ZOOM_RANGE,
+} from "@/features/try-fair/utils/common";
 
 const VALID_OUTPUTS = Object.values(TryFairMapOutputType) as string[];
 const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
@@ -88,13 +92,19 @@ const parseInputImagery = (value: unknown): Record<string, string> | null =>
     ? (value as Record<string, string>)
     : null;
 
+/** Values set in Advanced Settings: a zoom, and model parameters by key. */
+export type AdvancedSettings = {
+  resolution?: number;
+  params: Record<string, number | string | boolean>;
+};
+
 /**
  * Persists the Try fAIr sidebar UI state in URL search params via nuqs.
  *
  * Params:
  *   model          — model ID; when absent, the buildings category's default model
  *   output         — visualization type: "polygon" | "points" | "cluster"
- *   resolution     — zoom resolution: "low" | "mid" | "high"
+ *   resolution     : zoom resolution: "low" | "mid" | "high", or a zoom level from Advanced Settings
  *   confidence     — confidence threshold (0–1), e.g. 0.5
  *   feature        — feature category; when absent, the linked model's category, else buildings
  *   mode           — whether model demo imagery or user-selected imagery is active
@@ -227,10 +237,18 @@ export const useTryFairParams = () => {
     : TryFairMapOutputType.POINTS;
 
   const defaultResolution = TRY_FAIR_PARAM_DEFAULTS.resolution;
-  const resolution =
+  // A preset, or a zoom set in Advanced Settings; a zoom matching a preset reads as that preset.
+  const zoom = Number(params.resolution);
+  const resolution: TryFairResolution | number =
     params.resolution !== null && VALID_RESOLUTIONS.includes(params.resolution)
       ? (params.resolution as TryFairResolution)
-      : defaultResolution;
+      : Number.isInteger(zoom) &&
+          zoom >= TRY_FAIR_ZOOM_RANGE.min &&
+          zoom <= TRY_FAIR_ZOOM_RANGE.max
+        ? (Object.values(TryFairResolution).find(
+            (preset) => TRY_FAIR_RESOLUTION_ZOOM[preset] === zoom,
+          ) ?? zoom)
+        : defaultResolution;
 
   const confidence = params.confidence ?? defaultConfidence;
 
@@ -261,6 +279,22 @@ export const useTryFairParams = () => {
     [setParams],
   );
 
+  /** Applies Advanced Settings in one URL update, so one value never overwrites another. */
+  const applySettings = useCallback(
+    ({
+      resolution,
+      params: { confidence_threshold: confidence, ...overrides },
+    }: AdvancedSettings) =>
+      setParams((current) => ({
+        ...(resolution !== undefined && { resolution: String(resolution) }),
+        ...(confidence !== undefined && { confidence: Number(confidence) }),
+        ...(Object.keys(overrides).length > 0 && {
+          params: { ...(current.params ?? {}), ...overrides },
+        }),
+      })),
+    [setParams],
+  );
+
   const resetParameterOverrides = useCallback(
     () => setParams({ params: null }),
     [setParams],
@@ -273,7 +307,7 @@ export const useTryFairParams = () => {
       model: modelId,
       feature,
       output: outputType,
-      resolution,
+      resolution: String(resolution),
       confidence,
       mode,
       mappingMode,
@@ -306,9 +340,11 @@ export const useTryFairParams = () => {
     setSelectedModelId: (id: string | null) =>
       setParams({ selectedModelId: id }),
     setOutputType: (type: TryFairMapOutputType) => setParams({ output: type }),
-    setResolution: (res: TryFairResolution) => setParams({ resolution: res }),
+    setResolution: (res: TryFairResolution | number) =>
+      setParams({ resolution: String(res) }),
     setConfidence: (val: number | null) => setParams({ confidence: val }),
     setParameterOverride,
+    applySettings,
     resetParameterOverrides,
     setFeature: (feature: string) => setParams({ feature }),
     setMode: (mode: ModelType) => setParams({ mode }),
