@@ -84,6 +84,8 @@ type AdvancedModelPickerContentProps = {
   /** Closes the picker once a model has been applied. */
   onClose?: () => void;
   onGoToArea?: (area: EvaluationArea) => void;
+  /** Opens a model on its sample area, with the sample imagery. */
+  onViewSample?: (model: BaseModelStacItem) => void;
 };
 
 /**
@@ -100,6 +102,7 @@ export const AdvancedModelPickerContent = ({
   onFeatureChange,
   onClose,
   onGoToArea,
+  onViewSample,
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
@@ -272,6 +275,16 @@ export const AdvancedModelPickerContent = ({
                 setDetailsModel(null);
                 applyModel(model);
                 onGoToArea(area);
+              })
+            }
+            onViewSample={
+              onViewSample &&
+              ((model) => {
+                if (!model.stac) return;
+                setDetailsModel(null);
+                onViewSample(model.stac);
+                if (isFeatureChanged) onFeatureChange?.(effectiveFeatureSlug);
+                onClose?.();
               })
             }
           />,

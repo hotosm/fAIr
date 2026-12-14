@@ -142,6 +142,7 @@ export const ModelDetailsDialog = ({
   onClose,
   onUseModel,
   onGoToArea,
+  onViewSample,
 }: {
   /** The model to show; null keeps the dialog closed. */
   model: APIBaseModelItem | null;
@@ -150,6 +151,7 @@ export const ModelDetailsDialog = ({
   onClose: () => void;
   onUseModel: (model: APIBaseModelItem) => void;
   onGoToArea?: (model: APIBaseModelItem, area: EvaluationArea) => void;
+  onViewSample?: (model: APIBaseModelItem) => void;
 }) => {
   const [trainingOpen, setTrainingOpen] = useState(false);
   const { isMobile } = useScreenSize();
@@ -446,7 +448,28 @@ export const ModelDetailsDialog = ({
               <Fact key={label} label={label} value={value} />
             ))}
             {splitFact}
-            <ModelLinks item={model.stac} />
+            <div className="col-span-2 grid grid-cols-2 gap-x-4 empty:hidden">
+              <ModelLinks item={model.stac} />
+              {onViewSample && properties["fair:preview"] && (
+                <div className="min-w-0">
+                  <dt className="text-xs text-grey">Sample area</dt>
+                  <dd className="text-sm text-dark">
+                    <button
+                      type="button"
+                      onClick={() => onViewSample(model)}
+                      className="text-left underline hover:text-primary"
+                    >
+                      {[
+                        properties["fair:preview"].place?.name,
+                        properties["fair:preview"].place?.country,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || "View sample area"}
+                    </button>
+                  </dd>
+                </div>
+              )}
+            </div>
           </dl>
 
           {(properties.keywords?.length ?? 0) > 0 && (

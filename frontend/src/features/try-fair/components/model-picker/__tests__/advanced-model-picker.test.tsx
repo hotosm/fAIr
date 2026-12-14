@@ -83,15 +83,17 @@ function setup() {
   const onSelect = vi.fn();
   const onFeatureChange = vi.fn();
   const onClose = vi.fn();
+  const onViewSample = vi.fn();
   render(
     <AdvancedModelPickerContent
       feature="buildings"
       onSelect={onSelect}
       onFeatureChange={onFeatureChange}
       onClose={onClose}
+      onViewSample={onViewSample}
     />,
   );
-  return { onSelect, onFeatureChange, onClose };
+  return { onSelect, onFeatureChange, onClose, onViewSample };
 }
 
 const card = (name: string) =>
@@ -254,6 +256,23 @@ describe("advanced model picker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use this model" }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(buildings[1].stac);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opens the sample area of a model from another feature", () => {
+    const trees1 = trees[0].stac.properties as Record<string, unknown>;
+    trees1["fair:preview"] = { center: [85.1, 27.9], place: { name: "Bidur" } };
+    const { onSelect, onFeatureChange, onClose, onViewSample } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of trees-1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bidur" }));
+    delete trees1["fair:preview"];
+    expect(onViewSample).toHaveBeenCalledExactlyOnceWith(trees[0].stac);
+    expect(onFeatureChange).toHaveBeenCalledExactlyOnceWith("trees");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByText("Sample area")).not.toBeInTheDocument();
   });
 
   it("marks the model already in use instead of offering it again", () => {

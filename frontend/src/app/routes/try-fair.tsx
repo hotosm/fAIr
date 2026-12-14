@@ -1069,6 +1069,7 @@ export const TryFairPage = ({
             onFeatureChange={setFeature}
             onClose={closeAdvancedModelPickerDialog}
             onGoToArea={handleGoToArea}
+            onViewSample={handleSelectSampleModel}
           />
         )}
       </Dialog>

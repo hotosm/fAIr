@@ -43,7 +43,7 @@ export const ModelLinks = ({
   const links = getModelLinks(item);
   if (!links.length) return null;
   return (
-    <div className="col-span-2 min-w-0">
+    <div className="min-w-0">
       <dt className="text-xs text-grey">Links</dt>
       <dd className="flex flex-wrap gap-x-3 text-sm text-dark">
         {links.map((link) => (
