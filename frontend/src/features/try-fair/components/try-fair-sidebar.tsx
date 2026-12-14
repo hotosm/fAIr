@@ -315,9 +315,7 @@ export const TryFairSidebar = ({
             </div>
             {isAdvancedMode &&
               (groundLatitude === null ? (
-                <span className="text-grey text-[10px] italic">
-                  Zoom {zoom}
-                </span>
+                <span className="text-grey text-[10px]">Zoom {zoom}</span>
               ) : (
                 <ToolTip
                   content={`Each pixel is about ${groundSizePerPixel(zoom, groundLatitude)} on the ground`}
@@ -326,7 +324,7 @@ export const TryFairSidebar = ({
                 >
                   <button
                     type="button"
-                    className="text-grey text-[10px] italic cursor-help"
+                    className="text-grey text-[10px] cursor-help"
                   >
                     Zoom {zoom}
                   </button>
@@ -391,7 +389,7 @@ export const TryFairSidebar = ({
               />
             </div>
             {isAdvancedMode && (
-              <span className="text-grey text-[10px] italic">
+              <span className="text-grey text-[10px]">
                 {confidenceValue.toFixed(2)}
               </span>
             )}
