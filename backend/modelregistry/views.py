@@ -421,7 +421,9 @@ class LocalModelViewSet(StacExpandMixin, ModelMetadataMixin, viewsets.ReadOnlyMo
     def get_queryset(self):
         qs = LocalModel.objects.select_related("base_model").all().annotate(run_count=Count("runs"))
         user = self.request.user
-        public = Q(visibility=Visibility.PUBLIC, status=LocalModel.Status.ACTIVE)
+        public = Q(visibility=Visibility.PUBLIC, status=LocalModel.Status.ACTIVE) & ~Q(
+            base_model__status=BaseModel.Status.ARCHIVED
+        )
         visible = public & ~Q(stac_item_id="")
         if not (user and user.is_authenticated):
             qs = qs.filter(visible)

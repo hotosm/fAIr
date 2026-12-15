@@ -5,7 +5,7 @@ description: The fAIr REST API endpoints, authentication, and who can read what.
 
 # API
 
-All endpoints live under `/api/v1/`. Writes and owner-scoped reads require `Authorization: Bearer <token>`. The token is `FAIR_DEV_TOKEN` when `AUTH_PROVIDER=dev`, or a Hanko-issued JWT when `AUTH_PROVIDER=hanko`. `GET` on datasets, local-models, and predictions is open anonymously for rows with `visibility="public"`. Anonymous callers get 404 on private rows.
+All endpoints live under `/api/v1/`. Writes and owner-scoped reads require `Authorization: Bearer <token>`. The token is `FAIR_DEV_TOKEN` when `AUTH_PROVIDER=dev`, or a Hanko-issued JWT when `AUTH_PROVIDER=hanko`. `GET` on datasets, local-models, and predictions is open anonymously for rows with `visibility="public"`; local models of an archived base model stay hidden from everyone but their owner and admins. Anonymous callers get 404 on private rows.
 
 The running backend's OpenAPI schema covers every endpoint, including base models, categories, feedback, stars and user state. [Release QA](release-qa.md) uses these endpoints in run order.
 
