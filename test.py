@@ -36,7 +36,7 @@ IMAGERY = (
 )
 BASE_MODEL_ITEM_URL = (
     "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop"
-    "/models/dinov3s_buildings/stac-item.json"
+    "/models/dinov3_convnext_buildings/stac-item.json"
 )
 WORKER_LOGS = (
     "see `docker compose logs worker`, or on staging"
@@ -186,7 +186,7 @@ def build_dataset(fair: Fair, ctx: dict) -> str:
             "category": "buildings",
             "zoom": 19,
             "aoi_ids": [ctx["aoi_id"]],
-            "label_tasks": ["semantic-segmentation"],
+            "label_tasks": ["instance-segmentation"],
             "osm_tags": {"building": ["*"]},
             "keywords": ["building", "polygon"],
             "label_type": "vector",
