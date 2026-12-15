@@ -48,7 +48,7 @@ sudo systemctl restart fAIr-app
 
 ## Auto-deploy
 
-`fair-autodeploy.sh` runs every 5 minutes from `fAIr-autodeploy.timer`. It fast-forwards `/opt/fAIr-app` to `origin/develop`, pulls the `:develop` images and runs `docker compose up -d` when the commit or an image differs from the last successful deploy, recorded in `/var/lib/fair-autodeploy/deployed`. A failed deploy leaves that record unchanged, so the next run tries again. After a deploy it removes superseded (untagged) fAIr app images; model images stay cached for pipeline runs. The fast-forward stops when a local edit touches a file the update changes, or when the checkout has diverged.
+`fair-autodeploy.sh` runs every 5 minutes from `fAIr-autodeploy.timer`. It fast-forwards `/opt/fAIr-app` to `origin/develop`, pulls the `:develop` images and runs `docker compose up -d` when the commit or an image differs from the last successful deploy, recorded in `/var/lib/fair-autodeploy/deployed`. A failed deploy leaves that record unchanged, so the next run tries again. After a deploy it removes superseded (untagged) fAIr app images; model images stay cached for pipeline runs until the weekly [Docker cleanup](#docker-cleanup). The fast-forward stops when a local edit touches a file the update changes, or when the checkout has diverged.
 
 Install it from `/opt/fAIr-app`:
 
@@ -56,6 +56,15 @@ Install it from `/opt/fAIr-app`:
 sudo install -m 755 infra/systemd/fair-autodeploy.sh /usr/local/bin/fair-autodeploy.sh
 sudo cp infra/systemd/fAIr-autodeploy.service infra/systemd/fAIr-autodeploy.timer /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now fAIr-autodeploy.timer
+```
+
+## Docker cleanup
+
+`fAIr-docker-prune.timer` runs every Monday at 00:00. It removes stopped containers created more than a week ago, except the compose stack's own, then images built more than a week ago that a container doesn't use. That includes cached model images, which the next pipeline run of that model pulls again. Install it from `/opt/fAIr-app`:
+
+```bash
+sudo cp infra/systemd/fAIr-docker-prune.service infra/systemd/fAIr-docker-prune.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now fAIr-docker-prune.timer
 ```
 
 ## Start / stop / status
