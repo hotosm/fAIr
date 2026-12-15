@@ -331,7 +331,9 @@ export const useTryFairParams = () => {
       mappingMode,
     },
     modelId,
-    selectedModelId: params.selectedModelId,
+    selectedModelId:
+      params.selectedModelId ??
+      (mappingMode === "advanced" ? params.model : null),
     selectedModel,
     inferenceParams,
     outputType,

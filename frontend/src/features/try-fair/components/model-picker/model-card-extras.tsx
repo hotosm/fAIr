@@ -348,6 +348,12 @@ export const TrainingAreaMap = ({
             </a>{" "}
             contributors
           </span>
+          {splitAreas && (
+            <p className="basis-full">
+              Only the shaded areas are data splits. Other lines belong to the
+              basemap.
+            </p>
+          )}
         </figcaption>
       </figure>
     </div>

@@ -93,6 +93,15 @@ describe("Open in Map", () => {
     });
   });
 
+  it("tells the split areas apart from the basemap's lines", async () => {
+    respondWith(IMAGERY);
+    render(withQueries(<TrainingAreaMap item={item} />));
+
+    expect(
+      await screen.findByText(/Other lines belong to the basemap/),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ["records no imagery", undefined],
     ["records a non-https imagery link", "javascript:alert(1)//{z}/{x}/{y}"],

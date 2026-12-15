@@ -147,6 +147,23 @@ describe("useTryFairParams", () => {
     expect(result.current.selectedModel).toBe(unpinned);
   });
 
+  it.each([
+    ["advanced", "chesapeake-rsc-v2"],
+    ["basic", null],
+  ])(
+    "in %s mode, a link with only `model` gives selectedModelId %s",
+    (mappingMode, expected) => {
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({
+          model: "chesapeake-rsc-v2",
+          mappingMode,
+          mode: ModelType.IMAGERY,
+        }),
+      });
+      expect(result.current.selectedModelId).toBe(expected);
+    },
+  );
+
   it("restores the pinned default in basic mode for an old unpinned URL", () => {
     const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
