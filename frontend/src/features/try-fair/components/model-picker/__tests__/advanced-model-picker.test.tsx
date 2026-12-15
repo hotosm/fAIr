@@ -73,6 +73,10 @@ beforeEach(() => {
   params.selectedModelId = "buildings-1";
   trees[0].is_pinned = true;
   buildings[1].status = "active";
+  delete (trees[0].stac.properties as Record<string, unknown>).providers;
+  delete (localBuildings[0] as Record<string, unknown>).user;
+  delete (buildings[1].stac.properties as Record<string, unknown>).providers;
+  delete (buildings[1] as Record<string, unknown>).user;
   params.setSelectedModelId.mockClear();
   localStorage.clear();
 });
@@ -236,6 +240,28 @@ describe("advanced model picker", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("shows who made each model on its card", () => {
+    Object.assign(trees[0].stac.properties, {
+      providers: [
+        { name: "Facebook Research", roles: ["licensor"] },
+        { name: "HOTOSM", roles: ["producer"] },
+      ],
+    });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    expect(screen.getByText(/by HOTOSM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Facebook Research/)).not.toBeInTheDocument();
+  });
+
+  it("names the publisher of a model without a producer", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(screen.getByText(/by mapper/)).toBeInTheDocument();
+  });
+
   it("opens a model's details and can use the model from there", () => {
     Object.assign(buildings[1].stac.properties, {
       providers: [
@@ -263,6 +289,8 @@ describe("advanced model picker", () => {
       "https://www.hotosm.org",
     );
     expect(details).not.toHaveTextContent("Facebook Research");
+    expect(details).toHaveTextContent("by HOTOSM");
+    expect(details).not.toHaveTextContent("Producer");
     expect(details).toHaveTextContent("Published by");
     expect(details).toHaveTextContent("kshitij");
 

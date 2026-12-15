@@ -28,7 +28,10 @@ import {
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
 import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
-import { formatRuns } from "@/features/try-fair/components/model-picker/model-usage";
+import {
+  formatMadeBy,
+  formatRuns,
+} from "@/features/try-fair/components/model-picker/model-usage";
 
 type ModelSource = "base" | "local";
 
@@ -386,8 +389,9 @@ export const AdvancedModelPickerContent = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {pageModels.map((model) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
+                const madeBy = formatMadeBy(model);
                 return (
-                  // "View details" sits over the card's corner as a sibling:
+                  // "Details" sits over the card's corner as a sibling:
                   // a button can't contain another button.
                   <div key={model.id} className="relative">
                     <button
@@ -403,11 +407,12 @@ export const AdvancedModelPickerContent = ({
                           <p className="text-dark font-bold text-sm leading-tight truncate">
                             {model.stac.properties.title}
                           </p>
-                          <p className="text-grey text-xs mt-0.5">
+                          <p className="text-grey text-xs mt-0.5 break-words">
                             ID: {model.id} ·{" "}
                             <span className="whitespace-nowrap">
                               {formatRuns(model)}
                             </span>
+                            {madeBy && <> · by {madeBy}</>}
                           </p>
                         </div>
                         <RadioDot selected={isSelected} />
@@ -417,8 +422,8 @@ export const AdvancedModelPickerContent = ({
                           category={model.stac.properties["fair:category"]}
                         />
                       </div>
-                      {/* Right side left free for "View details". */}
-                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-20">
+                      {/* Right side left free for "Details". */}
+                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-16">
                         <div className="flex items-center gap-1 text-grey text-xs">
                           <StarredIcon />
                           <span>({model.star_count})</span>
@@ -451,9 +456,9 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-3 right-3 text-xs font-medium text-dark underline hover:text-primary"
+                      className="absolute bottom-3.5 right-3 rounded border border-primary bg-secondary px-2 py-0.5 text-[10px] font-semibold leading-tight text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:bg-primary [@media(hover:hover)]:hover:text-white"
                     >
-                      View details
+                      Details
                     </button>
                   </div>
                 );

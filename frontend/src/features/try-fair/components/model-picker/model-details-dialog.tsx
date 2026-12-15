@@ -26,7 +26,10 @@ import {
   getLicenseLabel,
   ModelLinks,
 } from "@/features/try-fair/components/model-picker/model-links";
-import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
+import {
+  getModelUsage,
+  getProducers,
+} from "@/features/try-fair/components/model-picker/model-usage";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import {
   accuracyScope,
@@ -179,11 +182,7 @@ export const ModelDetailsDialog = ({
       info={properties?.["fair:split_spec"]?.description}
     />
   );
-  // The producer is the provider with the STAC "producer" role.
-  const producers =
-    properties?.providers?.filter((provider) =>
-      provider.roles?.includes("producer"),
-    ) ?? [];
+  const producers = getProducers(properties);
 
   return (
     <Dialog
@@ -198,6 +197,29 @@ export const ModelDetailsDialog = ({
             <h3 className="text-lg font-semibold text-dark">
               {properties.title || model.name}
             </h3>
+            {producers.length > 0 && (
+              <p className="text-xs text-grey">
+                by{" "}
+                {producers.map((producer, index) => (
+                  <span key={producer.name}>
+                    {index > 0 && ", "}
+                    {producer.url ? (
+                      <a
+                        href={producer.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={producer.description ?? producer.name}
+                        className="underline hover:text-primary"
+                      >
+                        {producer.name}
+                      </a>
+                    ) : (
+                      producer.name
+                    )}
+                  </span>
+                ))}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {category && (
                 <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
@@ -405,31 +427,6 @@ export const ModelDetailsDialog = ({
               label="Type"
               value={source === "base" ? "Base model" : "Local model"}
             />
-            {producers.length > 0 && (
-              <div className="min-w-0">
-                <dt className="text-xs text-grey">Producer</dt>
-                <dd className="break-words text-sm text-dark">
-                  {producers.map((producer, index) => (
-                    <span key={producer.name}>
-                      {index > 0 && ", "}
-                      {producer.url ? (
-                        <a
-                          href={producer.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={producer.description ?? producer.name}
-                          className="underline hover:text-primary"
-                        >
-                          {producer.name}
-                        </a>
-                      ) : (
-                        producer.name
-                      )}
-                    </span>
-                  ))}
-                </dd>
-              </div>
-            )}
             <Fact label="Published by" value={model.user?.username} />
             <Fact label="Framework" value={properties["mlm:framework"]} />
             {source === "base" && (
