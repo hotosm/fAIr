@@ -35,12 +35,12 @@ const model = {
   },
 } as unknown as APIBaseModelItem;
 
-const renderDetails = (item = model) =>
+const renderDetails = (item = model, source: "base" | "local" = "local") =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ModelDetailsDialog
         model={item}
-        source="local"
+        source={source}
         isSelected={false}
         onClose={vi.fn()}
         onUseModel={vi.fn()}
@@ -105,6 +105,58 @@ describe("Training section", () => {
     expect(screen.getByText("Training time").nextSibling).toHaveTextContent(
       /^4 s$/,
     );
+  });
+
+  it("lists a base model's training defaults with their descriptions", () => {
+    renderDetails(
+      {
+        ...model,
+        stac: {
+          ...model.stac,
+          assets: {},
+          properties: {
+            title: "Roads",
+            keywords: [],
+            "mlm:hyperparameters": {
+              "training.epochs": 5,
+              "inference.confidence_threshold": 0.08,
+            },
+            "fair:hyperparameters_spec": [
+              {
+                key: "epochs",
+                type: "int",
+                default: 5,
+                description: "Fine-tuning epochs.",
+              },
+            ],
+          },
+        },
+      } as unknown as APIBaseModelItem,
+      "base",
+    );
+    expect(screen.getByText("Fine-tuning defaults")).toBeInTheDocument();
+    expect(screen.getByText("Epochs").nextSibling).toHaveTextContent("5");
+    expect(screen.getByLabelText("About Epochs")).toBeInTheDocument();
+    expect(screen.getByText("Fine-tuning epochs.")).toBeInTheDocument();
+  });
+
+  it("leaves the section out for a base model without training settings", () => {
+    renderDetails(
+      {
+        ...model,
+        stac: {
+          ...model.stac,
+          assets: {},
+          properties: {
+            title: "Roads",
+            keywords: [],
+            "mlm:hyperparameters": { "inference.confidence_threshold": 0.08 },
+          },
+        },
+      } as unknown as APIBaseModelItem,
+      "base",
+    );
+    expect(screen.queryByText("Fine-tuning defaults")).toBeNull();
   });
 
   it("lists training settings in the same grid as the dataset facts", () => {

@@ -89,13 +89,19 @@ export const describeInputs = (item: BaseModelStacItem) => {
   return bands ? `${names}, ${bands} bands` : names;
 };
 
-export const getTrainingSettings = (item: BaseModelStacItem) =>
-  Object.entries(item.properties["mlm:hyperparameters"] ?? {})
+export const getTrainingSettings = (item: BaseModelStacItem) => {
+  const specs = item.properties["fair:hyperparameters_spec"] ?? [];
+  return Object.entries(item.properties["mlm:hyperparameters"] ?? {})
     .filter(([key]) => key.startsWith("training."))
-    .map(([key, value]) => ({
-      key: key.replace("training.", ""),
-      value: String(value),
-    }));
+    .map(([key, value]) => {
+      const name = key.replace("training.", "");
+      return {
+        key: name,
+        value: String(value),
+        description: specs.find((spec) => spec.key === name)?.description,
+      };
+    });
+};
 
 const formatMetric = (value: number | string) =>
   typeof value === "number" ? value.toFixed(3) : value;

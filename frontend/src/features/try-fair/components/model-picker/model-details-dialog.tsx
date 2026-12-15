@@ -362,13 +362,14 @@ export const ModelDetailsDialog = ({
             </div>
           )}
 
-          {source === "local" && (
+          {(source === "local" ||
+            getTrainingSettings(model.stac).length > 0) && (
             <details
               className="group flex flex-col gap-2"
               onToggle={(event) => setTrainingOpen(event.currentTarget.open)}
             >
               <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-grey [&::-webkit-details-marker]:hidden">
-                Training
+                {source === "base" ? "Fine-tuning defaults" : "Training"}
                 <ChevronDownIcon
                   className="size-3 shrink-0 transition-transform group-open:rotate-180"
                   aria-hidden="true"
@@ -410,9 +411,16 @@ export const ModelDetailsDialog = ({
                         : null
                     }
                   />
-                  {getTrainingSettings(model.stac).map(({ key, value }) => (
-                    <Fact key={key} label={humanize(key)} value={value} />
-                  ))}
+                  {getTrainingSettings(model.stac).map(
+                    ({ key, value, description }) => (
+                      <Fact
+                        key={key}
+                        label={humanize(key)}
+                        value={value}
+                        info={description}
+                      />
+                    ),
+                  )}
                 </dl>
                 {model.stac.assets["training-metrics"] && (
                   <LossChart
