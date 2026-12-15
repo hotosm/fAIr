@@ -456,7 +456,7 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-2 right-3 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium leading-4 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:bg-[#dd5f60]"
+                      className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:border-primary [@media(hover:hover)]:hover:text-primary"
                     >
                       Details
                     </button>
