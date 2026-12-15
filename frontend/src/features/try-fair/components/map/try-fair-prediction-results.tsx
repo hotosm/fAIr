@@ -136,6 +136,8 @@ export const TryFairPredictionsLayer = ({
         id: FILL_LAYER,
         type: "fill",
         source: SOURCE_ID,
+        // MapLibre fills LineStrings as if closed, so road predictions need the filter.
+        filter: ["==", ["geometry-type"], "Polygon"],
         paint: { "fill-color": polygonColor, "fill-opacity": 0.3 },
       });
       map.addLayer({
@@ -178,6 +180,7 @@ export const TryFairPredictionsLayer = ({
         id: FILL_LAYER,
         type: "fill",
         source: SOURCE_ID,
+        filter: ["==", ["geometry-type"], "Polygon"],
         paint: { "fill-color": "#E5CEF2", "fill-opacity": 0.4 },
       });
       map.addLayer({

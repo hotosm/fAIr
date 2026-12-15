@@ -120,6 +120,26 @@ describe("TryFairPredictionsLayer polygon view", () => {
     expect(circle?.filter).toEqual(["==", ["geometry-type"], "Point"]);
   });
 
+  it.each([TryFairMapOutputType.POLYGON, TryFairMapOutputType.POINTS])(
+    "fills only polygon features in the %s view",
+    (outputType) => {
+      const { map, layers } = fakeMap();
+      render(
+        <TryFairPredictionsLayer
+          map={map}
+          predictions={predictions}
+          predictionBBox={[0, 0, 1, 1]}
+          outputType={outputType}
+          classStyle={null}
+        />,
+      );
+      const fill = layers.find(
+        (layer) => layer.id === "try-fair-predictions-fill",
+      );
+      expect(fill?.filter).toEqual(["==", ["geometry-type"], "Polygon"]);
+    },
+  );
+
   it("shows feature details for polygons and points", () => {
     const { map } = fakeMap();
     render(
