@@ -79,4 +79,17 @@ describe("model details header", () => {
     );
     expect(emptyLists).toHaveLength(0);
   });
+
+  it("marks an archived model as archived", () => {
+    render(
+      <ModelDetailsDialog
+        model={{ ...model, status: "archived" }}
+        source="base"
+        isSelected={false}
+        onClose={vi.fn()}
+        onUseModel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+  });
 });

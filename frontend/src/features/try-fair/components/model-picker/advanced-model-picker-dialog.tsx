@@ -7,6 +7,7 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import {
   RadioDot,
+  ArchivedModelBadge,
   ExperimentalModelBadge,
   PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
@@ -393,7 +394,7 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => handleSelectModel(model)}
-                      className={`relative w-full text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
+                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
                         isSelected ? "border-primary border-2 " : ""
                       }`}
                     >
@@ -411,11 +412,13 @@ export const AdvancedModelPickerContent = ({
                         </div>
                         <RadioDot selected={isSelected} />
                       </div>
-                      <ExperimentalModelBadge
-                        category={model.stac.properties["fair:category"]}
-                      />
+                      <div>
+                        <ExperimentalModelBadge
+                          category={model.stac.properties["fair:category"]}
+                        />
+                      </div>
                       {/* Right side left free for "View details". */}
-                      <div className="mt-3 flex items-center gap-2 pr-20">
+                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-20">
                         <div className="flex items-center gap-1 text-grey text-xs">
                           <StarredIcon />
                           <span>({model.star_count})</span>
@@ -436,6 +439,10 @@ export const AdvancedModelPickerContent = ({
                         )}
                         <PrivateModelBadge
                           visibility={model.visibility}
+                          className="text-[10px]"
+                        />
+                        <ArchivedModelBadge
+                          status={model.status}
                           className="text-[10px]"
                         />
                       </div>

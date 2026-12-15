@@ -90,6 +90,28 @@ export const PrivateModelBadge = ({
   );
 };
 
+export const ArchivedModelBadge = ({
+  status,
+  className,
+}: {
+  status: string | undefined;
+  className?: string;
+}) => {
+  if (status !== "archived") return null;
+
+  return (
+    <span
+      title="This model is archived. Only its owner and admins can see it."
+      className={cn(
+        "inline-flex shrink-0 items-center rounded border border-transparent bg-light-gray px-2 py-0.5 font-semibold leading-tight text-dark",
+        className,
+      )}
+    >
+      Archived
+    </span>
+  );
+};
+
 export const SelectedModelBadge = ({ selected }: { selected: boolean }) => {
   if (!selected) return null;
 

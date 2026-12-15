@@ -32,6 +32,7 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 const model = (id: string, isPinned = false, visibility = "public") => ({
   visibility,
+  status: "active",
   is_pinned: isPinned,
   id,
   name: id,
@@ -71,6 +72,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
 beforeEach(() => {
   params.selectedModelId = "buildings-1";
   trees[0].is_pinned = true;
+  buildings[1].status = "active";
   params.setSelectedModelId.mockClear();
   localStorage.clear();
 });
@@ -200,6 +202,17 @@ describe("advanced model picker", () => {
     );
     expect(
       within(card("buildings-1")).queryByText("Private"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks only archived models as archived", () => {
+    buildings[1].status = "archived";
+    setup();
+    expect(
+      within(card("buildings-2")).getByText("Archived"),
+    ).toBeInTheDocument();
+    expect(
+      within(card("buildings-1")).queryByText("Archived"),
     ).not.toBeInTheDocument();
   });
 

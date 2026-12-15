@@ -11,6 +11,7 @@ import {
   type InferenceParam,
 } from "@/features/try-fair/api/stac";
 import {
+  ArchivedModelBadge,
   ExperimentalModelBadge,
   PrivateModelBadge,
   getFeatureIcon,
@@ -211,6 +212,10 @@ export const ModelDetailsDialog = ({
               )}
               <PrivateModelBadge
                 visibility={model.visibility}
+                className="text-[11px]"
+              />
+              <ArchivedModelBadge
+                status={model.status}
                 className="text-[11px]"
               />
               <ExperimentalModelBadge category={category} />
