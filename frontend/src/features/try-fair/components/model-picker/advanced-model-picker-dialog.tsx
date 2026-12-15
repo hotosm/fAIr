@@ -423,7 +423,7 @@ export const AdvancedModelPickerContent = ({
                         />
                       </div>
                       {/* Right side left free for "Details". */}
-                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-16">
+                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-20">
                         <div className="flex items-center gap-1 text-grey text-xs">
                           <StarredIcon />
                           <span>({model.star_count})</span>
@@ -456,7 +456,7 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-3.5 right-3 rounded border border-primary bg-secondary px-2 py-0.5 text-[10px] font-semibold leading-tight text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:bg-primary [@media(hover:hover)]:hover:text-white"
+                      className="absolute bottom-2 right-3 rounded-lg bg-primary px-4 py-1.5 text-xs font-medium leading-4 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:bg-[#dd5f60]"
                     >
                       Details
                     </button>
