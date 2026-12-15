@@ -1020,7 +1020,7 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.6.0" },
+    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.6.1" },
     { name = "fsspec", specifier = ">=2026.4.0" },
     { name = "geomltoolkits", specifier = ">=2.1.0" },
     { name = "geopandas", specifier = ">=1.2" },
@@ -1056,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.6.0"
+version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1064,13 +1064,14 @@ dependencies = [
     { name = "mercantile" },
     { name = "onnxruntime" },
     { name = "pystac", extra = ["validation"] },
+    { name = "pyyaml" },
     { name = "reverse-geocode" },
     { name = "typer" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7a/3c/da5146d0816e624e3f55401a7d9d431790023e699eb3ed3bafcd5a31fbec/fair_py_ops-0.6.0.tar.gz", hash = "sha256:1171033e82a13713381a482ea619e216b358713ddb540181f0458b6ae5f06d0e", size = 11677255, upload-time = "2026-12-14T22:06:46.06Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/67/7c/3a8161fe1ac42462b98f1b8a36062d1b44f703faef7ae39bddc07c546a47/fair_py_ops-0.6.1.tar.gz", hash = "sha256:9d57ae8ba52d9d17c1b0bb63d5e32996653903be30c28a61f7a589a81988a37f", size = 11677595, upload-time = "2026-12-14T23:41:20.683Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/0e/7e4e9bb2611d8d70d2c891ebcd20a232462a4ce5f711d67dfd468e8aa468/fair_py_ops-0.6.0-py3-none-any.whl", hash = "sha256:50112ed0e873a42141af9ca6fba57af6e91676b0b0d1d3621135d8aafede7fc0", size = 127053, upload-time = "2026-12-14T22:06:44.199Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/9a/e0ed04769d4c1e2b0023f22bb1a86d44760297204176aa3d89d428df9d21/fair_py_ops-0.6.1-py3-none-any.whl", hash = "sha256:59311a5c7c24ca5b34e39ca9fc98d744e48bcf825201a7b212a4f9a891a6dff3", size = 127121, upload-time = "2026-12-14T23:41:19.088Z" },
 ]
 
 [package.optional-dependencies]
