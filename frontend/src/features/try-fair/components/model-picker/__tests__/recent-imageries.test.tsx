@@ -138,6 +138,7 @@ function Picker() {
 }
 
 beforeEach(() => {
+  sample.properties.providers = [];
   tryFairParams.mode = ModelType.IMAGERY;
   localStorage.clear();
   const { result, unmount } = renderHook(() => useRecentImageries());
@@ -378,6 +379,25 @@ describe("Sample switching", () => {
       screen.getByRole("button", { name: /Sample one/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Sample model/)).not.toBeInTheDocument();
+  });
+
+  it("credits only the producers on sample cards", () => {
+    sample.properties.providers = [
+      { name: "Imagery Co", roles: ["licensor"] },
+      { name: "LundAI Society", roles: ["producer"] },
+    ];
+    renderSamples();
+    expect(
+      screen.getByRole("button", { name: /Sample one/ }),
+    ).toHaveTextContent("By: LundAI Society");
+  });
+
+  it("leaves the byline off a sample without a producer", () => {
+    sample.properties.providers = [{ name: "Imagery Co", roles: ["licensor"] }];
+    renderSamples();
+    const card = screen.getByRole("button", { name: /Sample one/ });
+    expect(card).not.toHaveTextContent("By:");
+    expect(card).not.toHaveTextContent("Imagery Co");
   });
 
   it("hides Apply only on Samples and ignores the current sample", () => {

@@ -33,6 +33,7 @@ import { ImageryPreviewCard } from "@/features/try-fair/components/model-picker/
 import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
+import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
 
 // ─── ModelPicker trigger ──────────────────────────────────────────────────────
 
@@ -393,13 +394,16 @@ export const ModelPickerContent = ({
             {models.length > 0 ? (
               models.map((model) => {
                 const isApplied = appliedSelectionKey === model.id;
+                const producers = getProducers(model.properties)
+                  .map((producer) => producer.name)
+                  .join(", ");
                 return (
                   <button
                     key={model.id}
                     type="button"
                     onClick={() => handleSelectSample(model)}
                     className={cn(
-                      "text-left p-3 bg-frosted-blue rounded-lg transition-colors",
+                      "flex flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
                       isApplied ? "border-primary border-2" : "",
                     )}
                   >
@@ -413,9 +417,9 @@ export const ModelPickerContent = ({
                         <RadioDot darkBorder={true} selected={false} />
                       )}
                     </div>
-                    <p className="text-grey text-xs mb-2">
-                      By: {model?.properties?.providers[0]?.name ?? ""}
-                    </p>
+                    {producers && (
+                      <p className="text-grey text-xs mb-2">By: {producers}</p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <FeatureBadge
                         label={
