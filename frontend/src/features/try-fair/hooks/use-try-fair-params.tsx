@@ -62,6 +62,14 @@ const parseInferenceParamValues = (
   return isValid ? (value as InferenceParamValues) : null;
 };
 
+const parseArea = (value: string | null): [number, number] | null => {
+  const parts = (value ?? "").split(",");
+  const [lng, lat] = parts.map((part) => (part.trim() ? Number(part) : NaN));
+  return parts.length === 2 && Math.abs(lng) <= 180 && Math.abs(lat) <= 90
+    ? [lng, lat]
+    : null;
+};
+
 /**
  * Mapping mode is a user preference, so it's persisted to localStorage in
  * addition to the URL param. This is what keeps it stable across the profile
@@ -116,6 +124,7 @@ export type AdvancedSettings = {
  *   inputImagery   : tile URLs of the model inputs after the first, by input name
  *   chooseLocation — boolean indicating whether the change location imagery modal is open
  *   params         — advanced inference parameter overrides
+ *   area           : grid centre as lng,lat
  */
 export const useTryFairParams = () => {
   const [params, setParams] = useQueryStates(
@@ -136,6 +145,7 @@ export const useTryFairParams = () => {
       chooseLocation: parseAsBoolean.withDefault(false),
       selectedModelId: parseAsString,
       params: parseAsJson<InferenceParamValues>(parseInferenceParamValues),
+      area: parseAsString,
     },
     { history: "replace" },
   );
@@ -295,12 +305,20 @@ export const useTryFairParams = () => {
     [setParams],
   );
 
+  const setArea = useCallback(
+    ([lng, lat]: [number, number]) =>
+      setParams({ area: `${lng.toFixed(6)},${lat.toFixed(6)}` }),
+    [setParams],
+  );
+
   const resetParameterOverrides = useCallback(
     () => setParams({ params: null }),
     [setParams],
   );
 
   return {
+    area: parseArea(params.area),
+    setArea,
     /** Complete URL-backed state, including effective defaults and preferences. */
     urlState: {
       ...params,

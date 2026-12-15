@@ -40,6 +40,9 @@ import {
   getSecondaryImagery,
   imageryKeptOnModelSwitch,
   inputLabel,
+  keptGridCenter,
+  type KeptView,
+  resolutionKeptOnModelSwitch,
   getModelOutputType,
   hasPolygonOutput,
   predictErrorMessage,
@@ -211,6 +214,8 @@ export const TryFairPage = ({
     linkedModelLoading,
     linkedModelProblem,
     categoriesFailed,
+    area,
+    setArea,
   } = useTryFairParams();
 
   useEffect(() => {
@@ -307,15 +312,18 @@ export const TryFairPage = ({
     }
   }, [linkedModelLoading, imageryModelId, selectedModelId, setSelectedModelId]);
 
-  // applyModelSettings clears restoredSnapshot, so this holds the grid centre across a Models pick.
-  const [keptView, setKeptView] = useState<{
-    imageryKey: string;
-    center: [number, number];
-  } | null>(null);
-  const keptCenter =
-    keptView && keptView.imageryKey === (oamItemId ?? imageryUrl)
-      ? keptView.center
-      : undefined;
+  // Holds the grid centre across a Models pick, and a shared link's `area` on open.
+  const viewImageryKey =
+    oamItemId ?? imageryUrl ?? (mode === ModelType.DEMO ? modelId : null);
+  const [keptView, setKeptView] = useState<KeptView | null>(() =>
+    area ? { imageryKey: viewImageryKey, center: area } : null,
+  );
+  useEffect(() => {
+    if (keptView?.imageryKey === null && viewImageryKey) {
+      setKeptView({ ...keptView, imageryKey: viewImageryKey });
+    }
+  }, [keptView, viewImageryKey]);
+  const keptCenter = keptGridCenter(keptView, viewImageryKey);
 
   const [latestBBox, setLatestBBox] = useState<BBOX | null>(
     initialProject?.state.bbox ?? null,
@@ -529,6 +537,10 @@ export const TryFairPage = ({
       setImagery({ url: null, tileServiceType: null, oamItemId: null });
     }
     applyModelSettings(model);
+    // Advanced mode compares models on one view, so keep its zoom.
+    if (mappingMode === "advanced") {
+      setResolution(resolutionKeptOnModelSwitch(resolution, model));
+    }
   };
 
   /**
@@ -567,10 +579,14 @@ export const TryFairPage = ({
     resetParameterOverrides();
   }, [resetParameterOverrides, resetParameters]);
 
-  const handleBBoxChange = useCallback((bbox: BBOX, tileZoom: number) => {
-    setLatestBBox(bbox);
-    setLatestGridZoom(tileZoom);
-  }, []);
+  const handleBBoxChange = useCallback(
+    (bbox: BBOX, tileZoom: number) => {
+      setLatestBBox(bbox);
+      setLatestGridZoom(tileZoom);
+      setArea([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
+    },
+    [setArea],
+  );
   let imageryName = "Custom Imagery";
   let locationName: string | undefined;
   if (mode === ModelType.DEMO) {

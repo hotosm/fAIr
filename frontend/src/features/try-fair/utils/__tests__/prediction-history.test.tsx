@@ -64,6 +64,7 @@ export const historyEntry = (id: string): PredictionHistoryEntry => ({
       inputImagery: null,
       chooseLocation: false,
       params: null,
+      area: null,
     },
     prediction_result: {
       predictions: { type: "FeatureCollection", features: [] },

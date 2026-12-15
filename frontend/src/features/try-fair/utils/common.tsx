@@ -160,6 +160,31 @@ export const getModelDefaultResolution = (
   return getResolutionForZoom(recommended);
 };
 
+export type KeptView = {
+  imageryKey: string | null;
+  center: [number, number];
+};
+
+/** The kept grid centre while its imagery is shown; a link's centre waits for the imagery to be known. */
+export const keptGridCenter = (
+  kept: KeptView | null,
+  imageryKey: string | null,
+): [number, number] | undefined =>
+  kept && (kept.imageryKey === null || kept.imageryKey === imageryKey)
+    ? kept.center
+    : undefined;
+
+/** The current zoom as a resolution, clamped to the next model's zoom range. */
+export const resolutionKeptOnModelSwitch = (
+  current: TryFairResolution | number,
+  model: BaseModelStacItem,
+): TryFairResolution | number => {
+  const { min, max } = getModelZoom(model);
+  const zoom =
+    typeof current === "number" ? current : TRY_FAIR_RESOLUTION_ZOOM[current];
+  return getResolutionForZoom(Math.min(max, Math.max(min, zoom)));
+};
+
 const HOT_OAM_ITEM_TILE_URL =
   /^https:\/\/(?:api|tiles)\.imagery\.hotosm\.org\/raster\/collections\/openaerialmap\/items\/([^/?#]+)\/tiles\/WebMercatorQuad\/\{z\}\/\{x\}\/\{y\}/;
 

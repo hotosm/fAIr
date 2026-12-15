@@ -26,6 +26,7 @@ describe("ShareProjectModal", () => {
   it("shares a protected project through the public Try fAIr route", () => {
     const search =
       "?model=tree-model&mode=imagery&params=%7B%22simplify_m%22%3A0.9626%7D";
+    window.history.replaceState(null, "", `/try-fair/42${search}#map`);
     render(
       <MemoryRouter initialEntries={[`/try-fair/42${search}#map`]}>
         <ShareProjectModal isOpened closeDialog={vi.fn()} />
@@ -46,6 +47,7 @@ describe("ShareProjectModal", () => {
   });
 
   it("keeps the public Try fAIr URL unchanged", () => {
+    window.history.replaceState(null, "", "/try-fair?model=building-model");
     render(
       <MemoryRouter initialEntries={["/try-fair?model=building-model"]}>
         <ShareProjectModal isOpened closeDialog={vi.fn()} />
@@ -56,6 +58,23 @@ describe("ShareProjectModal", () => {
 
     expect(copyToClipboard).toHaveBeenCalledWith(
       `${window.location.origin}/try-fair?model=building-model`,
+    );
+  });
+
+  it("copies the address bar URL after a shallow URL update", () => {
+    const current =
+      "/try-fair?mappingMode=advanced&model=building-model&area=-13.237495,8.475428";
+    window.history.replaceState(null, "", current);
+    render(
+      <MemoryRouter initialEntries={["/try-fair?mappingMode=advanced"]}>
+        <ShareProjectModal isOpened closeDialog={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByText("Copy link").closest("sl-button")!);
+
+    expect(copyToClipboard).toHaveBeenCalledWith(
+      `${window.location.origin}${current}`,
     );
   });
 });

@@ -564,6 +564,7 @@ describe("useTryFairParams", () => {
       mappingMode: "advanced",
       selectedModelId: "chosen-model",
       params: { simplify_m: 1.25, seed_min_distance: 8 },
+      area: null,
     });
   });
 
@@ -605,6 +606,36 @@ describe("useTryFairParams", () => {
     expect(result.current.confidence).toBe(0.9);
     expect(result.current.feature).toBe("water");
     expect(result.current.mode).toBe(ModelType.IMAGERY);
+  });
+
+  it("reads the grid area from the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ area: "-13.2372,8.4753" }),
+    });
+    expect(result.current.area).toEqual([-13.2372, 8.4753]);
+  });
+
+  it.each(["-13.2372", ",", "12,", "1,2,3", "200,8"])(
+    "reads a malformed area %j as no area",
+    (area) => {
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({ area }),
+      });
+      expect(result.current.area).toBeNull();
+    },
+  );
+
+  it("writes the grid area as lng,lat to six decimals", async () => {
+    const onUrlUpdate = vi.fn();
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({}, onUrlUpdate),
+    });
+    await act(async () => {
+      await result.current.setArea([-13.23721234, 8.47531234]);
+    });
+    expect(onUrlUpdate).toHaveBeenCalledOnce();
+    const search = onUrlUpdate.mock.calls[0][0].searchParams as URLSearchParams;
+    expect(search.get("area")).toBe("-13.237212,8.475312");
   });
 
   it("should set and clear imagery parameters via setImagery", () => {

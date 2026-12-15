@@ -56,6 +56,7 @@ const payload: MappingUserState = {
       chooseLocation: false,
       selectedModelId: null,
       params: null,
+      area: null,
     },
   },
 };
