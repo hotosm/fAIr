@@ -6,7 +6,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.models import OsmUser
-from modelregistry.models import BaseModel, LocalModel
+from modelregistry.models import BaseModel, Category, LocalModel
 from modelregistry.tasks import register_base_model
 from shared.integrations.stac import serialize_item
 from stars.models import Star
@@ -309,6 +309,60 @@ def test_base_model_pin_sets_db_flag_and_stac(
     assert collection == "base-models"
     assert item_id == "pin-me"
     assert props == {"fair:pinned": True}
+
+
+@patch("modelregistry.views.patch_item")
+@patch("modelregistry.views.get_item", side_effect=_stac_item)
+@patch("fair.stac.validators.validate_item", return_value=[])
+def test_deprecating_a_base_model_retires_it_everywhere(
+    mock_validate, mock_get, mock_stac, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retire-me",
+        user=admin_user,
+        stac_item_id="retire-me",
+        category_id="buildings",
+        is_pinned=True,
+        status=BaseModel.Status.ACTIVE,
+    )
+    Category.objects.filter(slug="buildings").update(default_model=base_model)
+    Star.objects.create(target_id=base_model.name, user=admin_user)
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 200
+    assert (resp.data["status"], resp.data["star_count"]) == ("archived", 1)
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+    assert base_model.is_pinned is False
+    assert Category.objects.get(slug="buildings").default_model is None
+    collection, item_id, props = mock_stac.call_args.args
+    assert (collection, item_id) == ("base-models", "retire-me")
+    assert props == {"deprecated": True, "fair:pinned": False}
+
+
+def test_deprecating_a_base_model_requires_admin(user: OsmUser, admin_user: OsmUser) -> None:
+    base_model = BaseModel.objects.create(name="keep-me", user=admin_user, status=BaseModel.Status.ACTIVE)
+
+    resp = _client(user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 403
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ACTIVE
+
+
+@patch("modelregistry.views.patch_item")
+def test_a_registering_base_model_cannot_be_deprecated(mock_stac, admin_user: OsmUser) -> None:
+    base_model = BaseModel.objects.create(
+        name="in-flight", user=admin_user, stac_item_id="in-flight", status=BaseModel.Status.REGISTERING
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 409
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.REGISTERING
+    mock_stac.assert_not_called()
 
 
 _PREVIEW = {

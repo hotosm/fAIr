@@ -32,6 +32,7 @@ from accounts.permissions import (
 )
 from modelregistry.usage import annotate_usage
 from shared.enums import Visibility
+from shared.exceptions import ResourceInUseException
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
@@ -562,7 +563,7 @@ class BaseModelViewSet(
         return annotate_usage(annotate_stars(qs, self.request, key_field="name"))
 
     def get_permissions(self):
-        if self.action in {"create", "destroy", "pin", "metadata", "stac_properties"}:
+        if self.action in {"create", "destroy", "pin", "deprecate", "metadata", "stac_properties"}:
             return [IsAuthenticated(), IsAdmin()]
         if self.action in {"list", "retrieve"}:
             return [AllowAny()]
@@ -575,6 +576,37 @@ class BaseModelViewSet(
         serializer = ModelPinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         _apply_pin(model, BASE_MODELS_COLLECTION, serializer.validated_data)
+        return Response(BaseModelSerializer(model).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        request=None,
+        responses={200: BaseModelSerializer, 409: OpenApiTypes.OBJECT},
+        description=(
+            "Retire a base model (admin only): archive and unpin the row, clear the model as a "
+            "category default and, for a published model, mark its STAC item deprecated and "
+            "unpinned. The API then returns the model and its local models only to their owners "
+            "and admins. The request leaves the inference service deployed; `reconcile_knative` "
+            "stops re-applying it and a run with `--prune` releases it. 409 while the model is "
+            "registering."
+        ),
+    )
+    @action(detail=True, methods=["post"], url_path="deprecate")
+    def deprecate(self, request, pk: int | None = None) -> Response:
+        model = self.get_object()
+        with transaction.atomic():
+            locked = BaseModel.objects.select_for_update().get(pk=model.pk)
+            if locked.status == BaseModel.Status.REGISTERING:
+                raise ResourceInUseException(f"{model.name} is still registering.")
+            model.status = BaseModel.Status.ARCHIVED
+            model.is_pinned = False
+            model.save(update_fields=["status", "is_pinned", "last_modified"])
+            Category.objects.filter(default_model=model).update(default_model=None)
+            if model.stac_item_id:
+                _merge_validate_write(
+                    BASE_MODELS_COLLECTION,
+                    model.stac_item_id,
+                    {"deprecated": True, FAIR_PINNED_PROPERTY: False},
+                )
         return Response(BaseModelSerializer(model).data, status=status.HTTP_200_OK)
 
     def create(self, request, *args, **kwargs) -> Response:

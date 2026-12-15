@@ -168,6 +168,25 @@ The Django admin change form edits the same three fields, and its "Pin selected"
 same body as `PATCH /api/v1/base-models/<id>/stac/` and is written together with those
 fields after one validation.
 
+## Retire (deprecate) a model
+
+Retire a model that has local models built on it; remove one that has none.
+
+```bash
+curl -X POST https://<host>/api/v1/base-models/<id>/deprecate/ \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+This archives and unpins the row, clears the model as a category default and, for a
+published model, marks the STAC item `deprecated` and unpinned. The fAIr API then returns
+the model and its local models only to their owners and admins, and Try fAIr stops listing
+the base model. Try fAIr reads local models from STAC, so pinned ones built on the model
+stay listed. The request returns `409` while the model is registering.
+
+Retiring leaves the inference service deployed, so try-now keeps working for local models
+built on the model. `reconcile_knative` stops re-applying the service, and a run with
+`--prune` releases it, after which try-now fails for those local models.
+
 ## Remove a model
 
 ```bash
@@ -189,4 +208,5 @@ docker compose exec api python manage.py check_stac_drift
 
 It compares base models, local models and built datasets with their STAC collections.
 It lists rows without a live STAC item, live STAC items without a row, and model pin
-flags that differ, and exits non-zero when it finds any.
+flags that differ, and exits non-zero when it finds any. It skips archived base models and
+deprecated STAC items.
