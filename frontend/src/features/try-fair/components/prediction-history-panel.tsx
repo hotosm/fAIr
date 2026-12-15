@@ -37,6 +37,18 @@ export function PredictionHistoryPanel({
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
   }, [open]);
+  // Shoelace 2.20 ignores Escape on contained drawers.
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      const inDialog =
+        event.target instanceof Element && event.target.closest("sl-dialog");
+      if (event.key === "Escape" && !event.defaultPrevented && !inDialog)
+        onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [open, onClose]);
 
   return (
     <Drawer

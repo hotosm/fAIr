@@ -27,14 +27,7 @@ vi.mock("@/components/ui/drawer", () => ({
     placement,
   }: ComponentProps<typeof Drawer>) =>
     open ? (
-      <div
-        role="dialog"
-        aria-label={label}
-        data-placement={placement}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-        }}
-      >
+      <div role="dialog" aria-label={label} data-placement={placement}>
         <button onClick={() => setOpen(false)}>Close history</button>
         {children}
       </div>
@@ -320,6 +313,29 @@ describe("prediction history panel", () => {
       { key: "Escape" },
     );
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the history open when Escape closes a dialog above it", () => {
+    const onClose = vi.fn();
+    render(
+      <PredictionHistoryPanel
+        open
+        entries={[]}
+        activeId={null}
+        disabled={false}
+        comparedId={null}
+        onCompare={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    const dialog = document.body.appendChild(
+      document.createElement("sl-dialog"),
+    );
+    const button = dialog.appendChild(document.createElement("button"));
+    fireEvent.keyDown(button, { key: "Escape" });
+    dialog.remove();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("opens on the right and closes through the drawer", () => {
