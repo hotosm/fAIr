@@ -286,6 +286,7 @@ export const TryFairSidebar = ({
                   ? "bg-[#F0EFEF] opacity-40 cursor-not-allowed"
                   : "bg-[#F0EFEF] hover:bg-[#E5E4E4]"
               }`}
+              aria-label="Reset Parameters"
               disabled={isParametersDefault || isPredicting}
               onClick={onResetParameters}
             >

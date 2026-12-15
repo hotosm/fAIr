@@ -266,6 +266,13 @@ describe("TryFairSidebar Parameters", () => {
     }
   });
 
+  it("names the icon-only reset button", () => {
+    renderSidebar();
+    expect(
+      screen.getByRole("button", { name: "Reset Parameters" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the zoom and threshold in Advanced mode only", () => {
     renderSidebar({ paramValues: { confidence_threshold: 0.62 } });
     expect(screen.getByRole("button", { name: "Zoom 19" })).toBeInTheDocument();
