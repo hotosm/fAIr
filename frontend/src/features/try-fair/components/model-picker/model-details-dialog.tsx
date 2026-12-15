@@ -183,6 +183,8 @@ export const ModelDetailsDialog = ({
     />
   );
   const producers = getProducers(properties);
+  const producedByPublisher =
+    producers.length === 1 && producers[0].name === model?.user?.username;
 
   return (
     <Dialog
@@ -197,29 +199,6 @@ export const ModelDetailsDialog = ({
             <h3 className="text-lg font-semibold text-dark">
               {properties.title || model.name}
             </h3>
-            {producers.length > 0 && (
-              <p className="text-xs text-grey">
-                by{" "}
-                {producers.map((producer, index) => (
-                  <span key={producer.name}>
-                    {index > 0 && ", "}
-                    {producer.url ? (
-                      <a
-                        href={producer.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={producer.description ?? producer.name}
-                        className="underline hover:text-primary"
-                      >
-                        {producer.name}
-                      </a>
-                    ) : (
-                      producer.name
-                    )}
-                  </span>
-                ))}
-              </p>
-            )}
             <div className="flex flex-wrap items-center gap-2">
               {category && (
                 <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
@@ -244,6 +223,29 @@ export const ModelDetailsDialog = ({
               <span className="flex items-center gap-1 text-xs text-grey">
                 <StarredIcon />({model.star_count})
               </span>
+              {producers.length > 0 && (
+                <span className="text-xs text-grey">
+                  by{" "}
+                  {producers.map((producer, index) => (
+                    <span key={producer.name}>
+                      {index > 0 && ", "}
+                      {producer.url ? (
+                        <a
+                          href={producer.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={producer.description ?? producer.name}
+                          className="underline hover:text-primary"
+                        >
+                          {producer.name}
+                        </a>
+                      ) : (
+                        producer.name
+                      )}
+                    </span>
+                  ))}
+                </span>
+              )}
             </div>
             {(properties["mlm:architecture"] || properties.license) && (
               <dl className="grid grid-cols-2 gap-x-4">
@@ -427,7 +429,10 @@ export const ModelDetailsDialog = ({
               label="Type"
               value={source === "base" ? "Base model" : "Local model"}
             />
-            <Fact label="Published by" value={model.user?.username} />
+            <Fact
+              label="Published by"
+              value={producedByPublisher ? null : model.user?.username}
+            />
             <Fact label="Framework" value={properties["mlm:framework"]} />
             {source === "base" && (
               <PretrainedSource value={properties["mlm:pretrained_source"]} />

@@ -372,6 +372,14 @@ describe("Sample switching", () => {
     return { ...view, onSelect, onClose };
   }
 
+  it("leaves the model slug off sample cards", () => {
+    renderSamples();
+    expect(
+      screen.getByRole("button", { name: /Sample one/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Sample model/)).not.toBeInTheDocument();
+  });
+
   it("hides Apply only on Samples and ignores the current sample", () => {
     const { onSelect } = renderSamples();
     expect(

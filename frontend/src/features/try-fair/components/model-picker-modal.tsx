@@ -413,9 +413,6 @@ export const ModelPickerContent = ({
                         <RadioDot darkBorder={true} selected={false} />
                       )}
                     </div>
-                    <p className="text-grey text-xs mb-0.5">
-                      Model: {model?.properties?.["mlm:name"] ?? ""}
-                    </p>
                     <p className="text-grey text-xs mb-2">
                       By: {model?.properties?.providers[0]?.name ?? ""}
                     </p>

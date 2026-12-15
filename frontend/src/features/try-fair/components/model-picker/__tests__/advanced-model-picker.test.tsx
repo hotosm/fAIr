@@ -75,6 +75,9 @@ beforeEach(() => {
   buildings[1].status = "active";
   delete (trees[0].stac.properties as Record<string, unknown>).providers;
   delete (localBuildings[0] as Record<string, unknown>).user;
+  delete (localBuildings[0].stac.properties as Record<string, unknown>)
+    .providers;
+  delete (localBuildings[0].stac as Record<string, unknown>).assets;
   delete (buildings[1].stac.properties as Record<string, unknown>).providers;
   delete (buildings[1] as Record<string, unknown>).user;
   params.setSelectedModelId.mockClear();
@@ -260,6 +263,28 @@ describe("advanced model picker", () => {
     params.selectedModelId = "local-buildings-1";
     setup();
     expect(screen.getByText(/by mapper/)).toBeInTheDocument();
+  });
+
+  it("names a publisher who is the only producer once", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    Object.assign(localBuildings[0].stac, { assets: {} });
+    Object.assign(localBuildings[0].stac.properties, {
+      providers: [{ name: "mapper", roles: ["producer"] }],
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of local-buildings-1" }),
+    );
+    const details = screen.getByRole("dialog");
+    const byline = within(details).getByText(
+      (_, element) => element?.textContent === "by mapper",
+    );
+    expect(byline.parentElement).toHaveTextContent("(0)");
+    expect(byline.parentElement).not.toHaveTextContent("local-buildings-1");
+    expect(details).not.toHaveTextContent("Published by");
   });
 
   it("opens a model's details and can use the model from there", () => {
