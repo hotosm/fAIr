@@ -1,10 +1,18 @@
+import { BuildingDamageIcon } from "@/components/ui/icons/building-damage-icon";
 import { BuildingIcon } from "@/components/ui/icons/buildings-icon";
+import { CategoryIcon } from "@/components/ui/icons/category-icon";
 import { ParkingIcon } from "@/components/ui/icons/parking-icon";
 import { RoadsIcon } from "@/components/ui/icons/roads-icon";
 import { SolarPanelIcon } from "@/components/ui/icons/solar-panel-icon";
+import { SolidWasteIcon } from "@/components/ui/icons/solid-waste-icon";
+import { SportsPitchIcon } from "@/components/ui/icons/sports-pitch-icon";
 import { SwimmingPoolIcon } from "@/components/ui/icons/swimming-pool-icon";
 import { TreesIcon } from "@/components/ui/icons/trees-icon";
-import { flagEmoji } from "@/features/try-fair/utils/common";
+import { WaterTankIcon } from "@/components/ui/icons/water-tank-icon";
+import {
+  featureDisplayName,
+  flagEmoji,
+} from "@/features/try-fair/utils/common";
 import { IconProps } from "@/types";
 
 import { cn } from "@/utils";
@@ -12,6 +20,7 @@ import { cn } from "@/utils";
 const FEATURE_ICONS: Record<string, React.FC<IconProps>> = {
   building: BuildingIcon,
   buildings: BuildingIcon,
+  "building-damage": BuildingDamageIcon,
   tree: TreesIcon,
   trees: TreesIcon,
   "swimming-pool": SwimmingPoolIcon,
@@ -21,6 +30,12 @@ const FEATURE_ICONS: Record<string, React.FC<IconProps>> = {
   roads: RoadsIcon,
   "solar-panel": SolarPanelIcon,
   "solar-panels": SolarPanelIcon,
+  "solid-waste": SolidWasteIcon,
+  pitch: SportsPitchIcon,
+  "sports-pitch": SportsPitchIcon,
+  "sports-pitches": SportsPitchIcon,
+  "water-tank": WaterTankIcon,
+  "water-tanks": WaterTankIcon,
 };
 
 const normalizeFeatureSlug = (slug: string) =>
@@ -31,19 +46,68 @@ const normalizeFeatureSlug = (slug: string) =>
 
 export const getFeatureIcon = (
   slug: string,
-  fallback: React.FC<IconProps> = BuildingIcon,
+  fallback: React.FC<IconProps> = CategoryIcon,
 ): React.FC<IconProps> => FEATURE_ICONS[normalizeFeatureSlug(slug)] ?? fallback;
+
+/** Experimental models (building damage for now) get a badge, keep the map
+ * legend and have no feedback (Results card, marking). */
+export const isExperimentalCategory = (category: string | undefined) =>
+  category === "building-damage";
 
 export const ExperimentalModelBadge = ({
   category,
 }: {
   category: string | undefined;
 }) => {
-  if (category !== "building-damage") return null;
+  if (!isExperimentalCategory(category)) return null;
 
   return (
     <span className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold leading-tight text-amber-900">
       Experimental
+    </span>
+  );
+};
+
+export const PrivateModelBadge = ({
+  visibility,
+  className,
+}: {
+  visibility: string | undefined;
+  className?: string;
+}) => {
+  if (visibility !== "private") return null;
+
+  return (
+    <span
+      title="Only you can see this model."
+      className={cn(
+        "inline-flex shrink-0 items-center rounded border border-grey px-2 py-0.5 font-semibold leading-tight text-grey",
+        className,
+      )}
+    >
+      Private
+    </span>
+  );
+};
+
+export const ArchivedModelBadge = ({
+  status,
+  className,
+}: {
+  status: string | undefined;
+  className?: string;
+}) => {
+  if (status !== "archived") return null;
+
+  return (
+    <span
+      title="This model is archived. Only its owner and admins can see it."
+      className={cn(
+        "inline-flex shrink-0 items-center rounded border border-transparent bg-light-gray px-2 py-0.5 font-semibold leading-tight text-dark",
+        className,
+      )}
+    >
+      Archived
     </span>
   );
 };
@@ -82,11 +146,10 @@ export const RadioDot = ({
 
 export const FeatureBadge = ({ label }: { label: string | undefined }) => {
   const Icon = getFeatureIcon(label ?? "");
-  const featureLabel = (label ?? "").replace(/[-_]/g, " ");
   return (
-    <span className="inline-flex gap-2 items-center px-2 py-0.5 capitalize rounded bg-grey text-white text-xs font-medium">
-      <Icon />
-      {featureLabel}
+    <span className="inline-flex gap-2 items-center px-2 py-0.5 rounded bg-grey text-white text-xs font-medium">
+      <Icon className="size-3" />
+      {featureDisplayName(label ?? "")}
     </span>
   );
 };

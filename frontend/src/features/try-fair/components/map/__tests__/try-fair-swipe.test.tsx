@@ -10,7 +10,7 @@ import { TryFairMapOutputType } from "@/enums/try-fair";
 import { TryFairSwipe } from "@/features/try-fair/components/map/try-fair-swipe";
 
 type FakeMap = {
-  options: { style: { sources: { pre: { tiles: string[] } } } };
+  options: { style: { sources: { pre: { tiles?: string[]; url?: string } } } };
   handlers: Record<string, () => void>;
   once: ReturnType<typeof vi.fn>;
   jumpTo: ReturnType<typeof vi.fn>;
@@ -21,18 +21,16 @@ const createdMaps: FakeMap[] = [];
 const layerMapProps: unknown[] = [];
 
 vi.mock("maplibre-gl", () => ({
-  default: {
-    Map: vi.fn().mockImplementation(function (this: FakeMap, options) {
-      this.options = options;
-      this.handlers = {};
-      this.once = vi.fn((event: string, handler: () => void) => {
-        this.handlers[event] = handler;
-      });
-      this.jumpTo = vi.fn();
-      this.remove = vi.fn();
-      createdMaps.push(this);
-    }),
-  },
+  Map: vi.fn().mockImplementation(function (this: FakeMap, options) {
+    this.options = options;
+    this.handlers = {};
+    this.once = vi.fn((event: string, handler: () => void) => {
+      this.handlers[event] = handler;
+    });
+    this.jumpTo = vi.fn();
+    this.remove = vi.fn();
+    createdMaps.push(this);
+  }),
 }));
 
 vi.mock(
@@ -78,7 +76,7 @@ describe("TryFairSwipe", () => {
 
     expect(createdMaps).toHaveLength(0);
     expect(
-      screen.queryByRole("button", { name: /compare pre and post/i }),
+      screen.queryByRole("slider", { name: /compare pre and post/i }),
     ).toBeNull();
   });
 
@@ -94,6 +92,27 @@ describe("TryFairSwipe", () => {
     act(() => createdMaps[0].handlers.load());
 
     expect(layerMapProps[layerMapProps.length - 1]).toBe(createdMaps[0]);
+  });
+
+  it("loads OpenAerialMap imagery through its TileJSON", () => {
+    renderSwipe(
+      "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+    );
+
+    const source = createdMaps[0].options.style.sources.pre;
+    expect(source.tiles).toBeUndefined();
+    expect(source.url).toContain("tilejson.json");
+    expect(source.url).toContain(
+      "690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb.tif",
+    );
+  });
+
+  it("loads TileJSON imagery from its URL", () => {
+    renderSwipe("https://titiler.example/tilejson.json");
+
+    const source = createdMaps[0].options.style.sources.pre;
+    expect(source.tiles).toBeUndefined();
+    expect(source.url).toBe("https://titiler.example/tilejson.json");
   });
 
   it("removes the old pre map when the imagery changes and on unmount", () => {
@@ -119,7 +138,7 @@ describe("TryFairSwipe", () => {
 
   it("moves the divider with the arrow keys within its bounds", () => {
     const { container } = renderSwipe("https://pre.example/{z}/{x}/{y}");
-    const handle = screen.getByRole("button", {
+    const handle = screen.getByRole("slider", {
       name: /compare pre and post/i,
     });
     const clippedOverlay = () =>
@@ -127,10 +146,66 @@ describe("TryFairSwipe", () => {
 
     fireEvent.keyDown(handle, { key: "ArrowRight" });
     expect(clippedOverlay()).toBe("inset(0 45% 0 0)");
+    expect(handle.getAttribute("aria-valuenow")).toBe("55");
 
     for (let press = 0; press < 20; press++) {
       fireEvent.keyDown(handle, { key: "ArrowLeft" });
     }
     expect(clippedOverlay()).toBe("inset(0 95% 0 0)");
+  });
+
+  it("labels each side with the compared results", () => {
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://base.example/{z}/{x}/{y}"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        labels={["Base model", "Fine-tuned"]}
+      />,
+    );
+
+    expect(screen.getByText("Base model")).toBeInTheDocument();
+    expect(screen.getByText("Fine-tuned")).toBeInTheDocument();
+    expect(
+      screen.getByRole("slider", {
+        name: "Drag to compare Base model and Fine-tuned",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps each label in its top corner and clips it with its side of the divider", () => {
+    renderSwipe("https://pre.example/{z}/{x}/{y}");
+    const handle = screen.getByRole("slider", {
+      name: /compare pre and post/i,
+    });
+    const leftSide = screen.getByText("Pre").parentElement as HTMLElement;
+    const rightSide = screen.getByText("Post").parentElement as HTMLElement;
+
+    for (let press = 0; press < 4; press++) {
+      fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    }
+    expect(handle.getAttribute("aria-valuenow")).toBe("30");
+    expect(screen.getByText("Pre").style.left).toBe("12px");
+    expect(screen.getByText("Post").style.top).toBe("60px");
+    expect(leftSide.style.clipPath).toBe("inset(0 70% 0 0)");
+    expect(rightSide.style.clipPath).toBe("inset(0 0 0 30%)");
+  });
+
+  it("places the labels at the inset it is given", () => {
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://pre.example/{z}/{x}/{y}"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        labelInset={{ top: 20, left: 332 }}
+      />,
+    );
+
+    expect(screen.getByText("Pre").style.left).toBe("332px");
+    expect(screen.getByText("Post").style.top).toBe("20px");
   });
 });

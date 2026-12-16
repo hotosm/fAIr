@@ -46,6 +46,7 @@ export const HANKO_URL: string = parseStringEnv(
   ENVS.HANKO_URL,
   "https://dev.login.hotosm.org",
 );
+export const FAIR_DEV_TOKEN: string | undefined = ENVS.FAIR_DEV_TOKEN;
 export const FRONTEND_URL: string =
   typeof window !== "undefined"
     ? window.location.origin
@@ -698,4 +699,9 @@ export const NOMINATIM_API_URL: string = parseStringEnv(
 export const PREDICTION_HISTORY_LIMIT = Math.max(
   1,
   parseIntEnv(ENVS.PREDICTION_HISTORY_LIMIT, 5),
+);
+
+/** Largest saved result in JSON characters: a full history stays under the backend's default 2 MiB USER_STATE_MAX_BYTES. */
+export const SAVED_PREDICTION_MAX_LENGTH = Math.floor(
+  (2 * 1024 * 1024 * 0.9) / PREDICTION_HISTORY_LIMIT,
 );

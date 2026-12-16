@@ -6,7 +6,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from accounts.models import OsmUser
-from modelregistry.models import BaseModel, LocalModel
+from modelregistry.models import BaseModel, Category, LocalModel
 from modelregistry.tasks import register_base_model
 from shared.integrations.stac import serialize_item
 from stars.models import Star
@@ -144,6 +144,40 @@ def test_register_rejects_unbundled_pipeline(admin_user: OsmUser, entrypoint: st
     assert not BaseModel.objects.exists()
 
 
+@pytest.mark.parametrize(
+    ("entrypoint", "runtime_key"),
+    [
+        ("bogota_trees.pipeline:predict", "mlm:training"),
+        ("bogota_trees.pipeline:run", "batch-inference"),
+        ("bogota_trees.pipeline", "batch-inference"),
+    ],
+)
+def test_register_rejects_an_outside_entrypoint_that_is_not_predict_only(
+    admin_user: OsmUser, entrypoint: str, runtime_key: str
+) -> None:
+    source = {"href": "https://example.com/src", "mlm:entrypoint": entrypoint}
+    runtime = {"href": "ghcr.io/example/bogota-trees:latest"}
+    item = {**VALID_ITEM, "assets": {"source-code": source, runtime_key: runtime}}
+    resp = _client(admin_user).post("/api/v1/base-models/", {"stac_item": item}, format="json")
+    assert resp.status_code == 400
+    assert not BaseModel.objects.exists()
+
+
+@pytest.mark.parametrize("runtime_key", [None, "batch-inference"])
+@patch("modelregistry.views.register_base_model")
+def test_register_accepts_a_prediction_only_model_outside_the_backend_image(
+    mock_task: MagicMock, admin_user: OsmUser, runtime_key: str | None
+) -> None:
+    source = {"href": "https://example.com/src", "mlm:entrypoint": "bogota_trees.pipeline:predict"}
+    assets = {"source-code": source}
+    if runtime_key:
+        assets[runtime_key] = {"href": "ghcr.io/example/bogota-trees:latest"}
+    item = {**VALID_ITEM, "assets": assets}
+    resp = _client(admin_user).post("/api/v1/base-models/", {"stac_item": item}, format="json")
+    assert resp.status_code == 202
+    mock_task.enqueue.assert_called_once()
+
+
 def test_register_rejects_missing_mlm_name(admin_user: OsmUser) -> None:
     resp = _client(admin_user).post(
         "/api/v1/base-models/", {"stac_item": {"properties": {}}}, format="json"
@@ -275,6 +309,60 @@ def test_base_model_pin_sets_db_flag_and_stac(
     assert collection == "base-models"
     assert item_id == "pin-me"
     assert props == {"fair:pinned": True}
+
+
+@patch("modelregistry.views.patch_item")
+@patch("modelregistry.views.get_item", side_effect=_stac_item)
+@patch("fair.stac.validators.validate_item", return_value=[])
+def test_deprecating_a_base_model_retires_it_everywhere(
+    mock_validate, mock_get, mock_stac, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retire-me",
+        user=admin_user,
+        stac_item_id="retire-me",
+        category_id="buildings",
+        is_pinned=True,
+        status=BaseModel.Status.ACTIVE,
+    )
+    Category.objects.filter(slug="buildings").update(default_model=base_model)
+    Star.objects.create(target_id=base_model.name, user=admin_user)
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 200
+    assert (resp.data["status"], resp.data["star_count"]) == ("archived", 1)
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+    assert base_model.is_pinned is False
+    assert Category.objects.get(slug="buildings").default_model is None
+    collection, item_id, props = mock_stac.call_args.args
+    assert (collection, item_id) == ("base-models", "retire-me")
+    assert props == {"deprecated": True, "fair:pinned": False}
+
+
+def test_deprecating_a_base_model_requires_admin(user: OsmUser, admin_user: OsmUser) -> None:
+    base_model = BaseModel.objects.create(name="keep-me", user=admin_user, status=BaseModel.Status.ACTIVE)
+
+    resp = _client(user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 403
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ACTIVE
+
+
+@patch("modelregistry.views.patch_item")
+def test_a_registering_base_model_cannot_be_deprecated(mock_stac, admin_user: OsmUser) -> None:
+    base_model = BaseModel.objects.create(
+        name="in-flight", user=admin_user, stac_item_id="in-flight", status=BaseModel.Status.REGISTERING
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 409
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.REGISTERING
+    mock_stac.assert_not_called()
 
 
 _PREVIEW = {
@@ -459,6 +547,54 @@ def test_category_delete_blocked_when_in_use(admin_user: OsmUser) -> None:
 def test_category_delete_unused_ok(admin_user: OsmUser) -> None:
     resp = _client(admin_user).delete("/api/v1/categories/trees/")
     assert resp.status_code == 204
+
+
+def test_category_lists_default_model(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    trees = BaseModel.objects.create(
+        name="t1", user=admin_user, category_id="trees", stac_item_id="bogota-trees"
+    )
+    Category.objects.filter(slug="trees").update(default_model=trees)
+    rows = {c["slug"]: c for c in APIClient().get("/api/v1/categories/").data["results"]}
+    assert rows["trees"]["default_model"] == "bogota-trees"
+    assert rows["roads"]["default_model"] is None
+
+
+def test_category_default_model_must_share_category(admin_user: OsmUser) -> None:
+    from django.core.exceptions import ValidationError
+
+    from modelregistry.admin import CategoryForm
+    from modelregistry.models import Category
+
+    roads = BaseModel.objects.create(name="r1", user=admin_user, category_id="roads")
+    trees = Category.objects.get(slug="trees")
+    trees.default_model = roads
+    with pytest.raises(ValidationError) as error:
+        trees.full_clean()
+    assert "default_model" in error.value.message_dict
+    assert list(CategoryForm(instance=trees).fields["default_model"].queryset) == []
+
+
+def test_deleting_default_model_clears_category_default(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    trees = BaseModel.objects.create(name="t1", user=admin_user, category_id="trees")
+    Category.objects.filter(slug="trees").update(default_model=trees)
+    trees.delete()
+    assert Category.objects.get(slug="trees").default_model is None
+
+
+def test_moving_default_model_clears_old_category_default(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    model = BaseModel.objects.create(name="t1", user=admin_user, category_id="trees")
+    Category.objects.filter(slug="trees").update(default_model=model)
+    model.save()
+    assert Category.objects.get(slug="trees").default_model == model
+    model.category_id = "roads"
+    model.save(update_fields=["category"])
+    assert Category.objects.get(slug="trees").default_model is None
 
 
 def test_stac_asset_download_redirects_to_presigned(db, settings) -> None:

@@ -42,8 +42,18 @@ class StoragePaths:
 
     LABELS_GEOJSON_FILENAME = "labels.geojson"
     PREDICTION_GEOJSON_FILENAME = "predictions.geojson"
-    PREDICTION_FGB_FILENAME = "predictions.fgb"
+    PREDICTION_GEOPARQUET_FILENAME = "predictions.parquet"
     PREDICTION_PMTILES_FILENAME = "predictions.pmtiles"
+    VALIDATION_ROOT = "validation"
+    VALIDATION_FILES = (
+        "tiles.bin",
+        "imagery.pmtiles",
+        "labels.pmtiles",
+        "labelled.bin",
+        "done.bin",
+        "results.parquet",
+    )
+    # todo : this can be all inside one file atleast the bin ones , todo find a way
 
     @staticmethod
     def _bucket() -> str:
@@ -85,9 +95,7 @@ class StoragePaths:
 
     @classmethod
     def dataset_source_labels_uri(cls, stac_id: str) -> str:
-        return cls._uri(
-            f"{_folder()}{cls.DATASETS_ROOT}/{stac_id}/source/{cls.LABELS_GEOJSON_FILENAME}"
-        )
+        return cls._uri(f"{_folder()}{cls.DATASETS_ROOT}/{stac_id}/source/labels")
 
     @classmethod
     def prediction_dir_key(cls, prediction_id: int) -> str:
@@ -122,12 +130,14 @@ class StoragePaths:
         return cls._uri(cls.prediction_geojson_key(prediction_id))
 
     @classmethod
-    def prediction_fgb_key(cls, prediction_id: int) -> str:
-        return f"{cls.prediction_output_dir_key(prediction_id)}/{cls.PREDICTION_FGB_FILENAME}"
+    def prediction_geoparquet_key(cls, prediction_id: int) -> str:
+        return (
+            f"{cls.prediction_output_dir_key(prediction_id)}/{cls.PREDICTION_GEOPARQUET_FILENAME}"
+        )
 
     @classmethod
-    def prediction_fgb_uri(cls, prediction_id: int) -> str:
-        return cls._uri(cls.prediction_fgb_key(prediction_id))
+    def prediction_geoparquet_uri(cls, prediction_id: int) -> str:
+        return cls._uri(cls.prediction_geoparquet_key(prediction_id))
 
     @classmethod
     def prediction_pmtiles_key(cls, prediction_id: int) -> str:
@@ -136,6 +146,20 @@ class StoragePaths:
     @classmethod
     def prediction_pmtiles_uri(cls, prediction_id: int) -> str:
         return cls._uri(cls.prediction_pmtiles_key(prediction_id))
+
+    #  validation projects
+
+    @classmethod
+    def validation_dir_uri(cls, project_id: int) -> str:
+        return cls._uri(f"{_folder()}{cls.VALIDATION_ROOT}/{project_id}")
+
+    @classmethod
+    def validation_file_key(cls, project_id: int, filename: str) -> str:
+        return f"{_folder()}{cls.VALIDATION_ROOT}/{project_id}/{filename}"
+
+    @classmethod
+    def validation_file_uri(cls, project_id: int, filename: str) -> str:
+        return cls._uri(cls.validation_file_key(project_id, filename))
 
 
 class BackendDatasetPaths(DatasetStoragePaths):

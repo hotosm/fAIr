@@ -119,7 +119,10 @@ export const computeGridBBox = (anchor: TileAnchor): BBOX => {
   ];
 };
 
-/** Map a resolution enum to its corresponding tile zoom level. Defaults to MID. */
+/** Map a resolution preset, or a zoom set in Advanced Settings, to its tile zoom level. Defaults to MID. */
 export const getTileZoomForResolution = (
-  resolution?: TryFairResolution,
-): number => TRY_FAIR_RESOLUTION_ZOOM[resolution ?? TryFairResolution.MID];
+  resolution?: TryFairResolution | number,
+): number =>
+  typeof resolution === "number"
+    ? resolution
+    : TRY_FAIR_RESOLUTION_ZOOM[resolution ?? TryFairResolution.MID];

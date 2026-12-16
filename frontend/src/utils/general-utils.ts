@@ -3,11 +3,32 @@ import {
   FAIR_MODELS_BASE_PATH,
   PREDICTION_API_FILE_EXTENSIONS,
 } from "@/config";
+import { isAxiosError, isCancel } from "axios";
 import { BASE_MODELS } from "@/enums";
 import { useToastNotification } from "@/hooks/use-toast-notification";
 import { TModelDetails } from "@/types";
 import { extractYouTubeVideoId } from "./regex-utils";
 import { UpdateCoverImage } from "@/assets/images";
+
+export const NETWORK_ERROR_MESSAGE =
+  "fAIr can't be reached right now. Check your connection and try again.";
+
+export const isNetworkError = (error: unknown): boolean =>
+  isAxiosError(error) && !error.response && !isCancel(error);
+
+export const shouldToastBackgroundQueryError = (
+  error: unknown,
+  hasCachedData: boolean,
+): boolean => hasCachedData && !isNetworkError(error);
+
+const firstFieldError = (details: unknown): string | undefined => {
+  if (!details || typeof details !== "object" || Array.isArray(details))
+    return undefined;
+  const first = Object.values(details)[0];
+  if (Array.isArray(first))
+    return typeof first[0] === "string" ? first[0] : undefined;
+  return typeof first === "string" ? first : undefined;
+};
 
 /**
  * Displays an error message as a toast notification.
@@ -28,19 +49,27 @@ export const showErrorToast = (
 ) => {
   const toast = useToastNotification();
   let message = "An unexpected error occurred";
+  const fieldError = firstFieldError(error?.response?.data?.error?.details);
   if (customMessage) {
     message = customMessage;
+  } else if (isNetworkError(error)) {
+    message = NETWORK_ERROR_MESSAGE;
   } else if (
     error?.response?.data &&
     typeof error?.response?.data !== "object"
   ) {
-    message = error?.response?.data;
+    // A gateway or proxy error page is markup, not a message for the user.
+    if (!String(error.response.data).trimStart().startsWith("<")) {
+      message = error.response.data;
+    }
   } else if (
     error?.response?.data?.error?.details &&
     Array.isArray(error.response.data.error.details) &&
     error.response.data.error.details.length > 0
   ) {
     message = error.response.data.error.details[0];
+  } else if (fieldError) {
+    message = fieldError;
   } else if (
     error?.response?.data?.error &&
     typeof error?.response?.data?.error !== "object"
@@ -78,9 +107,9 @@ export const showSuccessToast = (message: string = "") => {
  *
  * @param {string} message - Optional. The message that will be displayed as the toast notification.
  */
-export const showWarningToast = (message: string = "") => {
+export const showWarningToast = (message: string = "", duration?: number) => {
   const toast = useToastNotification();
-  toast(message, "warning");
+  toast(message, "warning", duration);
 };
 
 /**

@@ -288,6 +288,23 @@ def test_drift_check_ignores_a_dataset_still_building(user: OsmUser) -> None:
     assert "no drift" in out.getvalue()
 
 
+def test_drift_check_ignores_an_archived_base_model_with_a_deprecated_item(
+    base_model: BaseModel, dataset: Dataset, admin_user: OsmUser
+) -> None:
+    BaseModel.objects.create(
+        name="retired", stac_item_id="retired", user=admin_user, status=BaseModel.Status.ARCHIVED
+    )
+
+    out = StringIO()
+    _run_drift(
+        out,
+        base_models=[_item("dino", **{"fair:pinned": True}), _item("retired", deprecated=True)],
+        datasets=[_item("banepa")],
+    )
+
+    assert "no drift" in out.getvalue()
+
+
 @patch("modelregistry.deletion.item_exists", return_value=True)
 @patch("modelregistry.deletion.get_master_client")
 def test_admin_site_delete_removes_base_model_stac_versions(

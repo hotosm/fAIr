@@ -380,8 +380,9 @@ export type TPredictionRequestParams = {
 /** Downloadable output assets attached to a completed prediction request. */
 export type TPredictionRequestAssets = {
   geojson: string;
-  fgb: string;
-  pmtiles: string;
+  geoparquet: string;
+  /** Absent when the result has no features. */
+  pmtiles?: string;
 } | null;
 
 /**
@@ -404,6 +405,8 @@ export type TNewOfflinePrediction = {
   description: string;
   status: PredictionRequestStatus;
   results_ready: boolean;
+  /** Features in the result; null until it is counted. */
+  feature_count: number | null;
   assets: TPredictionRequestAssets;
   mapswipe_project_id: string;
   user: {
@@ -431,10 +434,14 @@ export type TNewOfflinePrediction = {
 export type TOfflinePrediction = {
   id: number;
   zenml_run_id: string | null;
+  /** Why the request failed; null unless status is failed. */
+  error?: string | null;
   local_model_stac_id: string;
   /** Title from the model's STAC item; null when STAC is unavailable. */
   model_title?: string | null;
   image_uri: string;
+  /** Tile URL of each model input, by input name. */
+  imagery?: Record<string, string>;
   category?: string;
   /** GeoJSON polygon describing the area of interest. null when bbox was used. */
   geometry: Geometry | null;
@@ -447,6 +454,8 @@ export type TOfflinePrediction = {
   description: string;
   status: PredictionRequestStatus;
   results_ready: boolean;
+  /** Features in the result; null until it is counted. */
+  feature_count: number | null;
   assets: TPredictionRequestAssets;
   mapswipe_project_id: string;
   user: {

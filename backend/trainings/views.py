@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
@@ -8,7 +10,6 @@ from drf_spectacular.utils import (
 )
 from fair.stac.label_classes import LabelClassError, resolve_classes
 from fair.stac.validators import is_trainable
-from fair.zenml.runs import get_run_status, is_terminal
 from rest_framework import filters, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -30,7 +31,12 @@ from shared.integrations.stac import (
     item_exists,
 )
 from shared.integrations.zenml import for_user
-from shared.run_endpoints import read_run_logs, stop_pipeline_run
+from shared.run_endpoints import (
+    mark_cancelled,
+    read_run_logs,
+    stop_pipeline_run,
+)
+from shared.run_status import TERMINAL_STATUSES, get_run_status, is_terminal
 from shared.serializers import LogEntrySerializer, RunLogsQuerySerializer, RunStatusSerializer
 
 from .models import TrainingRunRef
@@ -40,6 +46,8 @@ from .serializers import (
     TrainingSubmitSerializer,
 )
 from .tasks import submit_training
+
+logger = logging.getLogger(__name__)
 
 
 def _previous_version_description(model_name: str) -> str:
@@ -65,7 +73,7 @@ def _previous_version_description(model_name: str) -> str:
         description="Tail run logs (run-level by default, step-level with ?step=)."
     ),
     run_cancel=extend_schema(
-        description="Stop a running ZenML pipeline (graceful via ?graceful=true)."
+        description="Stop a running ZenML pipeline and mark the training cancelled."
     ),
     publish=extend_schema(
         description=(
@@ -208,10 +216,13 @@ class TrainingViewSet(viewsets.ReadOnlyModelViewSet):
     def run_status(self, request, run_id: str) -> Response:
         run = self._run_for_caller(run_id)
         run_status = get_run_status(run_id)
-        TrainingRunRef.objects.filter(pk=run.pk).update(status=run_status)
+        TrainingRunRef.objects.filter(pk=run.pk).exclude(status__in=TERMINAL_STATUSES).update(
+            status=run_status
+        )
+        run.refresh_from_db(fields=["status"])
         return Response(
             RunStatusSerializer(
-                {"run_id": run_id, "status": run_status, "is_terminal": is_terminal(run_status)}
+                {"run_id": run_id, "status": run.status, "is_terminal": is_terminal(run.status)}
             ).data
         )
 
@@ -234,17 +245,16 @@ class TrainingViewSet(viewsets.ReadOnlyModelViewSet):
             fields={
                 "run_id": serializers.CharField(),
                 "status": serializers.CharField(),
-                "graceful": serializers.BooleanField(),
             },
         ),
     )
     @action(detail=False, methods=["post"], url_path=r"runs/(?P<run_id>[^/]+)/cancel")
     def run_cancel(self, request, run_id: str) -> Response:
         run_ref = self._run_for_caller(run_id)
-        graceful = request.query_params.get("graceful", "false").lower() == "true"
-        stop_pipeline_run(run_id, graceful=graceful)
-        TrainingRunRef.objects.filter(pk=run_ref.pk).update(status="stopping")
-        return Response({"run_id": run_id, "status": "stopping", "graceful": graceful})
+        stop_pipeline_run(run_id)
+        mark_cancelled(TrainingRunRef, run_ref.pk)
+        run_ref.refresh_from_db(fields=["status"])
+        return Response({"run_id": run_id, "status": run_ref.status})
 
     @extend_schema(
         request=TrainingPublishSerializer,
@@ -296,16 +306,23 @@ class TrainingViewSet(viewsets.ReadOnlyModelViewSet):
         title = serializer.validated_data["title"] or run_ref.title or None
         keywords = list(run_ref.keywords or []) or None
         client = for_user(str(request.user.osm_id))
-        local_id = client.promote(
-            run_ref.local_model.name,
-            base_model_id=run_ref.base_model_stac_id,
-            dataset_id=run_ref.dataset.stac_id,
-            description=description,
-            title=title,
-            keywords=keywords,
-            pipeline_run_id=run_ref.zenml_run_id,
-            providers=[request.user.stac_producer()],
-        )
+        try:
+            local_id = client.promote(
+                run_ref.local_model.name,
+                base_model_id=run_ref.base_model_stac_id,
+                dataset_id=run_ref.dataset.stac_id,
+                description=description,
+                title=title,
+                keywords=keywords,
+                pipeline_run_id=run_ref.zenml_run_id,
+                providers=[request.user.stac_producer()],
+            )
+        except (RuntimeError, ValueError):
+            logger.exception("Publishing training %s failed", run_ref.id)
+            return Response(
+                {"detail": "This training run cannot be published."},
+                status=status.HTTP_409_CONFLICT,
+            )
         previous_id = run_ref.local_model.stac_item_id
         run_ref.local_model.status = LocalModel.Status.ACTIVE
         run_ref.local_model.stac_item_id = local_id

@@ -1,12 +1,15 @@
+import { isAxiosError } from "axios";
 import { TRY_FAIR_PAGE_CONTENT } from "@/constants/ui-contents/try-fair-contents";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
-import { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import { BaseModelStacItem, ModelInput } from "@/features/try-fair/api/stac";
 import { PointsIcon } from "@/components/ui/icons/points-icons";
 import { ClusterIcon } from "@/components/ui/icons/cluster-icon";
 import { PolygonIcon } from "@/components/ui/icons/polygon-icon";
+import { LineIcon } from "@/components/ui/icons/line-icon";
 import React from "react";
 import { TRY_FAIR_GRID_SIZE } from "@/config";
-import { ImagerySource } from "@/enums";
+import { ImagerySource, ModelType, TileServiceType } from "@/enums";
+import { getTileServerTypeFromURL } from "@/utils/regex-utils";
 import {
   DatePreset,
   ResolutionPreset,
@@ -14,6 +17,12 @@ import {
 import { BuildingIcon } from "@/components/ui/icons/buildings-icon";
 import { SolarPanelIcon } from "@/components/ui/icons/solar-panel-icon";
 import { TreesIcon } from "@/components/ui/icons/trees-icon";
+import {
+  AdvancedGuageIcon,
+  BasicGuageIcon,
+  IntermediateGuageIcon,
+} from "@/components/ui/icons";
+import type { IconProps } from "@/types";
 
 // This is the default zoom level to start mapping.
 
@@ -27,27 +36,69 @@ export const FALLBACK_FAIR_IMAGERY_CENTER: [number, number] = [
 export const DEFAULT_FAIR_IMAGERY_CENTER: [number, number] = [
   -13.237922723117881, 8.474166946427818,
 ];
+/** `cells` is how many grid cells per side the preset's icon draws. */
 export const RESOLUTIONS: {
   value: TryFairResolution;
   label: string;
-  size: number;
+  cells: number;
 }[] = [
   {
     value: TryFairResolution.LOW,
     label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.low,
-    size: 12,
+    cells: 2,
   },
   {
     value: TryFairResolution.MID,
     label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.mid,
-    size: 14,
+    cells: 3,
   },
   {
     value: TryFairResolution.HIGH,
     label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.resolution.high,
-    size: 16,
+    cells: 4,
   },
 ];
+
+export const CONFIDENCE_PRESETS: {
+  value: number;
+  label: string;
+  Icon: React.FC<IconProps>;
+}[] = [
+  {
+    value: 0.25,
+    label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.low,
+    Icon: BasicGuageIcon,
+  },
+  {
+    value: 0.5,
+    label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.mid,
+    Icon: IntermediateGuageIcon,
+  },
+  {
+    value: 0.75,
+    label: TRY_FAIR_PAGE_CONTENT.sidebar.parameters.confidence.high,
+    Icon: AdvancedGuageIcon,
+  },
+];
+
+/** The Confidence preset a threshold falls under: the nearest one, the higher on a tie. */
+export const getConfidencePreset = (threshold: number): number =>
+  CONFIDENCE_PRESETS.reduce(
+    (nearest, { value }) =>
+      Math.abs(value - threshold) <= Math.abs(nearest - threshold)
+        ? value
+        : nearest,
+    CONFIDENCE_PRESETS[0].value,
+  );
+
+/** Ground covered by one pixel of a 256 px Web Mercator tile, e.g. "26 cm" or "1.1 m". */
+export const groundSizePerPixel = (zoom: number, latitude: number): string => {
+  const metres =
+    (156543.03392 * Math.cos((latitude * Math.PI) / 180)) / 2 ** zoom;
+  return Math.round(metres * 100) < 100
+    ? `${Math.round(metres * 100)} cm`
+    : `${metres.toFixed(1)} m`;
+};
 
 export const OUTPUT_TYPES: {
   type: TryFairMapOutputType;
@@ -72,20 +123,91 @@ export const OUTPUT_TYPES: {
 ];
 
 export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
-  [TryFairResolution.LOW]: 20,
+  [TryFairResolution.LOW]: 18,
   [TryFairResolution.MID]: 19,
-  [TryFairResolution.HIGH]: 18,
+  [TryFairResolution.HIGH]: 20,
 };
 
-/** Older catalogue items without a supported recommendation keep the Low fallback. */
+/** Zoom levels Advanced Settings accepts as a resolution. */
+export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 22 } as const;
+
+export type ModelZoom = { recommended: number; min: number; max: number };
+
+/** The model's recommended zoom and range, else Mid within TRY_FAIR_ZOOM_RANGE. */
+export const getModelZoom = (model: BaseModelStacItem | null): ModelZoom => {
+  const zoom = model?.properties["fair:preview"]?.zoom;
+  return {
+    recommended:
+      zoom?.recommended ?? TRY_FAIR_RESOLUTION_ZOOM[TryFairResolution.MID],
+    min: zoom?.min ?? TRY_FAIR_ZOOM_RANGE.min,
+    max: zoom?.max ?? TRY_FAIR_ZOOM_RANGE.max,
+  };
+};
+
+/** A zoom as the Resolution preset with that zoom, else the zoom itself. */
+export const getResolutionForZoom = (
+  zoom: number,
+): TryFairResolution | number =>
+  Object.values(TryFairResolution).find(
+    (preset) => TRY_FAIR_RESOLUTION_ZOOM[preset] === zoom,
+  ) ?? zoom;
+
+/** The resolution a model starts at: its recommended zoom. */
 export const getModelDefaultResolution = (
   model: BaseModelStacItem | null,
-): TryFairResolution =>
-  Object.values(TryFairResolution).find(
-    (resolution) =>
-      TRY_FAIR_RESOLUTION_ZOOM[resolution] ===
-      model?.properties["fair:recommended_zoom"],
-  ) ?? TryFairResolution.LOW;
+): TryFairResolution | number => {
+  const { recommended } = getModelZoom(model);
+  return getResolutionForZoom(recommended);
+};
+
+export type KeptView = {
+  imageryKey: string | null;
+  center: [number, number];
+};
+
+/** The kept grid centre while its imagery is shown; a link's centre waits for the imagery to be known. */
+export const keptGridCenter = (
+  kept: KeptView | null,
+  imageryKey: string | null,
+): [number, number] | undefined =>
+  kept && (kept.imageryKey === null || kept.imageryKey === imageryKey)
+    ? kept.center
+    : undefined;
+
+/** The current zoom as a resolution, clamped to the next model's zoom range. */
+export const resolutionKeptOnModelSwitch = (
+  current: TryFairResolution | number,
+  model: BaseModelStacItem,
+): TryFairResolution | number => {
+  const { min, max } = getModelZoom(model);
+  const zoom =
+    typeof current === "number" ? current : TRY_FAIR_RESOLUTION_ZOOM[current];
+  return getResolutionForZoom(Math.min(max, Math.max(min, zoom)));
+};
+
+const HOT_OAM_ITEM_TILE_URL =
+  /^https:\/\/(?:api|tiles)\.imagery\.hotosm\.org\/raster\/collections\/openaerialmap\/items\/([^/?#]+)\/tiles\/WebMercatorQuad\/\{z\}\/\{x\}\/\{y\}/;
+
+type KeptImagery = {
+  url: string | null;
+  tileServiceType: TileServiceType | null;
+  oamItemId: string | null;
+};
+
+/** The sample imagery a Models switch keeps as selected imagery, so the new model runs on the same view. */
+export const imageryKeptOnModelSwitch = (
+  mode: ModelType,
+  sampleImageryUrl: string | undefined,
+): KeptImagery | undefined => {
+  if (mode === ModelType.IMAGERY || !sampleImageryUrl) return;
+  const oamItemId = sampleImageryUrl.match(HOT_OAM_ITEM_TILE_URL)?.[1];
+  if (oamItemId) return { url: null, tileServiceType: null, oamItemId };
+  return {
+    url: sampleImageryUrl,
+    tileServiceType: getTileServerTypeFromURL(sampleImageryUrl),
+    oamItemId: null,
+  };
+};
 
 /**
  * The map output mode that matches a model's output geometry. The geometry is
@@ -99,21 +221,63 @@ export const getModelOutputType = (
     ? TryFairMapOutputType.POINTS
     : TryFairMapOutputType.POLYGON;
 
-/** Tile URLs keyed by the model's input names: `pre` takes the preview's pre-event imagery, every other input `imageUri`. */
+export const hasPolygonOutput = (model: BaseModelStacItem): boolean =>
+  model.properties.keywords.includes("polygon") ||
+  !model.properties.keywords.includes("point");
+
+export const hasLineOutput = (model: BaseModelStacItem): boolean =>
+  model.properties.keywords.includes("line");
+
+export const outputTypesFor = (model: BaseModelStacItem | null | undefined) =>
+  model && hasLineOutput(model)
+    ? OUTPUT_TYPES.map((option) =>
+        option.type === TryFairMapOutputType.POLYGON
+          ? { ...option, label: "Lines", icon: <LineIcon /> }
+          : option,
+      )
+    : OUTPUT_TYPES;
+
+export const inputLabel = (input: ModelInput): string =>
+  input.description ?? input.name;
+
+/** Imagery of each input after the first: its `inputImagery` entry, else the preview's `pre_imagery` when `imageUri` is the preview imagery. */
+export const getSecondaryImagery = (
+  model: BaseModelStacItem,
+  imageUri: string,
+  inputImagery: Record<string, string> = {},
+): { input: ModelInput; url: string }[] => {
+  const preview = model.properties["fair:preview"];
+  const previewUrl =
+    imageUri === preview?.imagery.url ? preview.pre_imagery?.url : undefined;
+  return model.properties["mlm:input"].slice(1).flatMap((input) => {
+    const url = inputImagery[input.name] ?? previewUrl;
+    return url ? [{ input, url }] : [];
+  });
+};
+
+/** Tile URLs by input name, the first being `imageUri`. Throws when a required input lacks imagery. */
 export const getModelImagery = (
   model: BaseModelStacItem,
   imageUri: string,
-): Record<string, string> =>
-  Object.fromEntries(
-    model.properties["mlm:input"].map(({ name }) => {
-      if (name !== "pre") return [name, imageUri];
-      const preImageryUrl = model.properties["fair:preview"]?.pre_imagery?.url;
-      if (!preImageryUrl) {
-        throw new Error(`${model.id} needs pre-event imagery in its preview.`);
-      }
-      return [name, preImageryUrl];
-    }),
+  inputImagery: Record<string, string> = {},
+): Record<string, string> => {
+  const [first, ...others] = model.properties["mlm:input"];
+  const imagery: Record<string, string> = {
+    [first.name]: imageUri,
+    ...Object.fromEntries(
+      getSecondaryImagery(model, imageUri, inputImagery).map(
+        ({ input, url }) => [input.name, url],
+      ),
+    ),
+  };
+  const missing = others.find(
+    (input) => !input["fair:optional"] && !(input.name in imagery),
   );
+  if (missing) {
+    throw new Error(`Choose imagery for: ${inputLabel(missing)}.`);
+  }
+  return imagery;
+};
 
 // Prediction layer IDs (kept in sync with try-fair-prediction-results.tsx)
 export const PREDICTION_LAYER_IDS = [
@@ -152,24 +316,6 @@ export const DEFAULT_SELECTED_GRID: SelectedGridSpec = {
 
 /** The grid footprint is a constant size, independent of zoom/resolution. */
 export const getGridSpec = (): SelectedGridSpec => DEFAULT_SELECTED_GRID;
-
-/**
- * Maps a numeric, string, or boolean confidence threshold value to a discrete accuracy label.
- *
- * @param value - The raw parameter value representing the confidence threshold (typically between 0 and 1).
- * @returns A discrete accuracy label string: "Low", "Medium", or "High" (or empty string if invalid).
- */
-export const getAccuracyLabel = (value: number | string | boolean): string => {
-  const percentage = Math.round(Number(value) * 100);
-  if (isNaN(percentage)) return "";
-  if (percentage <= 25) {
-    return "Low";
-  }
-  if (percentage <= 50) {
-    return "Medium";
-  }
-  return "High";
-};
 
 export const IMAGERY_SOURCES: { value: ImagerySource; label: string }[] = [
   { value: ImagerySource.OPEN_AERIAL_MAP, label: "OpenAerialMap" },
@@ -246,6 +392,12 @@ export const cleanFeatureLabel = (label: string) => {
   return (label ?? "").replace(/[-_]/g, " ");
 };
 
+/** A feature slug as shown to users, in sentence case: "solid-waste" reads "Solid waste". */
+export const featureDisplayName = (label: string) => {
+  const text = cleanFeatureLabel(label);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 export function elapsedTime(createdAt: string, now: number): string {
   const minutes = Math.max(
     0,
@@ -257,3 +409,17 @@ export function elapsedTime(createdAt: string, now: number): string {
   if (hours < 24) return `${hours} hr ago`;
   return new Date(createdAt).toLocaleDateString();
 }
+
+const MODEL_UNAVAILABLE_STATUSES = [502, 503, 504];
+
+/** A plain message when the model service is unreachable; undefined leaves the default error text. */
+export const predictErrorMessage = (error: unknown): string | undefined => {
+  if (!isAxiosError(error)) return undefined;
+  // A 503 from the serving gateway carries no CORS headers, so browsers report it as a network error.
+  const unreachable =
+    error.code === "ERR_NETWORK" ||
+    MODEL_UNAVAILABLE_STATUSES.includes(error.response?.status ?? 0);
+  return unreachable
+    ? "The model isn’t responding. It may still be starting; try again in a minute."
+    : undefined;
+};

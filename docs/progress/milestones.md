@@ -19,11 +19,11 @@ As of 30 October 2026, unless stated otherwise:
 
 ## At a glance
 
-| Goal                                                      | Target       | Status (November 2026)                                                                                                                      |
-| --------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Goal                                                      | Target       | Status (3 December 2026)                                                                                                                 |
+| --------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Open geo-AI model library                                 | 20 models    | [5 base models](../overview/models.md) in the current version for buildings, trees, building damage and solid waste, more in development |
-| Open Mapping Gurus (manual training datasets)             | 12 locations | [4 complete, 6 ongoing, 2 planned](../datasets/index.md#open-mapping-gurus)                                                                 |
-| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [27 with agreements signed or sent](field-projects.md), no datasets released yet                                                            |
+| Open Mapping Gurus (manual training datasets)             | 12 locations | [9 complete, 3 ongoing](../datasets/index.md#open-mapping-gurus)                                                                         |
+| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [27 with agreements signed or sent](field-projects.md), 24 with results submitted; the datasets are not released yet                     |
 
 ## Open Mapping Gurus
 
@@ -44,7 +44,7 @@ Who has taken part in fAIr, as of 30 October 2026. Figures marked fAIr v2 come f
 
 ### Model developers
 
-Base models in the [base-models catalog](https://stac.dev.ai.hotosm.org/collections/base-models/items) come from **4** producers: HOT, HeiGIT, Mozilla AI (swimming pool weights, packaged for fAIr by HOT), and Weecology (DeepForest weights, packaged for fAIr by HOT). More are being developed through the Omdena and Zindi challenges and the open call; see [Models](../overview/models.md).
+Base models in the [base-models catalog](https://stac.dev.ai.hotosm.org/collections/base-models/items) come from **4** producers: HOT, HeiGIT, Mozilla AI (swimming pool weights, packaged for fAIr by HOT), and Weecology (DeepForest weights, packaged for fAIr by HOT). More are being developed through the Omdena, Zindi and Data Science Nigeria challenges and the open call; see [Models](../overview/models.md).
 
 ### Model creators (fAIr v2)
 
@@ -67,7 +67,7 @@ Base models in the [base-models catalog](https://stac.dev.ai.hotosm.org/collecti
 
 Together that is **10,193** reviewer engagements across fAIr and MapSwipe, each person counted once per project, so these are not counts of unique people. Accept and reject labels record what reviewers chose to mark and are not an accuracy measure. The MapSwipe projects include validation runs for activations as well as the community projects; 23 of them are Venezuela earthquake projects, 13 of which also validated detections from Microsoft's AI for Good Lab.
 
-### Platform and data
+### Usage and data
 
 | Measure                                         | Count  |
 | ----------------------------------------------- | ------ |
@@ -76,4 +76,4 @@ Together that is **10,193** reviewer engagements across fAIr and MapSwipe, each 
 | Hugging Face downloads of the training datasets | 26,521 |
 | HDX downloads of datasets with fAIr outputs     | 2,027  |
 
-Platform figures come from the fAIr API; MapSwipe counts come from [MapSwipe's open data](https://mapswipe.org/en/data/). Download counts are cumulative, as reported by [Hugging Face](https://huggingface.co/hotosm) and the [Humanitarian Data Exchange](https://data.humdata.org/). Hugging Face counts the files one IP address downloads within five minutes as one download ([source](https://huggingface.co/docs/hub/en/datasets-download-stats)).
+Usage figures come from the fAIr API; MapSwipe counts come from [MapSwipe's open data](https://mapswipe.org/en/data/). Download counts are cumulative, as reported by [Hugging Face](https://huggingface.co/hotosm) and the [Humanitarian Data Exchange](https://data.humdata.org/). Hugging Face counts the files one IP address downloads within five minutes as one download ([source](https://huggingface.co/docs/hub/en/datasets-download-stats)).

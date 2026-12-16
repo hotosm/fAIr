@@ -17,15 +17,16 @@ The checks run in order, as a signed-in user, through the UI, the public API and
 
 Each site's `config.js` names its API in `VITE_BASE_API_URL`.
 
-## Before you start
+## Before the checks
 
 1. `GET /api/` returns the released `app_version`.
 2. On dev, an operator confirms the API image date and migrations (`python manage.py showmigrations`), and checks free memory with `free -m`. Trainings and predictions run one at a time.
-3. A test account without admin rights runs the checks. An admin account registers base models and runs the Django admin cleanup. Each account runs one QA session at a time, because the default API limit is 1000 requests per user per hour.
+3. The release's CI runs are green, and after a hard reload the site shows a frontend change named in the release notes.
+4. A test account without admin rights runs the checks. An admin account registers base models and runs the Django admin cleanup. Each account runs one QA session at a time, because the default API limit is 1000 requests per user per hour.
 
 ## Automated API run
 
-`test.py` runs before the manual checks: `uv run test.py` on a local stack, `just test e2e` on staging. It registers `sklearn-rgb-segmentation`, builds a dataset, trains, promotes and predicts, and on staging also calls the live Knative service. It stops at the first failure. Dev lacks a recipe for it, so dev QA starts at the base model registration. See [Test the whole flow](../guides/run-locally.md#test-the-whole-flow).
+`test.py` runs before the manual checks: `uv run test.py` on a local stack, `just test e2e` on staging. It registers `dinov3-convnext-buildings`, builds a dataset, trains, publishes and predicts, and on staging also calls the live Knative service. It stops at the first failure. Dev lacks a recipe for it, so dev QA starts at the base model registration. See [Test the whole flow](../guides/run-locally.md#test-the-whole-flow).
 
 ## Base model registration
 
@@ -37,7 +38,20 @@ For each base model whose fAIr-models item or image changed in this release, an 
 | `GET /base-models/{id}/?expand=stac` | `fair:category` matches the `category` |
 | `GET /health` on the host of the item's `mlm:inference-endpoint` | 200 |
 
-When a release changes a base model's prediction outputs, an operator re-registers the base model first, then runs `python manage.py sync_local_model_outputs --base-model <mlm:name> --dry-run`, then again without `--dry-run`. The local models fine-tuned from it take the base model's current outputs and runtime images. Then run Map an area with one of them to confirm.
+When a release changes a base model's prediction outputs, an operator re-registers the base model first, then runs `python manage.py sync_local_model_outputs --base-model <mlm:name> --dry-run`, then again without `--dry-run`. The local models fine-tuned from it take the base model's current outputs and runtime images. A Map an area request with one of them confirms the outputs.
+
+## When a model is added or changed
+
+A signed-in user without admin rights runs these checks after [Base model registration](#base-model-registration).
+
+| Check | Expected |
+|---|---|
+| Model picker | In Advanced mode the model is listed under its category. A model with `fair:pinned` set is also a Basic mode sample. |
+| Model card and details | Title, producer, licence and scores show. The data split map shows when the item has a `splits` asset. |
+| Sample area | The model opens on the place in its `fair:preview`, at its recommended zoom |
+| Try it | The Map button returns results on the sample area. They sit on the features in the imagery, and their geometry matches the model (lines for roads, polygons for buildings). |
+| Zoom range | The model returns results that sit on the features at the item's minimum and maximum zoom |
+| Map an area | A request with the model reaches Completed and its result page opens |
 
 ## UI checks
 
@@ -49,15 +63,18 @@ Each page is opened from the menu, at 1440 px and at 390 px width.
 | Sign in and out | Hanko sign-in returns to the page, a reload keeps the session, sign-out hides private pages |
 | Start Mapping, Basic mode | Each sample model runs on its sample area and draws results |
 | Start Mapping, Advanced mode | Each base model and each own local model runs. The hover card lists the STAC fields. Saved projects reopen. |
+| Switch models | In Advanced mode, switching models keeps the imagery, the grid and the zoom. A zoom outside the new model's range moves to its nearest limit. |
+| Share a setup | With a public model picked, the grid moved and the resolution changed, the Share link carries the address bar's query string. Opened signed out in a private window, it shows the same model, imagery, area, resolution and parameters, in Basic mode. |
+| Prediction History | Reopening a run from Prediction History restores its model, imagery, area and results. |
 | Feedback | Clicking a feature opens one popup. Thumbs up turns green and thumbs down turns red, Results counts follow, marks return after leaving and coming back, tapping the active thumb removes the mark. |
-| Map an area | Upload a GeoJSON and draw an area. The request appears under Map Requests and moves to ready. |
+| Map an area | A request from an uploaded GeoJSON and one from a drawn area each appear under Map Requests and reach Completed. |
 | Map request result | Legend (hidden at phone width), hover card and download work |
 | Profile | The overview shows recent activity, mapping history and map requests. AI Models and Datasets show "Coming soon". Settings save. |
 | Hidden pages | `/ai-models`, `/datasets`, `/ai-predictions`, `/resources` and their sub-pages open the 404 page |
 
 ## End-to-end flow
 
-The flow runs for each model in the [model matrix](#model-matrix) that supports training. Steps 1 to 6 use the API, because the UI can't fine-tune yet; Swagger at `/api/docs/` has a request body for each. [Architecture](index.md) shows the same flow as a diagram.
+The flow runs for each model in the [model matrix](#model-matrix) that supports training. Steps 1 to 6 use the API, because the UI doesn't offer fine-tuning; Swagger at `/api/docs/` has a request body for each. [Architecture](index.md) shows the same flow as a diagram.
 
 | Step | Action | Expected |
 |---|---|---|
@@ -70,34 +87,36 @@ The flow runs for each model in the [model matrix](#model-matrix) that supports 
 | 7 UI | Start Mapping, Advanced, model picker | The local model is listed |
 | 8 UI | Run the local model | Results draw, hover card shows |
 | 9 UI | Thumbs up and down on a result | Marks save and colour, see [UI checks](#ui-checks) |
-| 10 UI | Map an area with the local model | The request reaches ready and its result page opens |
-| 11 API | `GET /predictions/{id}/`, then `GET /predictions/{id}/result/` | `results_ready` true, the `geojson`, `fgb` and `pmtiles` URLs download |
+| 10 UI | Map an area with the local model | The request reaches Completed and its result page opens |
+| 11 API | `GET /predictions/{id}/`, then `GET /predictions/{id}/result/` | `results_ready` true, the `geojson`, `geoparquet` and `pmtiles` URLs download (`pmtiles` only when `feature_count` is above 0) |
 
 ### Permission checks
 
 - Signed-out calls to private endpoints return 401.
-- Another user gets 404 on a private dataset and local model they don't own, and sees feedback on a model only when they own it.
+- A user without admin rights gets 404 on another user's private dataset or local model. `GET /feedback/` returns a user's own feedback and the feedback on models they own.
 - `GET /feedback/` filters by `stac_id`, `action`, `user` and `in_bbox`.
 
 ## Model matrix
 
 | Category | Base model | Try-now | Map an area | Training |
 |---|---|---|---|---|
-| `trees` | `unet-tree-segmentation` | Yes | Yes | No, prediction only |
-| `trees` | `deepforest-tree` | Yes | Yes | Yes |
-| `solid-waste` | `yolo_swag_waste_grid_segmentation` | Yes | Yes | Yes |
+| `buildings` | `dinov3-convnext-buildings` | Yes | Yes | Yes |
 | `building-damage` | `dinov3-damage` | Yes | Yes, with `post` and `pre` imagery | Not on dev, where the 8 GiB step limit stops it |
-| `building-damage` | `nepal-flood-damage` (dev only) | Yes | No, it lacks a batch runtime | No |
-| `buildings` | `dinov3s-buildings` | Yes | Yes | Yes |
-| `buildings` | `sklearn-rgb-segmentation`, the test model `test.py` registers | Yes | Yes | Yes |
+| `roads` | `chesapeake-rsc-v2` | Yes | Yes | Yes |
+| `solid-waste` | `yolo-swag-waste-grid-segmentation` | Yes | Yes | Yes |
+| `trees` | `bogota-trees` | Yes | Yes | No, prediction only |
+| `water-tanks` | `bogota-tanks` | Yes | Yes | No, prediction only |
+| `sports-pitches` | `bogota-pitches` | Yes | Yes | No, prediction only |
 
-The standard training run uses `deepforest-tree` in Freetown (around -13.298, 8.494, zoom 20), labels from OSM `natural=tree`, and `model_name` `qa-freetown-trees-test`, which belongs to the QA test account.
+The table gives each model's `name`. `base_model_stac_id` takes its `stac_item_id` from `GET /base-models/`, which can differ.
+
+The standard training run uses `dinov3-convnext-buildings` in Freetown (around -13.298, 8.494, zoom 19), labels from OSM `building=*`, and `model_name` `qa-freetown-buildings-test`, which belongs to the QA test account.
 
 ## After the checks
 
-An operator runs `python manage.py check_stac_drift` in the API container, which reports that the database and STAC agree.
+An operator runs `python manage.py check_stac_drift` in the API container. It passes when it exits 0 and prints `no drift`.
 
-Dev keeps its test items, so `qa-freetown-trees-test` gains a version per run. On staging and production, clean up in this order:
+Dev keeps its test items, so `qa-freetown-buildings-test` gains a version per run. On staging and production, the test items are removed in this order:
 
 | Order | Item | How |
 |---|---|---|

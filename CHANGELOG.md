@@ -1,3 +1,102 @@
+## v3.2.0 (2026-12-16)
+
+### Feat
+
+- show base model fine-tuning defaults in model details
+- keep the mapping area in shared Try fAIr links
+- show who made each model and a compact Details button in the picker
+- mark archived models in the model picker
+- add an endpoint to retire base models
+- **try-fair**: redesign the Parameters panel with Resolution and Confidence presets
+- **try-fair**: start each model at its recommended zoom and bound zoom by its range
+- **try-fair**: pin the swipe labels to the map's top corners
+- **try-fair**: remove recommended zoom from model details
+- **try-fair**: open a model's sample area from its details
+- **try-fair**: apply Advanced Settings together
+- **try-fair**: start every model at Mid resolution
+- **try-fair**: choose imagery for optional model inputs
+- **datasets**: accept labels with the class in several properties
+- **model-picker**: update label logic to prioritize category over keywords
+- **validation**: add slug field to search functionality in ValidationProjectAdmin
+- **validation**: implement slug field for ValidationProject and update related endpoints
+- **validation**: add class_map to ValidationProject and update related serializers and tasks
+- **validation**: add validation feature in api
+
+### Fix
+
+- open Advanced links to unpinned models with the model selected
+- defer dev auto-deploy while the worker runs a task
+- keep the Try fAIr grid clear of the side panel on desktop
+- give the model card Details button a neutral style
+- make the model card Details button match Apply
+- credit the producer on sample model cards
+- tidy the model byline in the picker and details
+- keep the navbar logo from shrinking into the page title
+- name icon-only map and Try fAIr buttons
+- close prediction history on Escape
+- leave prediction history out of the user-state list
+- draw road predictions as lines, not filled shapes
+- hide local models of archived base models from the public
+- **try-fair**: start local models at their tuned inference values
+- count 640 px as tablet in useScreenSize
+- **deps**: bump django to 6.0.11
+- **pr**: add pretrained source in the field in model card
+- **bump**: bump fair py ops in fair
+- **modelcard**: fix model card details to show the basemodel metrics
+- **stac**: fix fair public stac url and the dataset link to frontend
+- **add**: split area to map
+- **map-request**: update output types handling in ResultInfoCard
+- **compare**: compare the results with each other
+- **tilesize**: add dynamic tilesize to dataset
+- **cancel**: add dataset cancel option in build
+- **model**: model details card to display all training info
+- **docs**: fixes docs with the latest model development
+- **map**: add map details of split
+- **test**: add intial test to redirect into building model
+- **dev**: add support for dev token in ui for local developmet
+- **icons**: fix icons for other categories and model picker
+- **category**: fix default category selection and point polygon
+- **validate**: fix validate project with support for offline
+- **validation**: improve error handling for class_map and enforce text class requirements
+- **bump**: parquet and pmtiles
+- **validation**: added source ids mutiple
+- **chart**: bump chart to 3.1.5
+
+## v3.1.5 (2026-11-19)
+
+### Feat
+
+- **feedback**: implement saved history and active prediction validation
+- **feedback**: enhance feedback features and UI components
+
+### Fix
+
+- **faq**: fixes faq question answers
+
+## v3.1.4 (2026-11-19)
+
+### Fix
+
+- **funders**: add funder logo and public private
+- **logo**: migrate favicon to latest fAIr logo
+- **chart**: bumps the chart version to 3.1.3
+
+## v3.1.3 (2026-11-18)
+
+### Fix
+
+- **static**: fix the static files in admin
+- **restore**: restore the previous mapping and remove debug map running in prod
+- **test**: fix test cases backend
+
+## v3.1.2 (2026-11-17)
+
+### Fix
+
+- **qa**: fix al the issues raised in qa
+- **run**: add run failure reason track with logs
+- **qa**: fixes cancell status after qa and tiny tooltip
+
 ## v3.1.1 (2026-11-16)
 
 ### Fix

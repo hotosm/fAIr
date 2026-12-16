@@ -1,12 +1,20 @@
 import { TryFairMapOutputType } from "@/enums";
 import { errorMessages } from "@/constants";
 import { MapComponent, ZoomControls } from "@/components/map";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { showErrorToast } from "@/utils";
 import { BBOX } from "@/types";
 import { Spinner } from "@/components/ui/spinner";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
+import {
+  SWIPE_LABEL_INSET,
+  TryFairSwipe,
+} from "@/features/try-fair/components/map/try-fair-swipe";
+import {
+  getSecondaryImagery,
+  inputLabel,
+} from "@/features/try-fair/utils/common";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { useQuery } from "@tanstack/react-query";
@@ -64,6 +72,13 @@ const bboxFromFeatureCollection = (
   return [west, south, east, north];
 };
 
+/** The result's features once loaded, else `fallback`; a request over a whole scene can find a small result. */
+export const resultFitBox = (
+  predictions: GeoJSON.FeatureCollection | null,
+  fallback: BBOX | null,
+): BBOX | null =>
+  (predictions && bboxFromFeatureCollection(predictions)) ?? fallback;
+
 export const MapRequestResultMap = ({
   geojsonUrl,
   imageryUrl,
@@ -71,6 +86,7 @@ export const MapRequestResultMap = ({
   bounds,
   gridZoom,
   modelStacId,
+  inputImagery,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -78,6 +94,7 @@ export const MapRequestResultMap = ({
   bounds: BBOX | null;
   gridZoom?: number;
   modelStacId: string;
+  inputImagery?: Record<string, string>;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const { mapContainerRef, map } = useMapInstance(false, false);
@@ -120,20 +137,29 @@ export const MapRequestResultMap = ({
     return bboxFromFeatureCollection(predictions);
   }, [bounds, predictions]);
 
-  // Center on the result bounds instantly — no fly-in.
-  useEffect(() => {
-    if (!map || !effectiveBounds) return;
+  // An empty imageUri keeps the preview's pre-imagery out, so the swipe shows what the request sent.
+  const [secondaryImagery] = modelItem
+    ? getSecondaryImagery(modelItem, "", inputImagery)
+    : [];
+
+  const fitBox = useMemo(
+    () => resultFitBox(predictions, effectiveBounds),
+    [predictions, effectiveBounds],
+  );
+
+  const fitToResult = useCallback(() => {
+    if (!map || !fitBox) return;
     map.resize();
-    map.fitBounds(
-      [
-        effectiveBounds[0],
-        effectiveBounds[1],
-        effectiveBounds[2],
-        effectiveBounds[3],
-      ],
-      { padding: 20, duration: 0, animate: false, essential: true },
-    );
-  }, [map, effectiveBounds]);
+    map.fitBounds([fitBox[0], fitBox[1], fitBox[2], fitBox[3]], {
+      padding: 20,
+      maxZoom: 18,
+      duration: 0,
+      animate: false,
+      essential: true,
+    });
+  }, [map, fitBox]);
+
+  useEffect(fitToResult, [fitToResult]);
 
   return (
     <div className="relative h-full w-full">
@@ -142,6 +168,7 @@ export const MapRequestResultMap = ({
         basemaps
         zoomControls={false}
         tileServiceURL={imageryUrl}
+        onTileServiceFitToBounds={fitToResult}
         mapContainerRef={mapContainerRef}
         map={map}
       >
@@ -160,6 +187,25 @@ export const MapRequestResultMap = ({
             </div>
           </div>
         )}
+
+        <TryFairSwipe
+          map={map}
+          preImageryUrl={secondaryImagery?.url}
+          predictions={predictions}
+          predictionBBox={effectiveBounds}
+          predictionGridZoom={gridZoom}
+          outputType={outputType}
+          classStyle={classStyle}
+          labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
+          labels={
+            secondaryImagery && modelItem
+              ? [
+                  inputLabel(secondaryImagery.input),
+                  inputLabel(modelItem.properties["mlm:input"][0]),
+                ]
+              : undefined
+          }
+        />
 
         <TryFairPredictionsLayer
           map={map}

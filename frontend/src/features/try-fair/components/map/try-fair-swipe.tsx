@@ -1,4 +1,4 @@
-import maplibregl, { Map } from "maplibre-gl";
+import { Map } from "maplibre-gl";
 import {
   KeyboardEvent,
   PointerEvent,
@@ -6,7 +6,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { TileServiceType } from "@/enums";
 import { TryFairMapOutputType } from "@/enums/try-fair";
+import {
+  extractTileJSONURL,
+  getTileServerTypeFromURL,
+  OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN,
+} from "@/utils";
 import { BBOX } from "@/types";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -14,10 +20,13 @@ import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-class
 const MIN_DIVIDER_PERCENT = 5;
 const MAX_DIVIDER_PERCENT = 95;
 const KEYBOARD_STEP_PERCENT = 5;
-// Sits in the map corners above the sidebar and controls; hidden once the divider covers its side.
-const CORNER_LABEL =
-  "absolute top-0.5 z-[4] rounded bg-black/60 px-1.5 py-0.5 text-[9px] leading-none font-semibold uppercase tracking-wide text-white pointer-events-none";
-const LABEL_HIDE_PERCENT = 8;
+// Swipe labels clear the phone's Mode/Menu chips and the desktop panel over the map (16 px in, 300 px wide).
+export const SWIPE_LABEL_INSET = {
+  phone: { top: 60, left: 12 },
+  desktop: { top: 20, left: 332 },
+};
+const SIDE_LABEL =
+  "absolute max-w-56 truncate rounded bg-black/60 px-2 py-1 text-xs font-semibold text-white";
 
 type TryFairSwipeProps = {
   map: Map | null;
@@ -27,15 +36,29 @@ type TryFairSwipeProps = {
   predictionGridZoom?: number;
   outputType: TryFairMapOutputType;
   classStyle?: PredictionClassStyle | null;
+  labels?: [string, string];
+  /** Top offset of both labels and left offset of the left label, in px, to clear controls over the map. */
+  labelInset?: { top: number; left: number };
+};
+
+// OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
+const rasterSource = (imageryUrl: string) => {
+  if (OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(imageryUrl)) {
+    return { url: extractTileJSONURL(imageryUrl) };
+  }
+  if (getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON) {
+    return { url: imageryUrl };
+  }
+  return { tiles: [imageryUrl] };
 };
 
 const clampDivider = (percent: number) =>
   Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, percent));
 
 /**
- * Pre/post swipe for models that declare `fair:preview.pre_imagery`: a
- * non-interactive map of the pre imagery, synced to the main map and clipped
- * left of a draggable divider.
+ * Pre/post swipe for models that declare `fair:preview.pre_imagery`, or
+ * another result being compared: a non-interactive map of that imagery, synced
+ * to the main map and clipped left of a draggable divider.
  */
 export const TryFairSwipe = ({
   map,
@@ -45,6 +68,8 @@ export const TryFairSwipe = ({
   predictionGridZoom,
   outputType,
   classStyle,
+  labels: [leftLabel, rightLabel] = ["Pre", "Post"],
+  labelInset = SWIPE_LABEL_INSET.phone,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -52,12 +77,16 @@ export const TryFairSwipe = ({
 
   useEffect(() => {
     if (!map || !preImageryUrl || !containerRef.current) return;
-    const createdMap = new maplibregl.Map({
+    const createdMap = new Map({
       container: containerRef.current,
       style: {
         version: 8,
         sources: {
-          pre: { type: "raster", tiles: [preImageryUrl], tileSize: 256 },
+          pre: {
+            type: "raster",
+            ...rasterSource(preImageryUrl),
+            tileSize: 256,
+          },
         },
         layers: [{ id: "pre", type: "raster", source: "pre" }],
       },
@@ -132,20 +161,25 @@ export const TryFairSwipe = ({
         outputType={outputType}
         classStyle={classStyle}
       />
-      <span
-        className={`${CORNER_LABEL} left-0.5`}
-        style={{ opacity: dividerPercent > LABEL_HIDE_PERCENT ? 1 : 0 }}
+      <div
+        className="absolute inset-0 z-[4] pointer-events-none"
+        style={{ clipPath: `inset(0 ${100 - dividerPercent}% 0 0)` }}
       >
-        Pre
-      </span>
-      <span
-        className={`${CORNER_LABEL} right-0.5`}
-        style={{
-          opacity: dividerPercent < 100 - LABEL_HIDE_PERCENT ? 1 : 0,
-        }}
+        <span className={SIDE_LABEL} style={labelInset}>
+          {leftLabel}
+        </span>
+      </div>
+      <div
+        className="absolute inset-0 z-[4] pointer-events-none"
+        style={{ clipPath: `inset(0 0 0 ${dividerPercent}%)` }}
       >
-        Post
-      </span>
+        <span
+          className={`${SIDE_LABEL} right-14`}
+          style={{ top: labelInset.top }}
+        >
+          {rightLabel}
+        </span>
+      </div>
       <div
         className="absolute top-0 bottom-0 z-[4]"
         style={{ left: `${dividerPercent}%`, transform: "translateX(-50%)" }}
@@ -153,12 +187,16 @@ export const TryFairSwipe = ({
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
         <button
           type="button"
-          aria-label="Drag to compare pre and post imagery"
+          role="slider"
+          aria-label={`Drag to compare ${leftLabel} and ${rightLabel}`}
+          aria-valuemin={MIN_DIVIDER_PERCENT}
+          aria-valuemax={MAX_DIVIDER_PERCENT}
+          aria-valuenow={Math.round(dividerPercent)}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onKeyDown={handleKeyDown}
           style={{ touchAction: "none" }}
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg"
+          className="absolute top-1/2 left-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           <span className="text-xs">&#8660;</span>
         </button>

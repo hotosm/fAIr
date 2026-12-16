@@ -1,9 +1,5 @@
 import { createPortal } from "react-dom";
-import {
-  SwitchSampleDialog,
-  shouldShowSwitchWarning,
-} from "@/features/try-fair/components/model-picker/switch-sample-dialog";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   useGetAllAPIBaseModels,
   useGetAllAPILocalModels,
@@ -11,14 +7,16 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import {
   RadioDot,
+  ArchivedModelBadge,
   ExperimentalModelBadge,
+  PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import useScreenSize from "@/hooks/use-screen-size";
 import { SearchIcon } from "@/components/ui/icons/search-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { DropDown } from "@/components/ui/dropdown";
 import { ToolTip } from "@/components/ui/tooltip";
-import { DropdownPlacement, ModelType } from "@/enums";
+import { DropdownPlacement, ToolTipPlacement } from "@/enums";
 import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
@@ -29,7 +27,11 @@ import {
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
-import { formatRuns } from "@/features/try-fair/components/model-picker/model-usage";
+import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
+import {
+  formatMadeBy,
+  formatRuns,
+} from "@/features/try-fair/components/model-picker/model-usage";
 
 type ModelSource = "base" | "local";
 
@@ -38,7 +40,7 @@ const MODEL_SOURCE_LABELS: Record<ModelSource, string> = {
   local: "Local Models",
 };
 
-const ITEMS_PER_PAGE = 3;
+const ITEMS_PER_PAGE = 9;
 
 type AdvancedModelPickerProps = {
   selectedModel: BaseModelStacItem | null;
@@ -85,36 +87,36 @@ type AdvancedModelPickerContentProps = {
   onFeatureChange?: (slug: string) => void;
   /** Closes the picker once a model has been applied. */
   onClose?: () => void;
+  onGoToArea?: (area: EvaluationArea) => void;
+  /** Opens a model on its sample area, with the sample imagery. */
+  onViewSample?: (model: BaseModelStacItem) => void;
 };
 
 /**
  * Changing the feature is held here as temporary state and never picks a
  * model: the new feature's list starts unselected and nothing on the page
  * changes until the user clicks a model. Clicking a model applies it (with
- * the feature, after the Samples warning) and closes the picker. Closing
- * without clicking one keeps the model selected before the picker opened;
- * the picker is unmounted when closed, so every opening starts fresh.
+ * the feature) and closes the picker. Closing without clicking one keeps the
+ * model selected before the picker opened; the picker is unmounted when
+ * closed, so every opening starts fresh.
  */
 export const AdvancedModelPickerContent = ({
   feature,
   onSelect,
   onFeatureChange,
   onClose,
+  onGoToArea,
+  onViewSample,
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const { onDropdownHide, dropdownRef } = useDropdownMenu();
   const { isSmallViewport } = useScreenSize();
-  const { selectedModelId, modelId, setSelectedModelId, mode } =
-    useTryFairParams();
+  const { selectedModelId, modelId, setSelectedModelId } = useTryFairParams();
   const activeModelId = selectedModelId ?? modelId;
   // Model whose details dialog is open.
   const [detailsModel, setDetailsModel] = useState<APIBaseModelItem | null>(
-    null,
-  );
-  // Model waiting on the Samples-mode warning before it is applied.
-  const [pendingModel, setPendingModel] = useState<APIBaseModelItem | null>(
     null,
   );
 
@@ -142,6 +144,26 @@ export const AdvancedModelPickerContent = ({
   const { data: localModelsData, isLoading: localLoading } =
     useGetAllAPILocalModels(effectiveFeatureSlug);
 
+  const sourceChosen = useRef(false);
+  useEffect(() => {
+    if (sourceChosen.current || baseLoading || localLoading) return;
+    sourceChosen.current = true;
+    const isActive = (model: APIBaseModelItem) =>
+      model.stac_item_id === activeModelId;
+    if (
+      localModelsData?.results.some(isActive) &&
+      !baseModelsData?.results.some(isActive)
+    ) {
+      setSource("local");
+    }
+  }, [
+    baseLoading,
+    localLoading,
+    baseModelsData,
+    localModelsData,
+    activeModelId,
+  ]);
+
   const models = useMemo(() => {
     const raw =
       source === "base"
@@ -158,6 +180,36 @@ export const AdvancedModelPickerContent = ({
   // Reset page when source or search changes
   const totalPages = Math.max(1, Math.ceil(models.length / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages - 1);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const goToPage = (next: number, fromBottom: boolean) => {
+    setPage(Math.min(totalPages - 1, Math.max(0, next)));
+    if (fromBottom) toolbarRef.current?.scrollIntoView({ block: "start" });
+  };
+  const renderPager = (fromBottom: boolean) => (
+    <div className="flex items-center gap-2 text-sm text-grey shrink-0">
+      <span>
+        {startIdx}-{endIdx} of {models.length}
+      </span>
+      <button
+        type="button"
+        aria-label="Previous page"
+        disabled={safePage === 0}
+        onClick={() => goToPage(safePage - 1, fromBottom)}
+        className="p-1 rounded hover:bg-light-gray disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+      >
+        <ChevronDownIcon className="size-3 rotate-90" />
+      </button>
+      <button
+        type="button"
+        aria-label="Next page"
+        disabled={safePage >= totalPages - 1}
+        onClick={() => goToPage(safePage + 1, fromBottom)}
+        className="p-1 rounded hover:bg-light-gray disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+      >
+        <ChevronDownIcon className="size-3 -rotate-90" />
+      </button>
+    </div>
+  );
   const pageModels = models.slice(
     safePage * ITEMS_PER_PAGE,
     (safePage + 1) * ITEMS_PER_PAGE,
@@ -170,11 +222,9 @@ export const AdvancedModelPickerContent = ({
 
   // The committed model is highlighted only while browsing its feature; a
   // newly chosen feature starts with no model selected.
-  const highlightedModelId =
-    pendingModel?.stac_item_id ?? (isFeatureChanged ? null : activeModelId);
+  const highlightedModelId = isFeatureChanged ? null : activeModelId;
 
   const applyModel = (item: APIBaseModelItem) => {
-    setPendingModel(null);
     if (!item.stac) return;
     onSelect(item.stac);
     setSelectedModelId(item.stac_item_id);
@@ -184,11 +234,7 @@ export const AdvancedModelPickerContent = ({
 
   const handleSelectModel = (item: APIBaseModelItem) => {
     if (item.stac_item_id === activeModelId && !isFeatureChanged) return;
-    if (mode === ModelType.DEMO && shouldShowSwitchWarning()) {
-      setPendingModel(item);
-    } else {
-      applyModel(item);
-    }
+    applyModel(item);
   };
 
   const handleFeatureSelect = (slug: string) => {
@@ -227,16 +273,27 @@ export const AdvancedModelPickerContent = ({
               setDetailsModel(null);
               handleSelectModel(model);
             }}
+            onGoToArea={
+              onGoToArea &&
+              ((model, area) => {
+                setDetailsModel(null);
+                applyModel(model);
+                onGoToArea(area);
+              })
+            }
+            onViewSample={
+              onViewSample &&
+              ((model) => {
+                if (!model.stac) return;
+                setDetailsModel(null);
+                onViewSample(model.stac);
+                if (isFeatureChanged) onFeatureChange?.(effectiveFeatureSlug);
+                onClose?.();
+              })
+            }
           />,
           document.body,
         )}
-      {pendingModel && (
-        <SwitchSampleDialog
-          message="Changing the feature or model in Samples mode will switch your imagery and map location to the selected sample’s imagery location and clear your current progress. You can restore saved predictions from History."
-          onCancel={() => setPendingModel(null)}
-          onConfirm={() => applyModel(pendingModel)}
-        />
-      )}
       {/* Phones: feature dropdown above a one-column model list. Wider
           screens: feature list beside a model grid. */}
       <div className="flex flex-1 flex-col gap-4 sm:flex-row">
@@ -259,7 +316,7 @@ export const AdvancedModelPickerContent = ({
         <div className="flex-1 space-y-4">
           <p className="text-xs pb-2">Models</p>
           {/* Toolbar */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
             {/* Search */}
             <div className="flex w-full items-center gap-2 border border-gray-border rounded-lg px-3 py-2 bg-white flex-shrink-0 sm:w-auto">
               <SearchIcon className="size-4 text-grey" />
@@ -310,28 +367,7 @@ export const AdvancedModelPickerContent = ({
             {/* Spacer */}
             <div className="flex-1" />
 
-            {/* Pagination */}
-            <div className="flex items-center gap-2 text-sm text-grey shrink-0">
-              <span>
-                {startIdx}-{endIdx} of {models.length}
-              </span>
-              <button
-                type="button"
-                disabled={safePage === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="p-1 rounded hover:bg-light-gray disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronDownIcon className="size-3 rotate-90" />
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                className="p-1 rounded hover:bg-light-gray disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronDownIcon className="size-3 -rotate-90" />
-              </button>
-            </div>
+            {renderPager(false)}
           </div>
           {/* Model cards */}
           {isLoading ? (
@@ -353,15 +389,16 @@ export const AdvancedModelPickerContent = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {pageModels.map((model) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
+                const madeBy = formatMadeBy(model);
                 return (
-                  // "View details" sits over the card's corner as a sibling:
+                  // "Details" sits over the card's corner as a sibling:
                   // a button can't contain another button.
                   <div key={model.id} className="relative">
                     <button
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => handleSelectModel(model)}
-                      className={`relative w-full text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
+                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
                         isSelected ? "border-primary border-2 " : ""
                       }`}
                     >
@@ -370,20 +407,23 @@ export const AdvancedModelPickerContent = ({
                           <p className="text-dark font-bold text-sm leading-tight truncate">
                             {model.stac.properties.title}
                           </p>
-                          <p className="text-grey text-xs mt-0.5">
+                          <p className="text-grey text-xs mt-0.5 break-words">
                             ID: {model.id} ·{" "}
                             <span className="whitespace-nowrap">
                               {formatRuns(model)}
                             </span>
+                            {madeBy && <> · by {madeBy}</>}
                           </p>
                         </div>
                         <RadioDot selected={isSelected} />
                       </div>
-                      <ExperimentalModelBadge
-                        category={model.stac.properties["fair:category"]}
-                      />
-                      {/* Right side left free for "View details". */}
-                      <div className="mt-3 flex items-center gap-2 pr-20">
+                      <div>
+                        <ExperimentalModelBadge
+                          category={model.stac.properties["fair:category"]}
+                        />
+                      </div>
+                      {/* Right side left free for "Details". */}
+                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-20">
                         <div className="flex items-center gap-1 text-grey text-xs">
                           <StarredIcon />
                           <span>({model.star_count})</span>
@@ -391,25 +431,43 @@ export const AdvancedModelPickerContent = ({
                         {model.is_pinned && (
                           <ToolTip
                             content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
+                            placement={
+                              isSmallViewport
+                                ? ToolTipPlacement.BOTTOM
+                                : ToolTipPlacement.TOP
+                            }
                           >
                             <span className="inline-flex items-center rounded border border-primary bg-secondary px-2 py-0.5 text-[10px] font-semibold leading-tight text-primary">
                               Pinned
                             </span>
                           </ToolTip>
                         )}
+                        <PrivateModelBadge
+                          visibility={model.visibility}
+                          className="text-[10px]"
+                        />
+                        <ArchivedModelBadge
+                          status={model.status}
+                          className="text-[10px]"
+                        />
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-3 right-3 text-xs font-medium text-dark underline hover:text-primary"
+                      className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:border-primary [@media(hover:hover)]:hover:text-primary"
                     >
-                      View details
+                      Details
                     </button>
                   </div>
                 );
               })}
+            </div>
+          )}
+          {isSmallViewport && (
+            <div className="flex justify-end pb-16">
+              {totalPages > 1 && renderPager(true)}
             </div>
           )}
         </div>

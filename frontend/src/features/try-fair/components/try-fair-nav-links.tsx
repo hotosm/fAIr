@@ -41,6 +41,7 @@ export const StartMappingNavlinks: React.FC = () => {
         <button
           type="button"
           id={APP_TOUR_IDS.TRY_FAIR_SHARE_BUTTON}
+          aria-label="Share"
           onClick={share}
           className="flex items-center hover:text-gray-900 transition-colors text-inherit font-inherit cursor-pointer"
         >

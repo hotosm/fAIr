@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from accounts.permissions import IsOwnerOrAdmin, is_admin
 
 from .models import UserState
-from .serializers import UserStateSerializer
+from .serializers import UserStateSerializer, UserStateSummarySerializer
 
 # Room for the request envelope around `state`.
 BODY_OVERHEAD_BYTES = 1024
@@ -34,7 +34,10 @@ _STATE_EXAMPLE = OpenApiExample(
 
 @extend_schema_view(
     list=extend_schema(
-        description="List the caller's saved states, newest first; admins see every user's."
+        description=(
+            "List the caller's saved states, newest first, without `state.prediction_history`; "
+            "admins see every user's."
+        ),
     ),
     create=extend_schema(
         description=(
@@ -64,6 +67,11 @@ class UserStateViewSet(viewsets.ModelViewSet):
         max_body_bytes = settings.USER_STATE_MAX_BYTES + BODY_OVERHEAD_BYTES
         if int(request.META.get("CONTENT_LENGTH") or 0) > max_body_bytes:
             raise ValidationError(f"Request body must be at most {max_body_bytes} bytes.")
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return UserStateSummarySerializer
+        return super().get_serializer_class()
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):

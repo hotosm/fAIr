@@ -9,12 +9,11 @@ import { ButtonVariant, TryFairMapOutputType } from "@/enums";
 import { getImageryTileJSONUrl } from "@/features/try-fair/api/hot-imagery";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
-import { OUTPUT_TYPES } from "@/features/try-fair/utils/common";
-
-/** Output types available in the map-request result view (choropleth excluded). */
-const MAP_REQUEST_OUTPUT_TYPES = OUTPUT_TYPES.filter(
-  ({ type }) => type !== TryFairMapOutputType.CLUSTER,
-);
+import {
+  featureDisplayName,
+  outputTypesFor,
+} from "@/features/try-fair/utils/common";
+import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { MapRequestResultMap } from "@/features/user-profile/components/map-requests/map-request-result-map";
 import { useGetSinglePrediction } from "@/features/user-profile/hooks/use-predictions";
 import {
@@ -42,6 +41,7 @@ const ResultInfoCard = ({
   imageryLink,
   featureMapped,
   modelName,
+  modelStacId,
   outputType,
   onOutputTypeChange,
   zoom,
@@ -53,6 +53,7 @@ const ResultInfoCard = ({
   imageryLink: string;
   featureMapped: string;
   modelName: string;
+  modelStacId: string;
   outputType: TryFairMapOutputType;
   onOutputTypeChange: (type: TryFairMapOutputType) => void;
   zoom: TOfflinePrediction["zoom"];
@@ -61,6 +62,10 @@ const ResultInfoCard = ({
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
+  const { data: modelItem } = useStacModelItem(modelStacId);
+  const outputTypes = outputTypesFor(modelItem).filter(
+    ({ type }) => type !== TryFairMapOutputType.CLUSTER,
+  );
 
   const copyImageryLink = async () => {
     try {
@@ -80,7 +85,10 @@ const ResultInfoCard = ({
     >
       <div className="flex items-stretch overflow-hidden rounded-lg border border-[#687075] bg-gray-white">
         <div className="flex flex-1 min-w-0 items-center gap-2 pl-2.5 pr-2 py-2">
-          <p className="flex-1 min-w-0 truncate text-xs font-semibold capitalize leading-tight text-dark">
+          <p
+            className="flex-1 min-w-0 truncate text-xs font-semibold leading-tight text-dark"
+            title={imageryName}
+          >
             {imageryName}
           </p>
         </div>
@@ -105,7 +113,7 @@ const ResultInfoCard = ({
 
       <div>
         <p className="text-dark text-xs mb-2">Feature Mapped</p>
-        <div className="flex items-center gap-2 rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs capitalize text-dark">
+        <div className="flex items-center gap-2 rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs text-dark">
           {featureMapped}
         </div>
       </div>
@@ -135,7 +143,7 @@ const ResultInfoCard = ({
       <div className="border-t border-gray-border pt-4">
         <p className="text-dark text-xs mb-2">Map Output</p>
         <div className="flex items-center gap-2">
-          {MAP_REQUEST_OUTPUT_TYPES.map(({ type, label, icon }) => (
+          {outputTypes.map(({ type, label, icon }) => (
             <button
               key={type}
               type="button"
@@ -224,6 +232,14 @@ export const MapRequestResultPage = () => {
   const oamItemId =
     prediction?.image_uri?.match(/\/items\/([^/?]+)/)?.[1] ?? null;
   const { item: oamItem } = useOAMItem(oamItemId);
+  const imageryName =
+    oamItem?.title ||
+    (prediction?.image_uri?.startsWith("https://tiles.openaerialmap.org/")
+      ? "OpenAerialMap imagery"
+      : "Custom imagery");
+  const featureMapped = prediction?.category
+    ? featureDisplayName(prediction.category)
+    : "-";
 
   if (isPending) {
     return (
@@ -282,6 +298,7 @@ export const MapRequestResultPage = () => {
               bounds={bounds}
               gridZoom={prediction.zoom}
               modelStacId={prediction.local_model_stac_id}
+              inputImagery={prediction.imagery}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
@@ -292,10 +309,11 @@ export const MapRequestResultPage = () => {
           {!isSmallViewport && (
             <div className="absolute top-4 left-4 z-10">
               <ResultInfoCard
-                imageryName={oamItem?.title || "Custom Imagery"}
+                imageryName={imageryName}
                 imageryLink={prediction.image_uri ?? ""}
-                featureMapped={prediction?.category ?? "-"}
+                featureMapped={featureMapped}
                 modelName={getModelUsed(prediction)}
+                modelStacId={prediction.local_model_stac_id}
                 outputType={outputType}
                 onOutputTypeChange={setOutputType}
                 zoom={prediction.zoom}
@@ -310,10 +328,11 @@ export const MapRequestResultPage = () => {
             <div className="relative">
               <MapBottomSheet label="Map request details">
                 <ResultInfoCard
-                  imageryName={oamItem?.title || "Custom Imagery"}
+                  imageryName={imageryName}
                   imageryLink={prediction.image_uri ?? ""}
-                  featureMapped={prediction?.category ?? ""}
+                  featureMapped={featureMapped}
                   modelName={getModelUsed(prediction)}
+                  modelStacId={prediction.local_model_stac_id}
                   outputType={outputType}
                   onOutputTypeChange={setOutputType}
                   zoom={prediction.zoom}

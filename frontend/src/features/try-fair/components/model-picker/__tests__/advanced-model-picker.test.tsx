@@ -9,10 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { AdvancedModelPickerContent } from "@/features/try-fair/components/model-picker/advanced-model-picker-dialog";
-import { ModelType } from "@/enums";
 
 const params = vi.hoisted(() => ({
-  mode: "demo",
   selectedModelId: "buildings-1" as string | null,
   modelId: "buildings-1",
   setSelectedModelId: vi.fn(),
@@ -32,7 +30,9 @@ vi.mock("@/components/ui/dialog", () => ({
     </div>
   ),
 }));
-const model = (id: string, isPinned = false) => ({
+const model = (id: string, isPinned = false, visibility = "public") => ({
+  visibility,
+  status: "active",
   is_pinned: isPinned,
   id,
   name: id,
@@ -40,8 +40,12 @@ const model = (id: string, isPinned = false) => ({
   star_count: 0,
   stac: { id, properties: { title: id, "fair:category": "buildings" } },
 });
-const buildings = [model("buildings-1", true), model("buildings-2")];
+const buildings = [
+  model("buildings-1", true),
+  model("buildings-2", false, "private"),
+];
 const trees = [model("trees-1", true)];
+const localBuildings = [model("local-buildings-1")];
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetAPIBaseModels: () => ({ data: { results: [] }, isPending: false }),
   useGetAPILocalModels: () => ({ data: { results: [] }, isPending: false }),
@@ -58,17 +62,24 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
     isLoading: false,
     isPending: false,
   }),
-  useGetAllAPILocalModels: () => ({
-    data: { results: [] },
+  useGetAllAPILocalModels: (slug: string) => ({
+    data: { results: slug === "buildings" ? localBuildings : [] },
     isLoading: false,
     isPending: false,
   }),
 }));
 
 beforeEach(() => {
-  params.mode = ModelType.DEMO;
   params.selectedModelId = "buildings-1";
   trees[0].is_pinned = true;
+  buildings[1].status = "active";
+  delete (trees[0].stac.properties as Record<string, unknown>).providers;
+  delete (localBuildings[0] as Record<string, unknown>).user;
+  delete (localBuildings[0].stac.properties as Record<string, unknown>)
+    .providers;
+  delete (localBuildings[0].stac as Record<string, unknown>).assets;
+  delete (buildings[1].stac.properties as Record<string, unknown>).providers;
+  delete (buildings[1] as Record<string, unknown>).user;
   params.setSelectedModelId.mockClear();
   localStorage.clear();
 });
@@ -81,27 +92,64 @@ function setup() {
   const onSelect = vi.fn();
   const onFeatureChange = vi.fn();
   const onClose = vi.fn();
+  const onViewSample = vi.fn();
   render(
     <AdvancedModelPickerContent
       feature="buildings"
       onSelect={onSelect}
       onFeatureChange={onFeatureChange}
       onClose={onClose}
+      onViewSample={onViewSample}
     />,
   );
-  return { onSelect, onFeatureChange, onClose };
+  return { onSelect, onFeatureChange, onClose, onViewSample };
 }
 
 const card = (name: string) =>
   screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("advanced model picker", () => {
+  it("repeats the pager below the list on phones and scrolls back up from it", () => {
+    const width = window.innerWidth;
+    buildings.push(
+      ...Array.from({ length: 10 }, (_, i) => model(`buildings-extra-${i}`)),
+    );
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    Object.defineProperty(window, "innerWidth", {
+      value: 390,
+      configurable: true,
+    });
+    try {
+      setup();
+      const nextButtons = screen.getAllByRole("button", { name: "Next page" });
+      expect(nextButtons).toHaveLength(2);
+
+      fireEvent.click(nextButtons[1]);
+
+      expect(screen.getAllByText("10-12 of 12")).toHaveLength(2);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      buildings.splice(2);
+      Object.defineProperty(window, "innerWidth", {
+        value: width,
+        configurable: true,
+      });
+    }
+  });
+
   it("opens on the current model and applies nothing by itself", () => {
     const { onSelect, onClose } = setup();
     expect(card("buildings-1")).toHaveAttribute("aria-pressed", "true");
     expect(onSelect).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(params.setSelectedModelId).not.toHaveBeenCalled();
+  });
+
+  it("opens on the local models when the model in use is a local model", () => {
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(card("local-buildings-1")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not pick a model when the current one is missing", () => {
@@ -139,7 +187,6 @@ describe("advanced model picker", () => {
   });
 
   it("shows pinned and unpinned models with a badge only on pinned cards", () => {
-    params.mode = ModelType.IMAGERY;
     setup();
     const pinnedCard = card("buildings-1");
     const unpinnedCard = card("buildings-2");
@@ -152,75 +199,95 @@ describe("advanced model picker", () => {
     expect(within(unpinnedCard).queryByText("Pinned")).not.toBeInTheDocument();
   });
 
+  it("marks only private models as private, saying who can see them", () => {
+    setup();
+    const privateCard = card("buildings-2");
+    expect(within(privateCard).getByText("Private")).toBeInTheDocument();
+    expect(within(privateCard).getByText("Private")).toHaveAttribute(
+      "title",
+      "Only you can see this model.",
+    );
+    expect(
+      within(card("buildings-1")).queryByText("Private"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks only archived models as archived", () => {
+    buildings[1].status = "archived";
+    setup();
+    expect(
+      within(card("buildings-2")).getByText("Archived"),
+    ).toBeInTheDocument();
+    expect(
+      within(card("buildings-1")).queryByText("Archived"),
+    ).not.toBeInTheDocument();
+  });
+
   it.each([
     ["a model", false],
     ["a feature and model", true],
-  ])(
-    "in Samples mode, confirms then applies %s and closes",
-    (_, changeFeature) => {
-      const { onSelect, onFeatureChange, onClose } = setup();
-      if (changeFeature) {
-        fireEvent.click(screen.getByRole("button", { name: "Trees" }));
-      }
-      const expected = changeFeature ? trees[0] : buildings[1];
-      fireEvent.click(card(expected.id));
-      expect(screen.getByRole("dialog")).toHaveTextContent(
-        "imagery and map location",
-      );
-      expect(onSelect).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-      expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected.stac);
-      expect(params.setSelectedModelId).toHaveBeenCalledWith(
-        expected.stac_item_id,
-      );
-      if (changeFeature) expect(onFeatureChange).toHaveBeenCalledWith("trees");
-      else expect(onFeatureChange).not.toHaveBeenCalled();
-      expect(onClose).toHaveBeenCalledOnce();
-    },
-  );
-
-  it("keeps the previous model when the Samples warning is cancelled", () => {
+  ])("applies %s straight away and closes", (_, changeFeature) => {
     const { onSelect, onFeatureChange, onClose } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
-    fireEvent.click(card("trees-1"));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    if (changeFeature) {
+      fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    }
+    const expected = changeFeature ? trees[0] : buildings[1];
+    fireEvent.click(card(expected.id));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(onFeatureChange).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(params.setSelectedModelId).not.toHaveBeenCalled();
-  });
-
-  it("applies straight away in custom imagery mode", () => {
-    params.mode = ModelType.IMAGERY;
-    const { onSelect, onFeatureChange, onClose } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
-    fireEvent.click(card("trees-1"));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(trees[0].stac);
-    expect(onFeatureChange).toHaveBeenCalledWith("trees");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected.stac);
+    expect(params.setSelectedModelId).toHaveBeenCalledWith(
+      expected.stac_item_id,
+    );
+    if (changeFeature) expect(onFeatureChange).toHaveBeenCalledWith("trees");
+    else expect(onFeatureChange).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("remembers the warning opt-out for later changes", () => {
+  it("shows who made each model on its card", () => {
+    Object.assign(trees[0].stac.properties, {
+      providers: [
+        { name: "Facebook Research", roles: ["licensor"] },
+        { name: "HOTOSM", roles: ["producer"] },
+      ],
+    });
     setup();
-    fireEvent.click(card("buildings-2"));
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(localStorage.getItem("fair:skip-sample-switch-warning")).toBe(
-      "true",
-    );
-    cleanup();
-    const { onSelect } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Trees" }));
-    fireEvent.click(card("trees-1"));
-    expect(onSelect).toHaveBeenCalledWith(trees[0].stac);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/by HOTOSM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Facebook Research/)).not.toBeInTheDocument();
+  });
+
+  it("names the publisher of a model without a producer", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(screen.getByText(/by mapper/)).toBeInTheDocument();
+  });
+
+  it("names a publisher who is the only producer once", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    Object.assign(localBuildings[0].stac, { assets: {} });
+    Object.assign(localBuildings[0].stac.properties, {
+      providers: [{ name: "mapper", roles: ["producer"] }],
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of local-buildings-1" }),
+    );
+    const details = screen.getByRole("dialog");
+    const byline = within(details).getByText(
+      (_, element) => element?.textContent === "by mapper",
+    );
+    expect(byline.parentElement).toHaveTextContent("(0)");
+    expect(byline.parentElement).not.toHaveTextContent("local-buildings-1");
+    expect(details).not.toHaveTextContent("Published by");
   });
 
   it("opens a model's details and can use the model from there", () => {
-    params.mode = ModelType.IMAGERY;
     Object.assign(buildings[1].stac.properties, {
       providers: [
         { name: "Facebook Research", roles: ["licensor"] },
@@ -247,6 +314,8 @@ describe("advanced model picker", () => {
       "https://www.hotosm.org",
     );
     expect(details).not.toHaveTextContent("Facebook Research");
+    expect(details).toHaveTextContent("by HOTOSM");
+    expect(details).not.toHaveTextContent("Producer");
     expect(details).toHaveTextContent("Published by");
     expect(details).toHaveTextContent("kshitij");
 
@@ -255,8 +324,24 @@ describe("advanced model picker", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("opens the sample area of a model from another feature", () => {
+    const trees1 = trees[0].stac.properties as Record<string, unknown>;
+    trees1["fair:preview"] = { center: [85.1, 27.9], place: { name: "Bidur" } };
+    const { onSelect, onFeatureChange, onClose, onViewSample } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of trees-1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bidur" }));
+    delete trees1["fair:preview"];
+    expect(onViewSample).toHaveBeenCalledExactlyOnceWith(trees[0].stac);
+    expect(onFeatureChange).toHaveBeenCalledExactlyOnceWith("trees");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByText("Sample area")).not.toBeInTheDocument();
+  });
+
   it("marks the model already in use instead of offering it again", () => {
-    params.mode = ModelType.IMAGERY;
     setup();
     fireEvent.click(
       screen.getByRole("button", { name: "View details of buildings-1" }),

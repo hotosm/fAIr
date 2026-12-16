@@ -82,7 +82,7 @@ export const getTryFairGuidedTourSteps = (
   {
     selector: `#${APP_TOUR_IDS.TRY_FAIR_PARAMETERS}`,
     content:
-      "Adjust accuracy and size to explore how prediction output changes.",
+      "Adjust resolution and confidence to explore how prediction output changes.",
     position: isSmallViewport ? "top" : "right",
     styles: {
       popover: popoverStyle,

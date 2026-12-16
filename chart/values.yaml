@@ -22,11 +22,12 @@ serviceAccount:
 # -- Backend (Django API) configuration
 backend:
   command:
-    - gunicorn
-    - --bind=0.0.0.0:8000
-    - --workers=3
-    - --timeout=120
-    - config.wsgi:application
+    - sh
+    - -c
+    - >-
+      python manage.py collectstatic --noinput &&
+      exec gunicorn --bind=0.0.0.0:8000 --workers=3 --timeout=120
+      config.wsgi:application
 
   # -- Run the django_tasks worker (`manage.py db_worker`) as a sidecar
   djangoQ:
@@ -47,6 +48,7 @@ backend:
     # API_BASE_URL: "https://fair.example.com/api/v1"
     # ALLOWED_HOSTS: "fair.example.com"
     # FAIR_STAC_API_URL: "http://stac:8080"
+    # FAIR_STAC_PUBLIC_URL: "https://stac.fair.example.com"
     # FAIR_ZENML_STORE_URL: "http://zenml:8080"
     # BUCKET_NAME: "fair-data"
 

@@ -1,19 +1,21 @@
 import { useMutation } from "@tanstack/react-query";
-import { BaseModelStacItem, runPredict } from "@/features/try-fair/api/stac";
+import {
+  BaseModelStacItem,
+  runPredict,
+  waitForModel,
+} from "@/features/try-fair/api/stac";
 import { TryFairResolution } from "@/enums/try-fair";
 import { BBOX } from "@/types";
-import {
-  getModelImagery,
-  TRY_FAIR_RESOLUTION_ZOOM,
-} from "@/features/try-fair/utils/common";
-import { useCallback, useRef, useState } from "react";
+import { getModelImagery } from "@/features/try-fair/utils/common";
+import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
+import { useCallback, useEffect, useRef, useState } from "react";
 export type PredictResult = {
   predictions: GeoJSON.FeatureCollection;
   bbox: BBOX;
   gridZoom: number;
   modelId: string;
   imageUri: string;
-  resolution: TryFairResolution;
+  resolution: TryFairResolution | number;
   params: Record<string, number | string | boolean>;
 };
 
@@ -22,16 +24,20 @@ type PredictArgs = {
   model: BaseModelStacItem;
   modelUri: string;
   imageUri: string;
+  /** Tile URLs of the model inputs after the first, by input name. */
+  inputImagery?: Record<string, string>;
   bbox: BBOX;
   /** Exact tile zoom used to build the bbox from draggable grid tile boundaries. */
   gridZoom?: number;
-  resolution: TryFairResolution;
+  resolution: TryFairResolution | number;
   params: Record<string, number | string | boolean>;
 };
 
 export const useFairPredict = (initialResult: PredictResult | null = null) => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const [result, setResult] = useState(initialResult);
+
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
   const { mutate, isPending, error, reset } = useMutation<
     PredictResult,
     Error,
@@ -41,6 +47,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
       model,
       modelUri,
       imageUri,
+      inputImagery,
       bbox,
       gridZoom,
       resolution,
@@ -54,13 +61,14 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       try {
+        await waitForModel(inferenceEndpoint, controller.signal);
         const predictions = await runPredict(
           inferenceEndpoint,
           {
             model_uri: modelUri,
-            imagery: getModelImagery(model, imageUri),
+            imagery: getModelImagery(model, imageUri, inputImagery),
             bbox,
-            zoom: gridZoom ?? TRY_FAIR_RESOLUTION_ZOOM[resolution],
+            zoom: gridZoom ?? getTileZoomForResolution(resolution),
             params,
           },
           controller.signal,
@@ -68,7 +76,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
         return {
           predictions,
           bbox,
-          gridZoom: gridZoom ?? TRY_FAIR_RESOLUTION_ZOOM[resolution],
+          gridZoom: gridZoom ?? getTileZoomForResolution(resolution),
           modelId: model.id,
           imageUri,
           resolution,

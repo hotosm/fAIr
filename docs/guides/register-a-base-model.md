@@ -21,18 +21,18 @@ Registration is **admin only** and runs asynchronously. Models are contributed t
 
 The item must be a valid MLM (Machine Learning Model) STAC item. At minimum it
 needs `properties["mlm:name"]`, which becomes the model id in the catalog, and a
-`source-code` asset whose `mlm:entrypoint` is a pipeline bundled in the backend
-image (see [What registration does](#what-registration-does)). In
+`source-code` asset with an `mlm:entrypoint` (see
+[What registration does](#what-registration-does)). In
 practice a base model item also carries the MLM fields (framework, architecture,
 tasks, input/output, hyperparameters) and the `fair:*` fields fAIr uses (compute
 requests, preview info, metrics spec).
 
 Two rules to keep in mind:
 
-- `keywords` are validated against an allowed list. Use the standard task and
-  domain terms (for example `building`, `semantic-segmentation`, `polygon`).
-  Do not put the category slug in `keywords`; the category is written
-  separately as the `fair:category` property during registration.
+- Fill `keywords` with task, feature and geometry terms (for example
+  `building`, `semantic-segmentation`, `polygon`). A dataset trains on the model
+  only when it shares at least one exact keyword with it. Leave the category
+  slug out; registration writes it as the `fair:category` property.
 - Model weight assets (`model`, `checkpoint`) should point to a location the
   platform can read. Registration mirrors them into the artifact store under a
   versioned path and publishes the mirrored hrefs.
@@ -86,9 +86,11 @@ have moved.
 
 - Writes the chosen category onto the item as `fair:category`.
 - Pins the `mlm:training` and `mlm:inference` image tags to digests.
-- Rejects the item (400) unless `mlm:entrypoint` is `models.<model>.pipeline:<function>`
-  and bundled in the backend image. New models need a `fair-py-ops` release, then a
-  backend release.
+- Rejects the item (400) unless `mlm:entrypoint` is either:
+    - `models.<model>.pipeline:<function>`, bundled in the backend image. A new model
+      of this kind needs a `fair-py-ops` release, then a backend release.
+    - `<module>:predict`, for a model without `mlm:training`. The module ships in the
+      model's own images; map requests also need a `batch-inference` asset.
 - Adds the `mlm:inference-endpoint` asset when `inference_endpoint` is supplied.
 - Mirrors downloadable model assets into a version-specific artifact path.
 - Applies the model's Knative service. With `FAIR_KNATIVE_TAG=staging`, the new
@@ -166,6 +168,25 @@ The Django admin change form edits the same three fields, and its "Pin selected"
 same body as `PATCH /api/v1/base-models/<id>/stac/` and is written together with those
 fields after one validation.
 
+## Retire (deprecate) a model
+
+Retire a model that has local models built on it; remove one that has none.
+
+```bash
+curl -X POST https://<host>/api/v1/base-models/<id>/deprecate/ \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+This archives and unpins the row, clears the model as a category default and, for a
+published model, marks the STAC item `deprecated` and unpinned. The fAIr API then returns
+the model and its local models only to their owners and admins, and Try fAIr stops listing
+the base model. Try fAIr reads local models from STAC, so pinned ones built on the model
+stay listed. The request returns `409` while the model is registering.
+
+Retiring leaves the inference service deployed, so try-now keeps working for local models
+built on the model. `reconcile_knative` stops re-applying the service, and a run with
+`--prune` releases it, after which try-now fails for those local models.
+
 ## Remove a model
 
 ```bash
@@ -187,4 +208,5 @@ docker compose exec api python manage.py check_stac_drift
 
 It compares base models, local models and built datasets with their STAC collections.
 It lists rows without a live STAC item, live STAC items without a row, and model pin
-flags that differ, and exits non-zero when it finds any.
+flags that differ, and exits non-zero when it finds any. It skips archived base models and
+deprecated STAC items.

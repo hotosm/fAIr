@@ -5,7 +5,10 @@ import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { BBOX } from "@/types";
 import { TryFairDraggableGrid } from "@/features/try-fair/components/map/draggable-grid";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
-import { TryFairSwipe } from "@/features/try-fair/components/map/try-fair-swipe";
+import {
+  SWIPE_LABEL_INSET,
+  TryFairSwipe,
+} from "@/features/try-fair/components/map/try-fair-swipe";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import { ChoroplethBucket } from "@/features/try-fair/utils/helpers";
 import { TryFairChoroplethLegend } from "@/features/try-fair/components/map/chloropleth-legend";
@@ -19,10 +22,12 @@ import { TRY_FAIR_FLY_TO_ANIMATION } from "@/config";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair-layer-control";
 import useScreenSize from "@/hooks/use-screen-size";
+import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
 import { TryFairDownloadButton } from "@/features/try-fair/components/map/try-fair-download-button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/utils";
+import type { PredictResult } from "@/features/try-fair/hooks/use-fair-predict";
 
 // When the fly-to animation is disabled (VITE_TRY_FAIR_FLY_TO_ANIMATION=false)
 // the camera jumps to the grid instantly instead of easing; otherwise MapLibre
@@ -42,16 +47,23 @@ type TryFairMapProps = {
   predictionGridZoom?: number | null;
   hasNoResults?: boolean;
   imageryCenter?: [number, number];
-  resolution?: TryFairResolution;
+  resolution?: TryFairResolution | number;
   isPredicting?: boolean;
   preImageryUrl?: string | null;
+  /** Left and right swipe labels for `preImageryUrl`. */
+  preImageryLabels?: [string, string];
+  /** Another result shown left of the swipe divider, with the left and right labels. */
+  comparison?: { result: PredictResult; labels: [string, string] } | null;
   predictionClassStyle?: PredictionClassStyle | null;
   isFeedbackOpen?: boolean;
   canFitToBounds: boolean;
   /** Opens the guided "how it works" tour. */
   onHelp?: () => void;
-  /** Phones hide the legend unless this is set (Basic mode, with results). */
-  showLegendOnPhones?: boolean;
+  /**
+   * Off when the Results card shows the counts instead. The cluster legend
+   * (its colour buckets) always shows.
+   */
+  showLegend?: boolean;
 };
 
 const mapActionButtonClassName =
@@ -72,11 +84,13 @@ export const TryFairMap = ({
   resolution,
   isPredicting = false,
   preImageryUrl,
+  preImageryLabels,
+  comparison,
   predictionClassStyle,
   isFeedbackOpen = false,
   canFitToBounds,
   onHelp,
-  showLegendOnPhones = false,
+  showLegend = true,
 }: TryFairMapProps) => {
   const { isSmallViewport } = useScreenSize();
   const [choroplethBuckets, setChoroplethBuckets] = useState<
@@ -98,11 +112,11 @@ export const TryFairMap = ({
 
     map.resize();
     map.fitBounds([bbox[0], bbox[1], bbox[2], bbox[3]], {
-      padding: 40,
+      padding: mapFitPadding(isSmallViewport),
       essential: true,
       ...FLY_TO_OPTIONS,
     });
-  }, [map, canFitToBounds]);
+  }, [map, canFitToBounds, isSmallViewport]);
 
   const handleBBoxChange = useCallback(
     (bbox: BBOX, tileZoom: number) => {
@@ -201,12 +215,16 @@ export const TryFairMap = ({
 
       <TryFairSwipe
         map={map}
-        preImageryUrl={preImageryUrl}
-        predictions={predictions}
-        predictionBBox={predictionBBox}
-        predictionGridZoom={predictionGridZoom ?? undefined}
+        preImageryUrl={comparison?.result.imageUri ?? preImageryUrl}
+        predictions={comparison?.result.predictions ?? predictions}
+        predictionBBox={comparison?.result.bbox ?? predictionBBox}
+        predictionGridZoom={
+          comparison?.result.gridZoom ?? predictionGridZoom ?? undefined
+        }
         outputType={outputType}
         classStyle={predictionClassStyle}
+        labels={comparison?.labels ?? preImageryLabels}
+        labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
       />
 
       <TryFairPredictionsLayer
@@ -298,13 +316,23 @@ export const TryFairMap = ({
         </div>
       )}
 
-      {/* Phones show the legend only when asked (Basic mode with results):
-          in Advanced the Results card takes that space. */}
-      {legend && !isSmallViewport && legend}
-      {legend && isSmallViewport && showLegendOnPhones && hasPredictions && (
-        // Under the Mode/Menu chips, clear of the settings sheet.
-        <div className="absolute left-3 top-14 z-10">{legend}</div>
-      )}
+      {/* No legend when the Results card shows the counts instead, except
+          the cluster legend, whose colour buckets aren't explained elsewhere. */}
+      {legend &&
+        (showLegend || outputType === TryFairMapOutputType.CLUSTER) &&
+        !isSmallViewport &&
+        legend}
+      {legend &&
+        (showLegend || outputType === TryFairMapOutputType.CLUSTER) &&
+        isSmallViewport &&
+        hasPredictions && (
+          // Under the Mode/Menu chips and the swipe labels, clear of the settings sheet.
+          <div
+            className={`absolute left-3 z-10 ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
+          >
+            {legend}
+          </div>
+        )}
     </div>
   );
 };

@@ -9,23 +9,13 @@ class Visibility(models.TextChoices):
 
 
 class PipelineRunStatus(models.TextChoices):
-    """Lifecycle of a ZenML-backed training or prediction run.
+    """Lifecycle of a training or prediction run; `shared.run_status` maps ZenML onto it."""
 
-    Mirrors ``fair.zenml.runs.RunStatus`` plus ``SUBMITTED``, which this backend
-    sets between handing a pipeline to ZenML and the first status poll.
-    """
-
-    INITIALIZING = "initializing", "Initializing"
     SUBMITTED = "submitted", "Submitted"
-    PROVISIONING = "provisioning", "Provisioning"
     RUNNING = "running", "Running"
     COMPLETED = "completed", "Completed"
     FAILED = "failed", "Failed"
-    CACHED = "cached", "Cached"
-    RETRYING = "retrying", "Retrying"
-    RETRIED = "retried", "Retried"
-    STOPPING = "stopping", "Stopping"
-    STOPPED = "stopped", "Stopped"
+    CANCELLED = "cancelled", "Cancelled"
 
 
 class DatasetStatus(models.TextChoices):
@@ -50,3 +40,20 @@ class BaseModelStatus(models.TextChoices):
 class FeedbackAction(models.TextChoices):
     ACCEPT = "accept", "Accept"
     REJECT = "reject", "Reject"
+
+
+class ValidationType(models.TextChoices):
+    TRAINING = "training", "Training"
+    PREDICTION = "prediction", "Prediction"
+
+
+class ValidationStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    PUBLISHED = "published", "Published"
+    FINISHED = "finished", "Finished"
+
+
+class ValidationBuildStatus(models.TextChoices):
+    BUILDING = "building", "Building"
+    BUILT = "built", "Built"
+    FAILED = "failed", "Failed"

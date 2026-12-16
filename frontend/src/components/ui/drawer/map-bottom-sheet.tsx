@@ -10,6 +10,8 @@ const FLICK_VELOCITY = 0.5;
 const NO_DRAG_SELECTOR =
   "input, textarea, select, [contenteditable='true'], [data-no-sheet-drag]";
 
+export const MAP_BOTTOM_SHEET_COLLAPSED_FRACTION = 0.2;
+
 type MapBottomSheetProps = {
   children: React.ReactNode;
   /** Accessible name of the sheet. */
@@ -33,7 +35,7 @@ type MapBottomSheetProps = {
 export const MapBottomSheet = ({
   children,
   label,
-  collapsedFraction = 0.2,
+  collapsedFraction = MAP_BOTTOM_SHEET_COLLAPSED_FRACTION,
   expandedFraction = 0.7,
   className,
 }: MapBottomSheetProps) => {

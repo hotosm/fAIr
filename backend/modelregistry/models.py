@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from accounts.models import OsmUser
@@ -15,6 +16,13 @@ class Category(models.Model):
     slug = models.SlugField(max_length=50, unique=True)
     label = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
+    default_model = models.ForeignKey(
+        "BaseModel",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="default_for_categories",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     last_modified = models.DateTimeField(auto_now=True)
 
@@ -24,6 +32,10 @@ class Category(models.Model):
 
     def __str__(self) -> str:
         return self.slug
+
+    def clean(self) -> None:
+        if self.default_model and self.default_model.category_id != self.slug:
+            raise ValidationError({"default_model": "Choose a model from this category."})
 
 
 class Pinnable(models.Model):
@@ -147,3 +159,11 @@ class BaseModel(Pinnable):
 
     def __str__(self) -> str:
         return self.name
+
+    def save(self, *args, **kwargs) -> None:
+        super().save(*args, **kwargs)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or "category" in update_fields:
+            Category.objects.filter(default_model=self).exclude(slug=self.category_id).update(
+                default_model=None
+            )

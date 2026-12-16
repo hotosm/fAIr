@@ -17,12 +17,18 @@ import {
 } from "@/features/try-fair/hooks/use-base-models";
 import { useCallback, useMemo } from "react";
 import {
-  useGetAllAPIBaseModels,
-  useGetAllAPILocalModels,
+  useGetAPIBaseModelById,
+  useGetAPILocalModelById,
+  useGetFeaturesToMap,
 } from "@/features/try-fair/api/features-to-map";
 import { getSelectedModel } from "@/features/try-fair/utils/models";
 import { getInferenceParams } from "@/features/try-fair/api/stac";
-import { getModelDefaultResolution } from "@/features/try-fair/utils/common";
+import {
+  TRY_FAIR_RESOLUTION_ZOOM,
+  getModelDefaultResolution,
+  getResolutionForZoom,
+  getModelZoom,
+} from "@/features/try-fair/utils/common";
 
 const VALID_OUTPUTS = Object.values(TryFairMapOutputType) as string[];
 const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
@@ -31,7 +37,7 @@ const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
 export const TRY_FAIR_PARAM_DEFAULTS = {
   model: "dinov3s-buildings",
   output: TryFairMapOutputType.POLYGON,
-  resolution: TryFairResolution.LOW,
+  resolution: TryFairResolution.MID,
   confidence: 0.7,
   feature: "buildings",
   mode: ModelType.DEMO,
@@ -54,6 +60,14 @@ const parseInferenceParamValues = (
   );
 
   return isValid ? (value as InferenceParamValues) : null;
+};
+
+const parseArea = (value: string | null): [number, number] | null => {
+  const parts = (value ?? "").split(",");
+  const [lng, lat] = parts.map((part) => (part.trim() ? Number(part) : NaN));
+  return parts.length === 2 && Math.abs(lng) <= 180 && Math.abs(lat) <= 90
+    ? [lng, lat]
+    : null;
 };
 
 /**
@@ -80,30 +94,46 @@ const writeStoredMappingMode = (mode: MappingModeType) => {
   }
 };
 
+const parseInputImagery = (value: unknown): Record<string, string> | null =>
+  value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.values(value).every((url) => typeof url === "string")
+    ? (value as Record<string, string>)
+    : null;
+
+/** Values set in Advanced Settings: a zoom, and model parameters by key. */
+export type AdvancedSettings = {
+  resolution?: number;
+  params: Record<string, number | string | boolean>;
+};
+
 /**
  * Persists the Try fAIr sidebar UI state in URL search params via nuqs.
  *
  * Params:
- *   model          — base model ID, e.g. "unet-segmentation"
+ *   model          — model ID; when absent, the buildings category's default model
  *   output         — visualization type: "polygon" | "points" | "cluster"
- *   resolution     — zoom resolution: "low" | "mid" | "high"
+ *   resolution     : zoom resolution: "low" | "mid" | "high", or a zoom level from Advanced Settings
  *   confidence     — confidence threshold (0–1), e.g. 0.5
- *   feature        — selected feature category when mapping user-supplied imagery
+ *   feature        — feature category; when absent, the linked model's category, else buildings
  *   mode           — whether model demo imagery or user-selected imagery is active
  *   imagery        — custom imagery tile URL (never a bbox)
  *   imageryType    — selected custom imagery service type
  *   oamItem        — OpenAerialMap item ID; its URL and bbox are hydrated on load
+ *   inputImagery   : tile URLs of the model inputs after the first, by input name
  *   chooseLocation — boolean indicating whether the change location imagery modal is open
  *   params         — advanced inference parameter overrides
+ *   area           : grid centre as lng,lat
  */
 export const useTryFairParams = () => {
   const [params, setParams] = useQueryStates(
     {
-      model: parseAsString.withDefault(TRY_FAIR_PARAM_DEFAULTS.model),
+      model: parseAsString,
       output: parseAsString.withDefault(TRY_FAIR_PARAM_DEFAULTS.output),
       resolution: parseAsString,
       confidence: parseAsFloat,
-      feature: parseAsString.withDefault(TRY_FAIR_PARAM_DEFAULTS.feature),
+      feature: parseAsString,
       mode: parseAsString.withDefault(TRY_FAIR_PARAM_DEFAULTS.mode),
       // Nullable (no default) so an absent param can fall back to the
       // persisted preference rather than always resetting to "basic".
@@ -111,9 +141,11 @@ export const useTryFairParams = () => {
       imagery: parseAsString,
       imageryType: parseAsString,
       oamItem: parseAsString,
+      inputImagery: parseAsJson<Record<string, string>>(parseInputImagery),
       chooseLocation: parseAsBoolean.withDefault(false),
       selectedModelId: parseAsString,
       params: parseAsJson<InferenceParamValues>(parseInferenceParamValues),
+      area: parseAsString,
     },
     { history: "replace" },
   );
@@ -127,37 +159,75 @@ export const useTryFairParams = () => {
         ? "basic"
         : (readStoredMappingMode() ?? "basic");
 
-  const { models: allModels } = useStacBaseModels();
-  const { models: localModels } = useStacLocalModels();
+  const { models: allModels, loading: stacBaseLoading } = useStacBaseModels();
+  const { models: localModels, loading: stacLocalLoading } =
+    useStacLocalModels();
 
   const models = useMemo(
     () => [...allModels, ...localModels],
     [allModels, localModels],
   );
 
-  const pinnedModel = getSelectedModel(models, params.model);
+  const categories = useGetFeaturesToMap();
+  const categoriesPending =
+    categories.isPending && categories.errorUpdateCount === 0;
+  const categoryDefault = categories.data?.results.find(
+    (category) => category.slug === TRY_FAIR_PARAM_DEFAULTS.feature,
+  )?.default_model;
+  const defaultModelId = categoriesPending
+    ? null
+    : categoryDefault && models.some((model) => model.id === categoryDefault)
+      ? categoryDefault
+      : TRY_FAIR_PARAM_DEFAULTS.model;
+  const modelId = params.model ?? defaultModelId;
+
+  const pinnedModel = getSelectedModel(models, modelId);
   // Advanced selections can be absent from the pinned Samples catalogue.
   // Resolve the URL's model independently without changing the sample list.
   const needsSelectedModel =
-    mappingMode === "advanced" && !pinnedModel && Boolean(params.model);
-  const { data: apiBaseModels } = useGetAllAPIBaseModels(
-    params.feature,
-    needsSelectedModel,
+    mappingMode === "advanced" &&
+    !stacBaseLoading &&
+    !stacLocalLoading &&
+    !pinnedModel &&
+    Boolean(modelId);
+  const baseLookup = useGetAPIBaseModelById(modelId, needsSelectedModel);
+  // Local-model STAC items lack fair:category; their API rows carry it.
+  const localLookup = useGetAPILocalModelById(
+    modelId,
+    needsSelectedModel ||
+      (!params.feature &&
+        localModels.some((model) => model.id === pinnedModel?.id)),
   );
-  const { data: apiLocalModels } = useGetAllAPILocalModels(
-    params.feature,
-    needsSelectedModel,
-  );
+  const linkedModels = [
+    ...(baseLookup.data?.results ?? []),
+    ...(localLookup.data?.results ?? []),
+  ];
+  const linkedModelLoading =
+    baseLookup.isLoading ||
+    localLookup.isLoading ||
+    ((!params.feature || !params.model) &&
+      (stacBaseLoading || stacLocalLoading)) ||
+    (!params.model && categoriesPending);
+  const linkedModelProblem = () => {
+    if (!needsSelectedModel) return null;
+    if (baseLookup.isLoadingError || localLookup.isLoadingError) {
+      return "failed";
+    }
+    const lookedUp = baseLookup.isSuccess && localLookup.isSuccess;
+    return lookedUp && linkedModels.length === 0 ? "not-found" : null;
+  };
   const selectedModel =
     mappingMode === "advanced"
       ? (pinnedModel ??
-        [
-          ...(apiBaseModels?.results ?? []),
-          ...(apiLocalModels?.results ?? []),
-        ].find((model) => model.stac_item_id === params.model)?.stac ??
+        linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
         null)
-      : (pinnedModel ??
-        getSelectedModel(models, TRY_FAIR_PARAM_DEFAULTS.model));
+      : (pinnedModel ?? getSelectedModel(models, defaultModelId));
+  const feature =
+    params.feature ??
+    linkedModels.find((model) => model.stac_item_id === selectedModel?.id)
+      ?.category ??
+    selectedModel?.properties["fair:category"] ??
+    TRY_FAIR_PARAM_DEFAULTS.feature;
 
   const inferenceParams = useMemo(
     () => (selectedModel ? getInferenceParams(selectedModel) : []),
@@ -179,9 +249,15 @@ export const useTryFairParams = () => {
     : TryFairMapOutputType.POINTS;
 
   const defaultResolution = getModelDefaultResolution(selectedModel);
-  const resolution =
+  const modelZoom = getModelZoom(selectedModel);
+  // A preset, or a zoom set in Advanced Settings, within the model's range; a zoom matching a preset reads as that preset.
+  const zoom =
     params.resolution !== null && VALID_RESOLUTIONS.includes(params.resolution)
-      ? (params.resolution as TryFairResolution)
+      ? TRY_FAIR_RESOLUTION_ZOOM[params.resolution as TryFairResolution]
+      : Number(params.resolution);
+  const resolution: TryFairResolution | number =
+    Number.isInteger(zoom) && zoom >= modelZoom.min && zoom <= modelZoom.max
+      ? getResolutionForZoom(zoom)
       : defaultResolution;
 
   const confidence = params.confidence ?? defaultConfidence;
@@ -213,34 +289,63 @@ export const useTryFairParams = () => {
     [setParams],
   );
 
+  /** Applies Advanced Settings in one URL update, so one value never overwrites another. */
+  const applySettings = useCallback(
+    ({
+      resolution,
+      params: { confidence_threshold: confidence, ...overrides },
+    }: AdvancedSettings) =>
+      setParams((current) => ({
+        ...(resolution !== undefined && { resolution: String(resolution) }),
+        ...(confidence !== undefined && { confidence: Number(confidence) }),
+        ...(Object.keys(overrides).length > 0 && {
+          params: { ...(current.params ?? {}), ...overrides },
+        }),
+      })),
+    [setParams],
+  );
+
+  const setArea = useCallback(
+    ([lng, lat]: [number, number]) =>
+      setParams({ area: `${lng.toFixed(6)},${lat.toFixed(6)}` }),
+    [setParams],
+  );
+
   const resetParameterOverrides = useCallback(
     () => setParams({ params: null }),
     [setParams],
   );
 
   return {
+    area: parseArea(params.area),
+    setArea,
     /** Complete URL-backed state, including effective defaults and preferences. */
     urlState: {
       ...params,
+      model: modelId,
+      feature,
       output: outputType,
-      resolution,
+      resolution: String(resolution),
       confidence,
       mode,
       mappingMode,
     },
-    modelId: params.model,
-    selectedModelId: params.selectedModelId,
+    modelId,
+    selectedModelId:
+      params.selectedModelId ??
+      (mappingMode === "advanced" ? params.model : null),
     selectedModel,
     inferenceParams,
     outputType,
     resolution,
     confidence,
-    feature: params.feature,
+    feature,
     mode,
     mappingMode,
     imageryUrl: params.imagery,
     imageryTileServiceType,
     oamItemId: params.oamItem,
+    inputImagery: params.inputImagery ?? {},
     chooseLocation: params.chooseLocation,
     parameterOverrides: params.params ?? {},
 
@@ -255,9 +360,11 @@ export const useTryFairParams = () => {
     setSelectedModelId: (id: string | null) =>
       setParams({ selectedModelId: id }),
     setOutputType: (type: TryFairMapOutputType) => setParams({ output: type }),
-    setResolution: (res: TryFairResolution) => setParams({ resolution: res }),
+    setResolution: (res: TryFairResolution | number) =>
+      setParams({ resolution: String(res) }),
     setConfidence: (val: number | null) => setParams({ confidence: val }),
     setParameterOverride,
+    applySettings,
     resetParameterOverrides,
     setFeature: (feature: string) => setParams({ feature }),
     setMode: (mode: ModelType) => setParams({ mode }),
@@ -265,6 +372,10 @@ export const useTryFairParams = () => {
       writeStoredMappingMode(mappingMode);
       setParams({ mappingMode });
     },
+    setInputImagery: (name: string, url: string) =>
+      setParams((current) => ({
+        inputImagery: { ...(current.inputImagery ?? {}), [name]: url },
+      })),
     setChooseLocation: (show: boolean) =>
       setParams({ chooseLocation: show ? true : null }),
     setImagery: ({
@@ -280,6 +391,7 @@ export const useTryFairParams = () => {
         imagery: url,
         imageryType: tileServiceType,
         oamItem: oamItemId,
+        inputImagery: null,
       }),
 
     /** Atomically switches to imagery mode and persists all imagery params in
@@ -299,9 +411,14 @@ export const useTryFairParams = () => {
         imagery: url,
         imageryType: tileServiceType,
         oamItem: oamItemId,
+        inputImagery: null,
       }),
 
     isParametersDefault,
+    linkedModelLoading,
+    linkedModelProblem: linkedModelProblem(),
+    categoriesFailed:
+      categories.errorUpdateCount > 0 && categories.data === undefined,
     resetParameters,
   };
 };

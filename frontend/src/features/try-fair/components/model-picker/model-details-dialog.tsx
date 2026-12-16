@@ -1,15 +1,51 @@
+import { useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
+import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
+import { ToolTip } from "@/components/ui/tooltip";
+import useScreenSize from "@/hooks/use-screen-size";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
-import { SHOELACE_SIZES } from "@/enums";
-import { getInferenceParams } from "@/features/try-fair/api/stac";
+import { SHOELACE_SIZES, ToolTipPlacement } from "@/enums";
 import {
+  getInferenceParams,
+  type BaseModelStacItem,
+  type InferenceParam,
+} from "@/features/try-fair/api/stac";
+import {
+  ArchivedModelBadge,
   ExperimentalModelBadge,
+  PrivateModelBadge,
   getFeatureIcon,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
-import { getModelOutputType } from "@/features/try-fair/utils/common";
-import { ModelLinks } from "@/features/try-fair/components/model-picker/model-links";
-import { getModelUsage } from "@/features/try-fair/components/model-picker/model-usage";
+import {
+  getModelOutputType,
+  hasLineOutput,
+  hasPolygonOutput,
+} from "@/features/try-fair/utils/common";
+import {
+  getLicenseLabel,
+  ModelLinks,
+} from "@/features/try-fair/components/model-picker/model-links";
+import {
+  getModelUsage,
+  getProducers,
+} from "@/features/try-fair/components/model-picker/model-usage";
+import { featureDisplayName } from "@/features/try-fair/utils/common";
+import {
+  accuracyScope,
+  datasetLink,
+  describeInputs,
+  formatDuration,
+  formatScaled,
+  formatSetting,
+  getTrainingSettings,
+  hasTrainingArea,
+  getModelMetrics,
+  LossChart,
+  TrainingAreaMap,
+  type EvaluationArea,
+  TrainingDataset,
+} from "@/features/try-fair/components/model-picker/model-card-extras";
 
 const formatDay = (iso?: string) =>
   iso
@@ -20,18 +56,83 @@ const formatDay = (iso?: string) =>
       })
     : null;
 
+/** A setting whose default is empty, such as an optional input URL, says nothing as a default. */
+export const listedDefaults = (params: InferenceParam[]) =>
+  params.filter(({ spec }) => spec.default !== "");
+
 const humanize = (value: string) =>
   value.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-const Fact = ({ label, value }: { label: string; value?: string | null }) =>
+export const modelOutputLabel = (item: BaseModelStacItem) =>
+  hasLineOutput(item)
+    ? "Lines"
+    : item.properties.keywords.includes("point") && hasPolygonOutput(item)
+      ? "Points and polygons"
+      : humanize(String(getModelOutputType(item)));
+
+const Fact = ({
+  label,
+  value,
+  info,
+  change,
+  className = "",
+}: {
+  label: string;
+  value?: string | null;
+  info?: string;
+  change?: string | null;
+  className?: string;
+}) =>
   value ? (
-    <div className="min-w-0">
-      <dt className="text-xs text-grey">{label}</dt>
-      <dd className="truncate text-sm text-dark" title={value}>
+    <div className={`min-w-0 ${className}`}>
+      <dt className="text-xs text-grey">
+        {label}
+        {info && (
+          <ToolTip content={info} pinOnClick>
+            <button
+              type="button"
+              className="ml-1 inline-flex"
+              aria-label={`About ${label}`}
+            >
+              <InfoIcon className="size-3 text-grey" />
+            </button>
+          </ToolTip>
+        )}
+      </dt>
+      <dd className="break-words text-sm text-dark">
         {value}
+        {change && (
+          <span className="ml-1 whitespace-nowrap text-[10px] font-medium tabular-nums text-grey">
+            <span className="sr-only">, change from the base model: </span>
+            {change}
+          </span>
+        )}
       </dd>
     </div>
   ) : null;
+
+const PretrainedSource = ({ value }: { value?: string | null }) => {
+  if (!value) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-grey">Pretrained on</dt>
+      <dd className="break-words text-sm text-dark">
+        {/^https?:\/\//.test(value) ? (
+          <a
+            href={value}
+            target="_blank"
+            rel="noreferrer"
+            className="break-all underline hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+};
 
 /**
  * Everything worth knowing about a model before choosing it: description,
@@ -44,6 +145,8 @@ export const ModelDetailsDialog = ({
   isSelected,
   onClose,
   onUseModel,
+  onGoToArea,
+  onViewSample,
 }: {
   /** The model to show; null keeps the dialog closed. */
   model: APIBaseModelItem | null;
@@ -51,19 +154,37 @@ export const ModelDetailsDialog = ({
   isSelected: boolean;
   onClose: () => void;
   onUseModel: (model: APIBaseModelItem) => void;
+  onGoToArea?: (model: APIBaseModelItem, area: EvaluationArea) => void;
+  onViewSample?: (model: APIBaseModelItem) => void;
 }) => {
+  const [trainingOpen, setTrainingOpen] = useState(false);
+  const { isMobile } = useScreenSize();
   const properties = model?.stac.properties;
+  const dataset = model ? datasetLink(model.stac) : undefined;
+  const metrics = model ? getModelMetrics(model.stac) : [];
+  const accuracyNote = metrics.some(({ change }) => change)
+    ? "The small figure after each score is the change from the base model, scored on the same split."
+    : null;
   const category = properties?.["fair:category"] ?? model?.category ?? "";
   const FeatureIcon = getFeatureIcon(category);
   // Some models have no hyperparameters recorded; show no settings then.
   const params = properties?.["mlm:hyperparameters"]
-    ? getInferenceParams(model!.stac)
+    ? listedDefaults(getInferenceParams(model!.stac))
     : [];
-  // The producer is the provider with the STAC "producer" role.
-  const producers =
-    properties?.providers?.filter((provider) =>
-      provider.roles?.includes("producer"),
-    ) ?? [];
+  const splitFact = (
+    <Fact
+      label="Fine-tuning split"
+      value={
+        properties?.["fair:split_spec"]?.strategy
+          ? humanize(properties["fair:split_spec"].strategy)
+          : null
+      }
+      info={properties?.["fair:split_spec"]?.description}
+    />
+  );
+  const producers = getProducers(properties);
+  const producedByPublisher =
+    producers.length === 1 && producers[0].name === model?.user?.username;
 
   return (
     <Dialog
@@ -80,9 +201,9 @@ export const ModelDetailsDialog = ({
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               {category && (
-                <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs capitalize leading-none text-white">
+                <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
                   <FeatureIcon className="size-3" aria-hidden="true" />
-                  {category.replace(/[-_]/g, " ")}
+                  {featureDisplayName(category)}
                 </span>
               )}
               {model.is_pinned && (
@@ -90,29 +211,21 @@ export const ModelDetailsDialog = ({
                   Pinned
                 </span>
               )}
+              <PrivateModelBadge
+                visibility={model.visibility}
+                className="text-[11px]"
+              />
+              <ArchivedModelBadge
+                status={model.status}
+                className="text-[11px]"
+              />
               <ExperimentalModelBadge category={category} />
               <span className="flex items-center gap-1 text-xs text-grey">
                 <StarredIcon />({model.star_count})
               </span>
-            </div>
-          </div>
-
-          {properties.description && (
-            <p className="text-sm leading-relaxed text-grey">
-              {properties.description}
-            </p>
-          )}
-
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
-            <Fact label="Model ID" value={model.stac_item_id} />
-            <Fact
-              label="Type"
-              value={source === "base" ? "Base model" : "Local model"}
-            />
-            {producers.length > 0 && (
-              <div className="min-w-0">
-                <dt className="text-xs text-grey">Producer</dt>
-                <dd className="truncate text-sm text-dark">
+              {producers.length > 0 && (
+                <span className="text-xs text-grey">
+                  by{" "}
                   {producers.map((producer, index) => (
                     <span key={producer.name}>
                       {index > 0 && ", "}
@@ -131,39 +244,239 @@ export const ModelDetailsDialog = ({
                       )}
                     </span>
                   ))}
-                </dd>
-              </div>
+                </span>
+              )}
+            </div>
+            {(properties["mlm:architecture"] || properties.license) && (
+              <dl className="grid grid-cols-2 gap-x-4">
+                <Fact
+                  label="Architecture"
+                  value={properties["mlm:architecture"]}
+                />
+                <Fact label="License" value={getLicenseLabel(model.stac)} />
+              </dl>
             )}
-            <Fact label="Published by" value={model.user?.username} />
-            <Fact label="Architecture" value={properties["mlm:architecture"]} />
+            {source === "local" && properties["fair:base_model_title"] && (
+              <p className="text-sm text-dark">
+                Fine-tuned from {properties["fair:base_model_title"]}
+              </p>
+            )}
+          </div>
+
+          {properties.description && (
+            <p className="text-sm leading-relaxed text-grey">
+              {properties.description}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <h4 className="text-xs text-grey">Imagery</h4>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+              <Fact label="Inputs" value={describeInputs(model.stac)} />
+              <Fact
+                label="Resolution"
+                value={
+                  properties.gsd != null
+                    ? `${properties.gsd} m per pixel`
+                    : null
+                }
+              />
+              <Fact
+                label="Output"
+                value={
+                  properties.keywords ? modelOutputLabel(model.stac) : null
+                }
+              />
+            </dl>
+          </div>
+
+          {metrics.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs text-grey">
+                Accuracy
+                {accuracyNote && (
+                  <ToolTip
+                    content={accuracyNote}
+                    placement={
+                      isMobile ? ToolTipPlacement.TOP : ToolTipPlacement.RIGHT
+                    }
+                    pinOnClick
+                  >
+                    <button
+                      type="button"
+                      className="ml-1 inline-flex"
+                      aria-label="About accuracy"
+                    >
+                      <InfoIcon className="size-3 text-grey" />
+                    </button>
+                  </ToolTip>
+                )}
+              </h4>
+              <dl className="grid grid-cols-3 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+                {metrics.map(({ key, name, value, change, description }) => (
+                  <Fact
+                    key={key}
+                    label={name}
+                    value={value}
+                    info={description}
+                    change={change}
+                  />
+                ))}
+                <Fact
+                  label="Measured on"
+                  value={accuracyScope(model.stac)}
+                  className="col-span-full"
+                />
+              </dl>
+              {!model.stac.assets.splits && (
+                <p className="text-xs text-grey">
+                  The area these scores were measured on is not published for
+                  this model.
+                </p>
+              )}
+            </div>
+          )}
+
+          {hasTrainingArea(model.stac) && (
+            <TrainingAreaMap
+              item={model.stac}
+              onGoToArea={onGoToArea && ((area) => onGoToArea(model, area))}
+            />
+          )}
+
+          {(properties["mlm:total_parameters"] != null ||
+            properties["fair:flops"] != null) && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-xs text-grey">Size</h4>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+                <Fact
+                  label="Parameters"
+                  value={formatScaled(properties["mlm:total_parameters"])}
+                />
+                <Fact
+                  label="Compute"
+                  value={formatScaled(properties["fair:flops"], "FLOPs")}
+                  info="Floating-point operations in the model's first prediction on its sample, batch included"
+                />
+              </dl>
+            </div>
+          )}
+
+          {(source === "local" ||
+            getTrainingSettings(model.stac).length > 0) && (
+            <details
+              className="group flex flex-col gap-2"
+              onToggle={(event) => setTrainingOpen(event.currentTarget.open)}
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-grey [&::-webkit-details-marker]:hidden">
+                {source === "base" ? "Fine-tuning defaults" : "Training"}
+                <ChevronDownIcon
+                  className="size-3 shrink-0 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="mt-2 flex flex-col gap-3 rounded-lg bg-gray-white p-4">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  {dataset ? (
+                    <TrainingDataset
+                      link={dataset}
+                      datasetId={properties["fair:dataset_id"]}
+                      load={trainingOpen}
+                    />
+                  ) : (
+                    <Fact
+                      label="Dataset"
+                      value={properties["fair:dataset_id"]}
+                    />
+                  )}
+                  <Fact
+                    label="Labelled chips"
+                    value={
+                      properties["fair:labeled_chip_count"] != null
+                        ? String(properties["fair:labeled_chip_count"])
+                        : null
+                    }
+                  />
+                  <Fact
+                    label="Trained on"
+                    value={formatDay(properties["fair:training_started_at"])}
+                  />
+                  <Fact
+                    label="Training time"
+                    value={
+                      properties["fair:training_duration_seconds"] != null
+                        ? formatDuration(
+                            properties["fair:training_duration_seconds"],
+                          )
+                        : null
+                    }
+                  />
+                  {getTrainingSettings(model.stac).map(
+                    ({ key, value, description }) => (
+                      <Fact
+                        key={key}
+                        label={humanize(key)}
+                        value={value}
+                        info={description}
+                      />
+                    ),
+                  )}
+                </dl>
+                {model.stac.assets["training-metrics"] && (
+                  <LossChart
+                    href={model.stac.assets["training-metrics"].href}
+                  />
+                )}
+              </div>
+            </details>
+          )}
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-gray-white p-4">
+            <Fact label="Model ID" value={model.stac_item_id} />
+            <Fact
+              label="Type"
+              value={source === "base" ? "Base model" : "Local model"}
+            />
+            <Fact
+              label="Published by"
+              value={producedByPublisher ? null : model.user?.username}
+            />
             <Fact label="Framework" value={properties["mlm:framework"]} />
+            {source === "base" && (
+              <PretrainedSource value={properties["mlm:pretrained_source"]} />
+            )}
             <Fact
               label="Tasks"
               value={properties["mlm:tasks"]?.map(humanize).join(", ")}
-            />
-            <Fact
-              label="Output"
-              value={
-                properties.keywords
-                  ? humanize(String(getModelOutputType(model.stac)))
-                  : null
-              }
-            />
-            <Fact
-              label="Recommended zoom"
-              value={
-                properties["fair:recommended_zoom"] != null
-                  ? String(properties["fair:recommended_zoom"])
-                  : null
-              }
             />
             <Fact label="Created" value={formatDay(model.created_at)} />
             <Fact label="Updated" value={formatDay(model.last_modified)} />
             {getModelUsage(model).map(({ label, value }) => (
               <Fact key={label} label={label} value={value} />
             ))}
-            <Fact label="License" value={properties.license} />
-            <ModelLinks item={model.stac} />
+            {splitFact}
+            <div className="col-span-2 grid grid-cols-2 gap-x-4 empty:hidden">
+              <ModelLinks item={model.stac} />
+              {onViewSample && properties["fair:preview"] && (
+                <div className="min-w-0">
+                  <dt className="text-xs text-grey">Sample area</dt>
+                  <dd className="text-sm text-dark">
+                    <button
+                      type="button"
+                      onClick={() => onViewSample(model)}
+                      className="text-left underline hover:text-primary"
+                    >
+                      {[
+                        properties["fair:preview"].place?.name,
+                        properties["fair:preview"].place?.country,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || "View sample area"}
+                    </button>
+                  </dd>
+                </div>
+              )}
+            </div>
           </dl>
 
           {(properties.keywords?.length ?? 0) > 0 && (
@@ -188,8 +501,21 @@ export const ModelDetailsDialog = ({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 {params.map(({ key, spec }) => (
                   <div key={key} className="flex justify-between gap-2">
-                    <dt className="truncate text-grey">{humanize(key)}</dt>
-                    <dd className="text-dark">{String(spec.default)}</dd>
+                    <dt className="flex min-w-0 items-center text-grey">
+                      <span className="truncate">{humanize(key)}</span>
+                      {spec.description && (
+                        <ToolTip content={spec.description} pinOnClick>
+                          <button
+                            type="button"
+                            className="ml-1 inline-flex shrink-0"
+                            aria-label={`About ${humanize(key)}`}
+                          >
+                            <InfoIcon className="size-3 text-grey" />
+                          </button>
+                        </ToolTip>
+                      )}
+                    </dt>
+                    <dd className="text-dark">{formatSetting(spec.default)}</dd>
                   </div>
                 ))}
               </dl>

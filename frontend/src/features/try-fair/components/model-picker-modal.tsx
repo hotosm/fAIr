@@ -32,7 +32,8 @@ import {
 import { ImageryPreviewCard } from "@/features/try-fair/components/model-picker/imagery-preview-card";
 import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
-import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
+import { featureDisplayName } from "@/features/try-fair/utils/common";
+import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
 
 // ─── ModelPicker trigger ──────────────────────────────────────────────────────
 
@@ -74,28 +75,34 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
       <div className="w-full text-left flex-1 min-w-0">
         {isImagerySelected ? (
           <>
-            <p className="font-semibold text-dark text-xs leading-tight capitalize truncate">
+            <p
+              className="font-semibold text-dark text-xs leading-tight capitalize truncate"
+              title={selectedImageryName}
+            >
               {selectedImageryName}
             </p>
-            <p className="text-grey capitalize font-semibold text-[10px] leading-tight truncate">
-              {cleanFeatureLabel(feature)}
+            <p className="text-grey font-semibold text-[10px] leading-tight truncate">
+              {featureDisplayName(feature)}
             </p>
           </>
         ) : loading ? (
           <p className="text-grey text-xs animate-pulse">Loading models…</p>
         ) : selectedModel ? (
           <>
-            <p className="font-semibold text-dark text-xs leading-tight capitalize truncate">
+            <p
+              className="font-semibold text-dark text-xs leading-tight truncate"
+              title={selectedModel.properties.title}
+            >
               {selectedModel.properties.title}
             </p>
             <div className="flex flex-wrap items-center gap-1">
-              <p className="text-grey capitalize font-semibold text-[10px] leading-tight truncate">
-                {cleanFeatureLabel(
-                  selectedModel.properties["fair:category"] ?? "Building",
+              <p className="text-grey font-semibold text-[10px] leading-tight truncate">
+                {featureDisplayName(
+                  selectedModel.properties["fair:category"] ?? feature,
                 )}
               </p>
               <ExperimentalModelBadge
-                category={selectedModel.properties["fair:category"]}
+                category={selectedModel.properties["fair:category"] ?? feature}
               />
             </div>
           </>
@@ -387,18 +394,21 @@ export const ModelPickerContent = ({
             {models.length > 0 ? (
               models.map((model) => {
                 const isApplied = appliedSelectionKey === model.id;
+                const producers = getProducers(model.properties)
+                  .map((producer) => producer.name)
+                  .join(", ");
                 return (
                   <button
                     key={model.id}
                     type="button"
                     onClick={() => handleSelectSample(model)}
                     className={cn(
-                      "text-left p-3 bg-frosted-blue rounded-lg transition-colors",
+                      "flex flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
                       isApplied ? "border-primary border-2" : "",
                     )}
                   >
                     <div className="flex items-start justify-between gap-2 mb-1">
-                      <p className="text-dark capitalize text-sm font-bold leading-tight flex-1 min-w-0 break-words">
+                      <p className="text-dark text-sm font-bold leading-tight flex-1 min-w-0 break-words">
                         {model?.properties?.title ?? ""}
                       </p>
                       {isApplied ? (
@@ -407,15 +417,16 @@ export const ModelPickerContent = ({
                         <RadioDot darkBorder={true} selected={false} />
                       )}
                     </div>
-                    <p className="text-grey text-xs mb-0.5">
-                      Model: {model?.properties?.["mlm:name"] ?? ""}
-                    </p>
-                    <p className="text-grey text-xs mb-2">
-                      By: {model?.properties?.providers[0]?.name ?? ""}
-                    </p>
+                    {producers && (
+                      <p className="text-grey text-xs mb-2">By: {producers}</p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <FeatureBadge
-                        label={model?.properties?.keywords[0] ?? ""}
+                        label={
+                          model.properties["fair:category"] ??
+                          model.properties.keywords[0] ??
+                          ""
+                        }
                       />
                       <ExperimentalModelBadge
                         category={model.properties["fair:category"]}
@@ -471,8 +482,11 @@ export const ModelPickerContent = ({
 
           {/* Right: Imagery panel */}
           {/* Phones: a fixed-height block (flex-1 would collapse it to 0 in
-              this content-sized column). Wider screens: fill the row. */}
-          <div className="flex h-[420px] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1">
+              this content-sized column), sized to the screen so Apply below
+              shows without scrolling (the sheet is at most 92dvh; ~370px goes
+              to its header, tabs, feature dropdown and Apply). Wider screens:
+              fill the row. */}
+          <div className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1">
             {activeImagerySelection ? (
               imageryPanelView === "recent" ? (
                 /* Recent imageries list sub-view */
@@ -514,10 +528,10 @@ export const ModelPickerContent = ({
               )
             ) : (
               /* Empty state — centered */
-              <div>
+              <div className="flex h-full flex-col">
                 <p className="text-sm pb-2 text-dark">Imagery</p>
 
-                <div className="flex-1 h-full min-h-[360px] flex border border-gray-border rounded-lg flex-col items-center justify-center p-6 text-center gap-4">
+                <div className="flex-1 min-h-0 sm:min-h-[360px] flex border border-gray-border rounded-lg flex-col items-center justify-center p-4 text-center gap-3 sm:p-6 sm:gap-4">
                   <div>
                     <ChooseImageryIcon />
                   </div>

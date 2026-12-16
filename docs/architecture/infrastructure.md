@@ -32,7 +32,9 @@ flowchart TB
 The backend image bundles `models/` from the same `fAIr-models` release as its
 `fair-py-ops` dependency. Registration rejects a pipeline module that is not in
 that bundle, so pipeline-code changes require a backend release; metadata,
-weights, and inference-image-only changes do not.
+weights, and inference-image-only changes do not. A model without `mlm:training`
+can ship its `predict` module in its own images (see
+[What registration does](../guides/register-a-base-model.md#what-registration-does)).
 
 The cluster manifests and topology are in [`fAIr-models/infra/`](https://github.com/hotosm/fAIr-models/tree/main/infra).
 
