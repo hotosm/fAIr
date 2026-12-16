@@ -27,7 +27,7 @@ const useScreenSize = () => {
   const handleResize = () => {
     setScreenSize({
       isMobile: window.innerWidth < 640,
-      isTablet: window.innerWidth > 640 && window.innerWidth < 768,
+      isTablet: window.innerWidth >= 640 && window.innerWidth < 768,
       isLaptop: window.innerWidth > 768 && window.innerWidth < 1024,
       isLargeScreen: window.innerWidth > 1300,
       screenWidth: window.innerWidth,

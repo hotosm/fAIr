@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     # fair-py-ops (ZenML + STAC)
     fair_zenml_store_url: AnyHttpUrl
     fair_stac_api_url: AnyHttpUrl
+    fair_stac_public_url: AnyHttpUrl | None = None
     fair_stac_api_key: SecretStr | None = None
     # Optional: write STAC items to pgstac directly
     fair_stac_dsn: SecretStr | None = None
@@ -106,6 +107,9 @@ class Settings(BaseSettings):
     training_rate_limit: str = "10/h"
     prediction_rate_limit: str = "50/h"
     model_run_rate_limit: str = "600/h"
+    validation_answer_rate_limit: str = "1200/h"
+    validation_answer_network_rate_limit: str = "12000/h"
+    validation_read_network_rate_limit: str = "6000/h"
 
     # OSM raw-data API
     raw_data_api_url: AnyHttpUrl = AnyHttpUrl("https://api-prod.raw-data.hotosm.org/v1")
@@ -138,6 +142,11 @@ class Settings(BaseSettings):
     stac_bulk_fetch_workers: int = 16
     pmtiles_min_zoom: int = 10
     pmtiles_max_zoom: int = 20
+    validation_refresh_interval: int = 300
+    validation_build_timeout: int = 3600
+    dataset_build_timeout: int = 21600
+    tile_size_min: int = 64
+    tile_size_max: int = 2048
 
     @field_validator(
         "allowed_hosts",
@@ -166,6 +175,13 @@ class Settings(BaseSettings):
                 raise ValueError(f"AUTH_PROVIDER=hanko requires: {', '.join(missing)}")
         if self.auth_provider is AuthProvider.DEV and not self.fair_dev_token:
             raise ValueError("AUTH_PROVIDER=dev requires: fair_dev_token")
+        return self
+
+    @model_validator(mode="after")
+    def _check_tile_size_bounds(self) -> Self:
+        # 32767 is the largest value Prediction.tile_size, a PositiveSmallIntegerField, can store.
+        if not 0 < self.tile_size_min <= self.tile_size_max <= 32767:
+            raise ValueError("TILE_SIZE_MIN and TILE_SIZE_MAX need 0 < MIN <= MAX <= 32767")
         return self
 
     @model_validator(mode="after")

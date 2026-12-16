@@ -7,6 +7,7 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import {
   RadioDot,
+  ArchivedModelBadge,
   ExperimentalModelBadge,
   PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
@@ -26,7 +27,11 @@ import {
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
-import { formatRuns } from "@/features/try-fair/components/model-picker/model-usage";
+import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
+import {
+  formatMadeBy,
+  formatRuns,
+} from "@/features/try-fair/components/model-picker/model-usage";
 
 type ModelSource = "base" | "local";
 
@@ -82,6 +87,9 @@ type AdvancedModelPickerContentProps = {
   onFeatureChange?: (slug: string) => void;
   /** Closes the picker once a model has been applied. */
   onClose?: () => void;
+  onGoToArea?: (area: EvaluationArea) => void;
+  /** Opens a model on its sample area, with the sample imagery. */
+  onViewSample?: (model: BaseModelStacItem) => void;
 };
 
 /**
@@ -97,6 +105,8 @@ export const AdvancedModelPickerContent = ({
   onSelect,
   onFeatureChange,
   onClose,
+  onGoToArea,
+  onViewSample,
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
@@ -133,6 +143,26 @@ export const AdvancedModelPickerContent = ({
     useGetAllAPIBaseModels(effectiveFeatureSlug);
   const { data: localModelsData, isLoading: localLoading } =
     useGetAllAPILocalModels(effectiveFeatureSlug);
+
+  const sourceChosen = useRef(false);
+  useEffect(() => {
+    if (sourceChosen.current || baseLoading || localLoading) return;
+    sourceChosen.current = true;
+    const isActive = (model: APIBaseModelItem) =>
+      model.stac_item_id === activeModelId;
+    if (
+      localModelsData?.results.some(isActive) &&
+      !baseModelsData?.results.some(isActive)
+    ) {
+      setSource("local");
+    }
+  }, [
+    baseLoading,
+    localLoading,
+    baseModelsData,
+    localModelsData,
+    activeModelId,
+  ]);
 
   const models = useMemo(() => {
     const raw =
@@ -243,6 +273,24 @@ export const AdvancedModelPickerContent = ({
               setDetailsModel(null);
               handleSelectModel(model);
             }}
+            onGoToArea={
+              onGoToArea &&
+              ((model, area) => {
+                setDetailsModel(null);
+                applyModel(model);
+                onGoToArea(area);
+              })
+            }
+            onViewSample={
+              onViewSample &&
+              ((model) => {
+                if (!model.stac) return;
+                setDetailsModel(null);
+                onViewSample(model.stac);
+                if (isFeatureChanged) onFeatureChange?.(effectiveFeatureSlug);
+                onClose?.();
+              })
+            }
           />,
           document.body,
         )}
@@ -341,15 +389,16 @@ export const AdvancedModelPickerContent = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {pageModels.map((model) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
+                const madeBy = formatMadeBy(model);
                 return (
-                  // "View details" sits over the card's corner as a sibling:
+                  // "Details" sits over the card's corner as a sibling:
                   // a button can't contain another button.
                   <div key={model.id} className="relative">
                     <button
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => handleSelectModel(model)}
-                      className={`relative w-full text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
+                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
                         isSelected ? "border-primary border-2 " : ""
                       }`}
                     >
@@ -358,20 +407,23 @@ export const AdvancedModelPickerContent = ({
                           <p className="text-dark font-bold text-sm leading-tight truncate">
                             {model.stac.properties.title}
                           </p>
-                          <p className="text-grey text-xs mt-0.5">
+                          <p className="text-grey text-xs mt-0.5 break-words">
                             ID: {model.id} ·{" "}
                             <span className="whitespace-nowrap">
                               {formatRuns(model)}
                             </span>
+                            {madeBy && <> · by {madeBy}</>}
                           </p>
                         </div>
                         <RadioDot selected={isSelected} />
                       </div>
-                      <ExperimentalModelBadge
-                        category={model.stac.properties["fair:category"]}
-                      />
-                      {/* Right side left free for "View details". */}
-                      <div className="mt-3 flex items-center gap-2 pr-20">
+                      <div>
+                        <ExperimentalModelBadge
+                          category={model.stac.properties["fair:category"]}
+                        />
+                      </div>
+                      {/* Right side left free for "Details". */}
+                      <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 pr-20">
                         <div className="flex items-center gap-1 text-grey text-xs">
                           <StarredIcon />
                           <span>({model.star_count})</span>
@@ -394,15 +446,19 @@ export const AdvancedModelPickerContent = ({
                           visibility={model.visibility}
                           className="text-[10px]"
                         />
+                        <ArchivedModelBadge
+                          status={model.status}
+                          className="text-[10px]"
+                        />
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-3 right-3 text-xs font-medium text-dark underline hover:text-primary"
+                      className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:border-primary [@media(hover:hover)]:hover:text-primary"
                     >
-                      View details
+                      Details
                     </button>
                   </div>
                 );

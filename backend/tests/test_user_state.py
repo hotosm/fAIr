@@ -71,6 +71,17 @@ def test_user_keeps_several_states(user: OsmUser) -> None:
     assert sorted(state["view"] for state in states) == [1, 2]
 
 
+def test_list_leaves_out_prediction_history_that_retrieve_returns(user: OsmUser) -> None:
+    client = _client_for(user)
+    state = {"name": "Banepa", "prediction_history": [{"id": "a", "snapshot": {}}]}
+    pid = client.post(URL, {"state": state}, format="json").json()["pid"]
+
+    listed = client.get(URL).json()["results"]
+
+    assert [row["state"] for row in listed] == [{"name": "Banepa"}]
+    assert client.get(f"{URL}{pid}/").json()["state"] == state
+
+
 def test_patch_replaces_state_and_advances_timestamp(user: OsmUser) -> None:
     client = _client_for(user)
     created = client.post(URL, {"state": {"old": True, "kept": 1}}, format="json").json()

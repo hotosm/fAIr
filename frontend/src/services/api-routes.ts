@@ -140,14 +140,18 @@ export const API_ENDPOINTS = {
 
   GET_CATEGORIES: "/categories/",
   GET_API_BASE_MODELS: (category: string) =>
-    `/base-models/?category=${category}&ordering=star_count&expand=stac&is_pinned=true`,
+    `/base-models/?category=${category}&ordering=-star_count,-created_at&expand=stac&is_pinned=true`,
 
   GET_API_LOCAL_MODELS: (category: string) =>
-    `/local-models/?category=${category}&ordering=star_count&expand=stac&is_pinned=true`,
+    `/local-models/?category=${category}&ordering=-star_count,-created_at&expand=stac&is_pinned=true`,
   GET_ALL_API_BASE_MODELS: (category: string) =>
-    `/base-models/?category=${category}&ordering=star_count&expand=stac`,
+    `/base-models/?category=${category}&ordering=-star_count,-created_at&expand=stac`,
   GET_ALL_API_LOCAL_MODELS: (category: string) =>
-    `/local-models/?category=${category}&ordering=star_count&expand=stac`,
+    `/local-models/?category=${category}&ordering=-star_count,-created_at&expand=stac`,
+  GET_API_BASE_MODEL_BY_ID: (id: string) =>
+    `/base-models/?stac_item_id=${encodeURIComponent(id)}&expand=stac`,
+  GET_API_LOCAL_MODEL_BY_ID: (id: string) =>
+    `/local-models/?stac_item_id=${encodeURIComponent(id)}&expand=stac`,
   // Map large area
   MAP_LARGE_AREA_REQUEST: "/predictions/submit/",
 

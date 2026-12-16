@@ -161,9 +161,23 @@ class StacModelAdmin(admin.ModelAdmin):
         messages.info(request, f"Unpinned {queryset.count()} model(s).")
 
 
+class CategoryForm(forms.ModelForm):
+    class Meta:
+        model = Category
+        fields = ["slug", "label", "description", "default_model"]
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["default_model"].queryset = BaseModel.objects.filter(
+            category_id=self.instance.slug
+        )
+
+
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ["slug", "label", "description"]
+    form = CategoryForm
+    list_display = ["slug", "label", "description", "default_model"]
+    list_select_related = ["default_model"]
     search_fields = ["slug", "label"]
 
 

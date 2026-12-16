@@ -23,7 +23,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options) -> None:
         findings = [
             *_drift(
-                BASE_MODELS_COLLECTION, list_base_models(), BaseModel.objects.all(), "stac_item_id"
+                BASE_MODELS_COLLECTION,
+                list_base_models(),
+                BaseModel.objects.exclude(status=BaseModel.Status.ARCHIVED),
+                "stac_item_id",
             ),
             *_drift(
                 LOCAL_MODELS_COLLECTION,

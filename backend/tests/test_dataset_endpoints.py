@@ -1,4 +1,6 @@
 
+from unittest.mock import patch
+
 import pytest
 from django.contrib.gis.geos import Polygon
 
@@ -80,3 +82,33 @@ def test_dataset_build_requires_category(client, aoi):
 def test_generic_dataset_create_is_not_offered(client):
     response = client.post("/api/v1/datasets/", data={"title": "Direct"}, format="json")
     assert response.status_code == 405
+
+
+def test_expand_stac_fetches_only_built_datasets(client, user):
+    imagery = {"image": "https://tiles.example/{z}/{x}/{y}.png"}
+    for stac_id, dataset_status in [
+        ("built-one", Dataset.Status.BUILT),
+        ("failed-one", Dataset.Status.FAILED),
+        ("building-one", Dataset.Status.BUILDING),
+    ]:
+        Dataset.objects.create(
+            stac_id=stac_id,
+            title=stac_id,
+            imagery=imagery,
+            primary_input="image",
+            status=dataset_status,
+            user=user,
+        )
+    item = {"id": "built-one", "properties": {"title": "built-one"}}
+
+    with patch(
+        "shared.stac_expand.bulk_get_cached_items",
+        return_value={("datasets", "built-one"): item},
+    ) as fetch:
+        response = client.get("/api/v1/datasets/?expand=stac")
+
+    assert response.status_code == 200
+    stac_by_id = {row["stac_id"]: row["stac"] for row in response.json()["results"]}
+    assert stac_by_id["failed-one"] is None
+    assert stac_by_id["building-one"] is None
+    fetch.assert_called_once_with([("datasets", "built-one")])

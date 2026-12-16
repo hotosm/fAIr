@@ -2,14 +2,15 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fair.datasets import MaterializedDataset
+from django.conf import settings
 from django.contrib.gis.geos import Polygon
+from fair.datasets import MaterializedDataset
 from rest_framework.test import APIClient
 
 from accounts.models import OsmUser
 from datasets.models import AOI, Dataset
 from datasets.serializers import DatasetSerializer
-from datasets.tasks import _materialize_dataset_assets, build_dataset
+from datasets.tasks import _download_chips, _materialize_dataset_assets, build_dataset
 
 POST_TMS = "https://tiles.example/post/{z}/{x}/{y}.png"
 PRE_TMS = "https://tiles.example/pre/{z}/{x}/{y}.png"
@@ -117,6 +118,7 @@ def _dataset(user: OsmUser, aoi: AOI) -> Dataset:
         stac_id="pokhara-damage",
         title="Pokhara damage",
         imagery={"post": POST_TMS, "pre": PRE_TMS}, primary_input="post",
+        status=Dataset.Status.BUILDING,
         user=user,
     )
     aoi.dataset = dataset
@@ -125,15 +127,20 @@ def _dataset(user: OsmUser, aoi: AOI) -> Dataset:
 
 
 def _materialize(dataset: Dataset):
-    return _materialize_dataset_assets(
-        dataset,
-        zoom=19,
-        geometry_type="polygon",
-        osm_tags={"building": ["*"]},
-        labels_url=None,
-        labels_file_uri=None,
-        class_property="class",
-    )
+    with patch("datasets.tasks.write_bundle", return_value={}):
+        built, _ = _materialize_dataset_assets(
+            dataset,
+            zoom=19,
+            geometry_type="polygon",
+            osm_tags={"building": ["*"]},
+            labels_url=None,
+            labels_file_uri=None,
+            class_property="class",
+            bundle_dir=Path("unused"),
+            imagery_quality="high",
+            tile_size=None,
+        )
+    return built
 
 
 def _downloads(files_by_url: dict[str, list[str]]):
@@ -163,7 +170,7 @@ def test_materialize_keeps_the_tiles_every_input_has(mock_upath, user, aoi):
 
     assert {call.args[0] for call in download.call_args_list} == {POST_TMS, PRE_TMS}
     first_call, second_call = download.call_args_list
-    assert first_call.args[1:3] == second_call.args[1:3]
+    assert first_call.args[1:4] == second_call.args[1:4]
     assert [call.args[1] for call in upload.call_args_list] == [{"OAM-1-2-19.tif"}, {"OAM-1-2-19.tif"}]
     assert set(chips_hrefs) == {"post", "pre"}
     assert "datasets/pokhara-damage/chips-pre" in chips_hrefs["pre"]
@@ -227,13 +234,16 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
     dataset = _dataset(user, aoi)
     dataset.imagery = {"pre": PRE_TMS, "post": POST_TMS}
     dataset.save(update_fields=["imagery"])
-    mock_materialize.return_value = MaterializedDataset(
-        chips_dirs={"post": "s3://c/post", "pre": "s3://c/pre"},
-        labels_file="s3://c/labels",
-        geometry={},
-        bbox=[0, 0, 1, 1],
-        label_properties=["building"],
-        label_classes=[{"name": "building", "classes": ["yes"]}],
+    mock_materialize.return_value = (
+        MaterializedDataset(
+            chips_dirs={"post": "s3://c/post", "pre": "s3://c/pre"},
+            labels_file="s3://c/labels",
+            geometry={},
+            bbox=[0, 0, 1, 1],
+            label_properties=["building"],
+            label_classes=[{"name": "building", "classes": ["yes"]}],
+        ),
+        {"labels_parquet": Path("/tmp/b/labels.parquet")},
     )
     mock_for_user.return_value.register_dataset.return_value = dataset.stac_id
 
@@ -254,6 +264,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
     assert params.label_properties == ["building"]
     assert params.label_classes == [{"name": "building", "classes": ["yes"]}]
     assert params.license_id == "ODbL-1.0"
+    assert params.bundle_hrefs == {"labels_parquet": "/tmp/b/labels.parquet"}
 
 
 @patch("datasets.tasks._materialize_dataset_assets", side_effect=RuntimeError("no tile has every input"))
@@ -274,3 +285,102 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
     dataset.refresh_from_db()
     assert dataset.status == Dataset.Status.FAILED
     assert dataset.error == "RuntimeError: no tile has every input"
+
+
+@patch("datasets.tasks.UPath", MagicMock())
+@patch("geomltoolkits.downloader.osm.download_osm_data", AsyncMock(return_value={"features": [_BUILDING]}))
+def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
+    dataset = _dataset(user, aoi)
+    files = {POST_TMS: ["OAM-1-2-19.tif", "OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-2-19.tif", "OAM-1-4-19.tif"]}
+    with (
+        patch("datasets.tasks._download_chips", side_effect=_downloads(files)),
+        patch("datasets.tasks.upload_chips"),
+        patch("datasets.tasks.write_bundle", return_value={}) as write,
+    ):
+        _materialize_dataset_assets(
+            dataset,
+            zoom=19,
+            geometry_type="polygon",
+            osm_tags={"building": ["*"]},
+            labels_url=None,
+            labels_file_uri=None,
+            class_property="class",
+            bundle_dir=Path("unused"),
+            imagery_quality="high",
+            tile_size=None,
+        )
+
+    chips_by_input = write.call_args.args[0]
+    assert sorted(chips_by_input) == ["post", "pre"]
+    assert {name: list(chips) for name, chips in chips_by_input.items()} == {
+        "post": ["OAM-1-2-19"],
+        "pre": ["OAM-1-2-19"],
+    }
+
+
+def _chip(directory: Path, size: int) -> None:
+    import mercantile
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_bounds
+
+    directory.mkdir(parents=True)
+    transform = from_bounds(*mercantile.bounds(1, 2, 19), size, size)
+    profile = {"driver": "GTiff", "width": size, "height": size, "count": 3, "dtype": "uint8"}
+    profile |= {"crs": "EPSG:4326", "transform": transform}
+    with rasterio.open(directory / "OAM-1-2-19.tif", "w", **profile) as chip:
+        chip.write(np.zeros((3, size, size), dtype="uint8"))
+
+
+def _download(tms: str, tile_size: int | None, chip_size: int, tmp_path: Path) -> tuple[dict, AsyncMock]:
+    _chip(tmp_path / "chips", chip_size)
+    download = AsyncMock(return_value=str(tmp_path / "chips"))
+    with patch("geomltoolkits.downloader.tms.download_tiles", download):
+        files = _download_chips(tms, 19, tile_size, "{}", tmp_path)
+    return files, download
+
+
+def test_chips_are_requested_at_the_tile_size_keeping_the_url_query(tmp_path):
+    size = settings.TILE_SIZE_MIN
+    files, download = _download(f"{POST_TMS}?assets=visual", size, size, tmp_path)
+
+    assert download.call_args.kwargs["tms"] == f"{POST_TMS}?assets=visual&tilesize={size}"
+    assert list(files) == ["OAM-1-2-19.tif"]
+
+
+def test_without_a_tile_size_chips_keep_the_server_url_and_size(tmp_path):
+    files, download = _download(POST_TMS, None, settings.TILE_SIZE_MIN, tmp_path)
+
+    assert download.call_args.kwargs["tms"] == POST_TMS
+    assert list(files) == ["OAM-1-2-19.tif"]
+
+
+def test_a_chip_of_another_size_fails_the_download(tmp_path):
+    size = settings.TILE_SIZE_MIN
+    with pytest.raises(RuntimeError, match=f"not {size * 2}x{size * 2}"):
+        _download(POST_TMS, size * 2, size, tmp_path)
+
+
+def test_an_imagery_url_that_sets_tilesize_is_refused(tmp_path):
+    size = settings.TILE_SIZE_MIN
+    with pytest.raises(ValueError, match="already sets tilesize"):
+        _download_chips(f"{POST_TMS}?tilesize={size}", 19, size, "{}", tmp_path)
+
+
+@pytest.mark.parametrize(("sent", "queued"), [({}, None), ({"tile_size": settings.TILE_SIZE_MIN}, settings.TILE_SIZE_MIN)])
+@patch("datasets.views.build_dataset")
+def test_build_queues_the_tile_size(mock_task, client, aoi, sent, queued):
+    response = _build(client, aoi, source_imagery=POST_TMS, **sent)
+
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["tile_size"] == queued
+
+
+@pytest.mark.parametrize("size", [settings.TILE_SIZE_MIN - 1, settings.TILE_SIZE_MAX + 1])
+@patch("datasets.views.build_dataset")
+def test_build_rejects_a_tile_size_out_of_range(mock_task, client, aoi, size):
+    response = _build(client, aoi, source_imagery=POST_TMS, tile_size=size)
+
+    assert response.status_code == 400
+    assert "tile_size" in response.json()["error"]["details"]
+    mock_task.enqueue.assert_not_called()

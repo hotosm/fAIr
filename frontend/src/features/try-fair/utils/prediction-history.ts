@@ -1,3 +1,4 @@
+import { getResolutionForZoom } from "@/features/try-fair/utils/common";
 import type {
   MappingSnapshot,
   PredictionHistoryEntry,
@@ -37,18 +38,25 @@ export function getSavedPrediction(project: SavedUserState | undefined) {
   return state?.prediction_result ?? null;
 }
 
-/** Confidence has its own control; keeping it in overrides would lock that slider. */
+/**
+ * Confidence has its own control; keeping it in overrides would lock that control.
+ * `zoom` is the zoom the prediction ran at, which wins over a saved preset name.
+ */
 export function getHistoryUrlParams(
   urlParams: MappingSnapshot["url_params"],
   { confidence_threshold, ...overrides }: MappingSnapshot["params"],
+  zoom: number,
 ): MappingSnapshot["url_params"] {
   return {
     ...urlParams,
+    resolution: String(getResolutionForZoom(zoom)),
     confidence:
       typeof confidence_threshold === "number"
         ? confidence_threshold
         : urlParams.confidence,
     params: overrides,
+    // A saved entry can lack the key.
+    inputImagery: urlParams.inputImagery ?? null,
     chooseLocation: false,
   };
 }
@@ -101,4 +109,26 @@ export function restorePredictionHistory(
       },
     },
   ];
+}
+
+/** Another result can be compared with the active one when it maps the same feature in an overlapping area. */
+export function canCompare(
+  entry: PredictionHistoryEntry,
+  active: PredictionHistoryEntry | undefined,
+): boolean {
+  if (
+    !active ||
+    entry.id === active.id ||
+    entry.snapshot.category !== active.snapshot.category
+  )
+    return false;
+  const [west, south, east, north] = entry.snapshot.prediction_result.bbox;
+  const [activeWest, activeSouth, activeEast, activeNorth] =
+    active.snapshot.prediction_result.bbox;
+  return (
+    west < activeEast &&
+    activeWest < east &&
+    south < activeNorth &&
+    activeSouth < north
+  );
 }

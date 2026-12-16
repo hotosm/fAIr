@@ -8,6 +8,7 @@ import {
   useGetAllAPILocalModels,
   useGetAPIBaseModels,
   useGetAPILocalModels,
+  useGetFeaturesToMap,
 } from "@/features/try-fair/api/features-to-map";
 
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
@@ -15,6 +16,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetAllAPILocalModels: vi.fn(),
   useGetAPIBaseModels: vi.fn(),
   useGetAPILocalModels: vi.fn(),
+  useGetFeaturesToMap: vi.fn(),
 }));
 
 describe("useImageryMappingModel", () => {
@@ -55,6 +57,110 @@ describe("useImageryMappingModel", () => {
       data: { results: [] },
       isSuccess: true,
     });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: { results: [] },
+      isPending: false,
+      errorUpdateCount: 0,
+    });
+  });
+
+  const apiModel = (id: string) => ({
+    stac_item_id: id,
+    stac: {
+      id,
+      properties: {
+        "mlm:hyperparameters": {},
+        "fair:hyperparameters_spec": [],
+      },
+      assets: {},
+    },
+  });
+
+  it("uses the category's default model in IMAGERY mode", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees"), apiModel("bogota-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: { results: [{ slug: "trees", default_model: "bogota-trees" }] },
+      isPending: false,
+      errorUpdateCount: 0,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+      }),
+    );
+    expect(result.current.mappingModelId).toBe("bogota-trees");
+  });
+
+  it("falls back to the first pinned model when the default isn't pinned", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: { results: [{ slug: "trees", default_model: "bogota-trees" }] },
+      isPending: false,
+      errorUpdateCount: 0,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+      }),
+    );
+    expect(result.current.mappingModelId).toBe("freetown-trees");
+  });
+
+  it("uses the first pinned model while failed categories refetch", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: undefined,
+      isPending: true,
+      errorUpdateCount: 1,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+      }),
+    );
+    expect(result.current.mappingModelId).toBe("freetown-trees");
+    expect(result.current.modelsReady).toBe(true);
+  });
+
+  it("waits for the categories before choosing a model", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: undefined,
+      isPending: true,
+      errorUpdateCount: 0,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+      }),
+    );
+    expect(result.current.mappingModelId).toBeNull();
+    expect(result.current.modelsReady).toBe(false);
+    expect(result.current.hasNoModelsForFeature).toBe(false);
   });
 
   it("should return selectedModel in DEMO mode", () => {

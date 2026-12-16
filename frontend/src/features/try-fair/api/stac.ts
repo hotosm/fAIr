@@ -50,9 +50,20 @@ export type CubeVariable = {
   nodata?: number | string;
 };
 
+export type MetricSpec = { key: string; name: string; description?: string };
+
+/** An MLM input; `fair:optional` inputs may be left out of a prediction. */
+export type ModelInput = {
+  name: string;
+  description?: string;
+  bands?: unknown[];
+  "fair:optional"?: boolean;
+};
+
 export type BaseModelStacItem = {
   id: string;
   bbox?: BBOX;
+  geometry?: GeoJSON.Geometry | null;
   type: "Feature";
   properties: {
     title: string;
@@ -61,18 +72,37 @@ export type BaseModelStacItem = {
     license?: string;
     "mlm:name": string;
     "mlm:architecture": string;
+    /** MLM: the pretraining dataset or weights, as a URL or a name. */
+    "mlm:pretrained_source"?: string | null;
+    "mlm:total_parameters"?: number;
+    "fair:flops"?: number;
     "mlm:tasks": string[];
     "mlm:framework": string;
     "fair:pinned": boolean;
     "mlm:hyperparameters": Record<string, string | number | boolean>;
-    "mlm:input": { name: string }[];
+    "mlm:input": ModelInput[];
     "mlm:output"?: ModelOutput[];
     "cube:variables"?: Record<string, CubeVariable>;
     "fair:hyperparameters_spec": HyperParamSpec[];
     "fair:preview"?: FairPreview;
     "fair:base_model_title"?: string;
     "fair:category": string;
-    "fair:recommended_zoom"?: number;
+    /** STAC common metadata: ground resolution of the training imagery, in metres per pixel. */
+    gsd?: number;
+    "fair:metrics_spec"?: MetricSpec[];
+    "fair:metrics"?: Record<string, number | string>;
+    /** The base model's scores on the same samples as `fair:metrics`. */
+    "fair:baseline_metrics"?: Record<string, number | string>;
+    "fair:split_spec"?: { strategy?: string; description?: string };
+    "fair:split"?: {
+      train_count?: number;
+      val_count?: number;
+      test_count?: number;
+    };
+    "fair:dataset_id"?: string;
+    "fair:labeled_chip_count"?: number;
+    "fair:training_started_at"?: string;
+    "fair:training_duration_seconds"?: number;
     keywords: string[];
     providers: Array<{
       name: string;
@@ -87,9 +117,57 @@ export type BaseModelStacItem = {
     "mlm:inference-endpoint"?: StacAsset;
     "source-code"?: StacAsset;
     readme?: StacAsset;
+    /** GeoJSON with one area per STAC ML-AOI `ml-aoi:split` value. */
+    splits?: StacAsset;
     [key: string]: StacAsset | undefined;
   };
   links?: { rel: string; href: string; title?: string }[];
+};
+
+export const fetchSplitAreas = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Split areas ${href} returned ${response.status}`);
+  return (await response.json()) as GeoJSON.FeatureCollection;
+};
+
+/** The dataset's source imagery tile URL when it is https, otherwise null. */
+export const fetchSourceImagery = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Dataset item ${href} returned ${response.status}`);
+  const item: { properties?: Record<string, unknown> } = await response.json();
+  const imagery = item.properties?.["fair:source_imagery"];
+  return typeof imagery === "string" && imagery.startsWith("https://")
+    ? imagery
+    : null;
+};
+
+export const fetchStacAssets = async (href: string, signal: AbortSignal) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`STAC item ${href} returned ${response.status}`);
+  return ((await response.json()) as Pick<BaseModelStacItem, "assets">).assets;
+};
+
+/** Per-epoch losses in a local model's `training-metrics` asset. */
+export type TrainingMetrics = {
+  epochs: number[];
+  train_loss: number[];
+  val_loss: number[];
+};
+
+export const fetchTrainingMetrics = async (
+  href: string,
+  signal: AbortSignal,
+) => {
+  const response = await fetch(href, { signal });
+  if (!response.ok)
+    throw new Error(`Training metrics ${href} returned ${response.status}`);
+  const metrics = await response.json();
+  if (!Array.isArray(metrics.train_loss) || !Array.isArray(metrics.val_loss))
+    throw new Error(`Training metrics ${href} lack train_loss or val_loss`);
+  return metrics as TrainingMetrics;
 };
 
 /** A single inference-time parameter resolved from the STAC item */
@@ -102,9 +180,10 @@ export type InferenceParam = {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Extract only the inference-time hyperparameters from a STAC base-model item.
+ * Extract only the inference-time hyperparameters from a model's STAC item.
  * Reads keys prefixed with "inference." from mlm:hyperparameters, then pairs
- * each with its entry in fair:hyperparameters_spec for min / max / default.
+ * each with its entry in fair:hyperparameters_spec for min / max. The item's own
+ * value is the default, so a local model starts from its tuned values.
  */
 export const getInferenceParams = (
   item: BaseModelStacItem,
@@ -119,7 +198,11 @@ export const getInferenceParams = (
       const spec = specs.find((s) => s.key === paramKey);
       if (!spec) return [];
       return [
-        { key: paramKey, value: value as number | string | boolean, spec },
+        {
+          key: paramKey,
+          value: value as number | string | boolean,
+          spec: { ...spec, default: value as number | string | boolean },
+        },
       ];
     });
 };

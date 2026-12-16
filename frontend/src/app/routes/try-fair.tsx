@@ -4,6 +4,7 @@ import {
   ImagerySource,
   ModelType,
   SHOELACE_SIZES,
+  TileServiceType,
   TryFairMapOutputType,
   TryFairResolution,
 } from "@/enums";
@@ -30,13 +31,20 @@ import {
 import { useImageryMappingModel } from "@/features/try-fair/hooks/use-imagery-mapping-model";
 import useScreenSize from "@/hooks/use-screen-size";
 import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
+import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
 import {
   getModelDefaultResolution,
+  getSecondaryImagery,
   imageryKeptOnModelSwitch,
+  inputLabel,
+  keptGridCenter,
+  type KeptView,
+  resolutionKeptOnModelSwitch,
   getModelOutputType,
+  hasPolygonOutput,
   predictErrorMessage,
 } from "@/features/try-fair/utils/common";
 import { Dialog } from "@/components/ui/dialog";
@@ -48,8 +56,17 @@ import { SignInPromptDialog } from "@/features/try-fair/components/modals/sign-i
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import { MapLargeAreaRequestSuccess } from "@/features/try-fair/components/start-mapping/map-large-area-request-success-dialog";
 import { useShallow } from "zustand/react/shallow";
-import { showErrorToast, showWarningToast } from "@/utils";
-import { reverseGeocodeCountry } from "@/features/try-fair/api/hot-imagery";
+import {
+  getTileServerTypeFromURL,
+  showErrorToast,
+  showWarningToast,
+} from "@/utils";
+import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
+import { getTMSTileJSON } from "@/features/model-creation/api/get-tms-tilejson";
+import {
+  getImageryPredictionTileUrl,
+  reverseGeocodeCountry,
+} from "@/features/try-fair/api/hot-imagery";
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -104,6 +121,13 @@ export const TryFairPage = ({
   );
   const [restoredSnapshot, setRestoredSnapshot] =
     useState<MappingSnapshot | null>(null);
+  const [comparedId, setComparedId] = useState<string | null>(null);
+  const activeEntry = predictionHistory.find(
+    (entry) => entry.id === activePredictionId,
+  );
+  const comparedEntry = activeEntry
+    ? predictionHistory.find((entry) => entry.id === comparedId)
+    : undefined;
   const showPredictionHistory = useStartMappingStore(
     (state) => state.showPredictionHistory,
   );
@@ -169,6 +193,7 @@ export const TryFairPage = ({
     setConfidence,
     parameterOverrides,
     setParameterOverride,
+    applySettings,
     resetParameterOverrides,
     feature,
     setFeature,
@@ -178,13 +203,37 @@ export const TryFairPage = ({
     imageryUrl,
     imageryTileServiceType,
     oamItemId,
+    inputImagery,
+    setInputImagery,
     setImagery,
     setImageryMode,
     chooseLocation,
     setChooseLocation,
     isParametersDefault: hasDefaultParameters,
     resetParameters,
+    linkedModelLoading,
+    linkedModelProblem,
+    categoriesFailed,
+    area,
+    setArea,
   } = useTryFairParams();
+
+  useEffect(() => {
+    if (categoriesFailed) {
+      showErrorToast(
+        undefined,
+        "Couldn't load the model categories. Reload the page to try again.",
+      );
+    }
+  }, [categoriesFailed]);
+
+  useEffect(() => {
+    if (linkedModelProblem === "failed") {
+      showErrorToast(undefined, "Couldn't load the model in this link.");
+    } else if (linkedModelProblem === "not-found") {
+      showErrorToast(undefined, "The model in this link wasn't found.");
+    }
+  }, [linkedModelProblem]);
 
   const isChooseLocationOpen = Boolean(chooseLocation);
 
@@ -240,34 +289,48 @@ export const TryFairPage = ({
   );
 
   const modelPreview = modelForMapping?.properties["fair:preview"];
-  const preImageryUrl =
-    mode === ModelType.DEMO ? (modelPreview?.pre_imagery?.url ?? null) : null;
+  const modelInputs = modelForMapping?.properties["mlm:input"] ?? [];
+  const [secondaryImagery] = modelForMapping
+    ? getSecondaryImagery(modelForMapping, predictionImageUri, inputImagery)
+    : [];
+  const preImageryUrl = secondaryImagery?.url ?? null;
+  const preImageryLabels: [string, string] | undefined = secondaryImagery
+    ? [inputLabel(secondaryImagery.input), inputLabel(modelInputs[0])]
+    : undefined;
 
   useEffect(() => {
+    if (linkedModelLoading) return;
     if (modelForMapping?.id && modelForMapping.id !== modelId) {
       setModelId(modelForMapping.id);
     }
-  }, [modelForMapping?.id, modelId, setModelId]);
+  }, [linkedModelLoading, modelForMapping?.id, modelId, setModelId]);
 
   useEffect(() => {
+    if (linkedModelLoading) return;
     if (imageryModelId && imageryModelId !== selectedModelId) {
       setSelectedModelId(imageryModelId);
     }
-  }, [imageryModelId, selectedModelId, setSelectedModelId]);
+  }, [linkedModelLoading, imageryModelId, selectedModelId, setSelectedModelId]);
 
-  // applyModelSettings clears restoredSnapshot, so this holds the grid centre across a Models pick.
-  const [keptView, setKeptView] = useState<{
-    imageryKey: string;
-    center: [number, number];
-  } | null>(null);
-  const keptCenter =
-    keptView && keptView.imageryKey === (oamItemId ?? imageryUrl)
-      ? keptView.center
-      : undefined;
+  // Holds the grid centre across a Models pick, and a shared link's `area` on open.
+  const viewImageryKey =
+    oamItemId ?? imageryUrl ?? (mode === ModelType.DEMO ? modelId : null);
+  const [keptView, setKeptView] = useState<KeptView | null>(() =>
+    area ? { imageryKey: viewImageryKey, center: area } : null,
+  );
+  useEffect(() => {
+    if (keptView?.imageryKey === null && viewImageryKey) {
+      setKeptView({ ...keptView, imageryKey: viewImageryKey });
+    }
+  }, [keptView, viewImageryKey]);
+  const keptCenter = keptGridCenter(keptView, viewImageryKey);
 
   const [latestBBox, setLatestBBox] = useState<BBOX | null>(
     initialProject?.state.bbox ?? null,
   );
+  const groundLatitude = latestBBox
+    ? (latestBBox[1] + latestBBox[3]) / 2
+    : (modelPreview?.center[1] ?? null);
 
   const [latestGridZoom, setLatestGridZoom] = useState<number | null>(
     initialProject?.state.zoom ?? null,
@@ -371,7 +434,7 @@ export const TryFairPage = ({
       map.fitBounds(
         [latestBBox[0], latestBBox[1], latestBBox[2], latestBBox[3]],
         {
-          padding: 40,
+          padding: mapFitPadding(isSmallViewport),
           duration: GRID_ZOOM_IN_DURATION,
           essential: true,
         },
@@ -386,7 +449,7 @@ export const TryFairPage = ({
       });
       return;
     }
-  }, [latestBBox, map]);
+  }, [latestBBox, map, isSmallViewport]);
 
   // Map Large Area (Export → Map Large Area). Opens when downloadType is set to
   const [isLargeAreaSuccessDialogOpen, setIsLargeAreaSuccessDialogOpen] =
@@ -398,7 +461,7 @@ export const TryFairPage = ({
   useEffect(() => {
     if (
       modelForMapping &&
-      getModelOutputType(modelForMapping) === TryFairMapOutputType.POINTS &&
+      !hasPolygonOutput(modelForMapping) &&
       outputType === TryFairMapOutputType.POLYGON
     ) {
       setOutputType(TryFairMapOutputType.POINTS);
@@ -474,6 +537,10 @@ export const TryFairPage = ({
       setImagery({ url: null, tileServiceType: null, oamItemId: null });
     }
     applyModelSettings(model);
+    // Advanced mode compares models on one view, so keep its zoom.
+    if (mappingMode === "advanced") {
+      setResolution(resolutionKeptOnModelSwitch(resolution, model));
+    }
   };
 
   /**
@@ -492,7 +559,7 @@ export const TryFairPage = ({
     applyModelSettings(model);
   };
 
-  const handleResolutionChange = (res: TryFairResolution) => {
+  const handleResolutionChange = (res: TryFairResolution | number) => {
     setResolution(res);
   };
 
@@ -512,10 +579,14 @@ export const TryFairPage = ({
     resetParameterOverrides();
   }, [resetParameterOverrides, resetParameters]);
 
-  const handleBBoxChange = useCallback((bbox: BBOX, tileZoom: number) => {
-    setLatestBBox(bbox);
-    setLatestGridZoom(tileZoom);
-  }, []);
+  const handleBBoxChange = useCallback(
+    (bbox: BBOX, tileZoom: number) => {
+      setLatestBBox(bbox);
+      setLatestGridZoom(tileZoom);
+      setArea([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
+    },
+    [setArea],
+  );
   let imageryName = "Custom Imagery";
   let locationName: string | undefined;
   if (mode === ModelType.DEMO) {
@@ -579,6 +650,7 @@ export const TryFairPage = ({
         model: modelForMapping,
         modelUri,
         imageUri: predictionImageUri,
+        inputImagery,
         bbox: latestBBox,
         gridZoom: latestGridZoom ?? undefined,
         resolution,
@@ -601,6 +673,7 @@ export const TryFairPage = ({
               url_params: getHistoryUrlParams(
                 currentSnapshot.url_params,
                 result.params,
+                result.gridZoom,
               ),
               prediction_result: result,
             },
@@ -618,6 +691,7 @@ export const TryFairPage = ({
             );
           }
           setActivePredictionId(entry.id);
+          setComparedId(null);
           setHasSuccessfulPrediction(true);
         },
         onError: (error) => {
@@ -643,11 +717,13 @@ export const TryFairPage = ({
     recordMapRun,
     hasNoModelsForFeature,
     isAuthenticated,
+    handleZoomToGrid,
   ]);
 
   // Map is off when there's no model to map with; the sidebar says why.
-  const mapUnavailableReason: MapUnavailableReason | null =
-    hasNoModelsForFeature
+  const mapUnavailableReason: MapUnavailableReason | null = linkedModelLoading
+    ? null
+    : hasNoModelsForFeature
       ? "no-model-for-feature"
       : mode === ModelType.DEMO &&
           !modelsLoading &&
@@ -658,6 +734,7 @@ export const TryFairPage = ({
         : null;
 
   const isMapButtonDisabled =
+    linkedModelLoading ||
     hasNoModelsForFeature ||
     !isDirty ||
     !latestBBox ||
@@ -743,6 +820,48 @@ export const TryFairPage = ({
     ],
   );
 
+  const handleApplyInputImagery = async (
+    name: string,
+    selection: ImagerySelection,
+  ) => {
+    setChooseLocation(false);
+    let url = selection.tileUrl;
+    if (selection.source === ImagerySource.OPEN_AERIAL_MAP) {
+      url = getImageryPredictionTileUrl(
+        selection.item.id,
+        selection.item.assetName,
+      );
+    } else if (selection.tileServiceType === TileServiceType.TILEJSON) {
+      // The model downloads {z}/{x}/{y} tiles, which a TileJSON lists under "tiles".
+      const tiles: unknown = (await getTMSTileJSON(selection.tileUrl))?.tiles;
+      if (!Array.isArray(tiles) || typeof tiles[0] !== "string") {
+        showErrorToast(undefined, "Couldn't read tiles from this TileJSON.");
+        return;
+      }
+      url = tiles[0];
+    }
+    setInputImagery(name, url);
+    // A prediction made with other input imagery is stale.
+    lastPredictedInputsRef.current = null;
+    clearPredictions();
+    setActivePredictionId(null);
+    setRestoredSnapshot(null);
+  };
+
+  const handleGoToArea = (area: EvaluationArea) => {
+    handleApplyImagery({
+      source: ImagerySource.CUSTOM,
+      tileUrl: area.imageryUrl,
+      tileServiceType: getTileServerTypeFromURL(area.imageryUrl),
+      bounds: area.bounds,
+    });
+    const [west, south, east, north] = area.bounds;
+    setKeptView({
+      imageryKey: area.imageryUrl,
+      center: [(west + east) / 2, (south + north) / 2],
+    });
+  };
+
   /** Re-apply a previously used imagery from the recent list. */
   const handleApplyRecentImagery = useCallback(
     (entry: RecentImageryEntry) => {
@@ -767,13 +886,19 @@ export const TryFairPage = ({
       setSeletedImagery(null);
     }
     setCurrentModelType(snapshot.url_params.mode);
-    restoreParams(getHistoryUrlParams(snapshot.url_params, result.params));
+    restoreParams(
+      getHistoryUrlParams(snapshot.url_params, result.params, result.gridZoom),
+    );
     setRestoredSnapshot(snapshot);
-    map?.fitBounds(result.bbox, { padding: 40, duration: 0 });
+    map?.fitBounds(result.bbox, {
+      padding: mapFitPadding(isSmallViewport),
+      duration: 0,
+    });
     setLatestBBox(result.bbox);
     setLatestGridZoom(result.gridZoom);
     restoreResult(result);
     setActivePredictionId(entry.id);
+    setComparedId(null);
     lastPredictedInputsRef.current = JSON.stringify({
       mappingModelId: result.modelId,
       bbox: result.bbox,
@@ -883,6 +1008,7 @@ export const TryFairPage = ({
           enabled={
             hasSuccessfulPrediction &&
             modelsReady &&
+            !linkedModelLoading &&
             (mode === ModelType.DEMO ||
               (Boolean(selectedImagery) && tileServiceTypeValidity.valid)) &&
             !isPredicting &&
@@ -965,6 +1091,8 @@ export const TryFairPage = ({
             onSelect={handleSelectModel}
             onFeatureChange={setFeature}
             onClose={closeAdvancedModelPickerDialog}
+            onGoToArea={handleGoToArea}
+            onViewSample={handleSelectSampleModel}
           />
         )}
       </Dialog>
@@ -986,9 +1114,29 @@ export const TryFairPage = ({
               }
             : undefined
         }
-        onApply={(selection) => {
+        inputTabs={
+          !isChoosingImageryFromModelPicker && modelInputs.length > 1
+            ? modelInputs.map((input, index) => ({
+                name: input.name,
+                label: inputLabel(input),
+                optional: Boolean(input["fair:optional"]),
+                chosen: index > 0 && input.name in inputImagery,
+              }))
+            : undefined
+        }
+        onApply={(selection, inputName) => {
           if (isChoosingImageryFromModelPicker) {
             setStagedImagery(selection);
+            return;
+          }
+          if (inputName && inputName !== modelInputs[0]?.name) {
+            handleApplyInputImagery(inputName, selection).catch(
+              (error: unknown) =>
+                showErrorToast(
+                  error,
+                  "Couldn't read tiles from this TileJSON.",
+                ),
+            );
             return;
           }
           handleApplyImagery(selection);
@@ -1022,7 +1170,12 @@ export const TryFairPage = ({
             entries={predictionHistory}
             activeId={activePredictionId}
             disabled={isPredicting}
+            comparedId={comparedEntry?.id ?? null}
             onSelect={handleRestorePrediction}
+            onCompare={(entry) => {
+              setComparedId(entry?.id ?? null);
+              setShowPredictionHistory(false);
+            }}
             onClose={() => setShowPredictionHistory(false)}
           />
           <div ref={mapWrapperRef} className="absolute inset-0">
@@ -1045,6 +1198,18 @@ export const TryFairPage = ({
               resolution={resolution}
               isPredicting={isPredicting}
               preImageryUrl={preImageryUrl}
+              preImageryLabels={preImageryLabels}
+              comparison={
+                comparedEntry && activeEntry
+                  ? {
+                      result: comparedEntry.snapshot.prediction_result,
+                      labels: [
+                        comparedEntry.snapshot.model.title,
+                        activeEntry.snapshot.model.title,
+                      ],
+                    }
+                  : null
+              }
               predictionClassStyle={predictionClassStyle}
               isFeedbackOpen={featureFeedback.selectedId !== null}
               canFitToBounds={true}
@@ -1069,15 +1234,19 @@ export const TryFairPage = ({
               <TryFairSidebar
                 selectedModel={modelForMapping}
                 models={models}
-                modelsLoading={modelsLoading || localModelLoading}
+                modelsLoading={
+                  modelsLoading || localModelLoading || linkedModelLoading
+                }
                 onSelectModel={handleSelectModel}
                 outputType={outputType}
                 onOutputTypeChange={handleOutputTypeChange}
                 resolution={resolution}
                 onResolutionChange={handleResolutionChange}
+                groundLatitude={groundLatitude}
                 inferenceParams={inferenceParams}
                 paramValues={paramValues}
                 onParamChange={handleParamChange}
+                onApplyAdvancedSettings={applySettings}
                 onResetParameters={handleResetAllParameters}
                 isParametersDefault={isParametersDefault}
                 onMap={handleMap}
@@ -1122,15 +1291,19 @@ export const TryFairPage = ({
                   <TryFairSidebar
                     selectedModel={modelForMapping}
                     models={models}
-                    modelsLoading={modelsLoading || localModelLoading}
+                    modelsLoading={
+                      modelsLoading || localModelLoading || linkedModelLoading
+                    }
                     onSelectModel={handleSelectModel}
                     outputType={outputType}
                     onOutputTypeChange={handleOutputTypeChange}
                     resolution={resolution}
                     onResolutionChange={handleResolutionChange}
+                    groundLatitude={groundLatitude}
                     inferenceParams={inferenceParams}
                     paramValues={paramValues}
                     onParamChange={handleParamChange}
+                    onApplyAdvancedSettings={applySettings}
                     onResetParameters={handleResetAllParameters}
                     isParametersDefault={isParametersDefault}
                     onMap={handleMap}

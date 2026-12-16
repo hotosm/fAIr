@@ -7,12 +7,14 @@ import { useMapStore } from "@/store/map-store";
 import { MapZoomInIcon, MapZoomOutIcon } from "@/components/ui/icons/map-zoom";
 
 export const ZoomButton = ({
+  label,
   onClick,
   disabled,
   icon,
   rounded = false,
   buttonClassName,
 }: {
+  label: string;
   onClick: () => void;
   disabled: boolean;
   icon: ReactNode;
@@ -25,6 +27,7 @@ export const ZoomButton = ({
       `p-2 bg-white ${rounded ? "rounded-[4px]" : ""} `,
       buttonClassName,
     )}
+    aria-label={label}
     onClick={onClick}
     disabled={disabled}
   >
@@ -67,6 +70,7 @@ export const ZoomControls = ({
     <div className={cn("flex flex-col gap-y-[4px]", className)}>
       <ToolTip placement={ToolTipPlacement.RIGHT} content="Zoom In">
         <ZoomButton
+          label="Zoom In"
           onClick={handleZoomIn}
           disabled={currentZoom >= Number(map?.getMaxZoom())}
           icon={<MapZoomInIcon className="size-5" />}
@@ -77,6 +81,7 @@ export const ZoomControls = ({
       </ToolTip>
       <ToolTip placement={ToolTipPlacement.RIGHT} content="Zoom Out">
         <ZoomButton
+          label="Zoom Out"
           onClick={handleZoomOut}
           disabled={currentZoom <= Number(map?.getMinZoom())}
           icon={<MapZoomOutIcon className="size-5" />}

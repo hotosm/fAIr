@@ -15,9 +15,10 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
+from fair.stac.validators import is_trainable
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import AuthenticationFailed, NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -31,6 +32,7 @@ from accounts.permissions import (
 )
 from modelregistry.usage import annotate_usage
 from shared.enums import Visibility
+from shared.exceptions import ResourceInUseException
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
@@ -299,10 +301,21 @@ class ModelMetadataMixin:
 
 
 def _pipeline_error(stac_item: dict) -> str | None:
-    source = (stac_item.get("assets") or {}).get("source-code") or {}
+    assets = stac_item.get("assets") or {}
+    source = assets.get("source-code") or {}
     module, _, function = str(source.get("mlm:entrypoint") or "").partition(":")
+    if (
+        function == "predict"
+        and module
+        and not module.startswith("models.")
+        and not is_trainable(assets)
+    ):
+        return None
     if not module.startswith("models.") or not function:
-        return "source-code mlm:entrypoint must be 'models.<model>.pipeline:<function>'."
+        return (
+            "source-code mlm:entrypoint must be 'models.<model>.pipeline:<function>', "
+            "or '<module>:predict' for a model without mlm:training."
+        )
     try:
         bundled = importlib.util.find_spec(module) is not None
     except ModuleNotFoundError:
@@ -394,14 +407,24 @@ class LocalModelViewSet(StacExpandMixin, ModelMetadataMixin, viewsets.ReadOnlyMo
     serializer_class = LocalModelSerializer
     permission_classes = [PublishedReadOrAuthenticatedWrite]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["status", "visibility", "category", "base_model", "is_pinned", "user"]
+    filterset_fields = [
+        "status",
+        "visibility",
+        "category",
+        "base_model",
+        "is_pinned",
+        "user",
+        "stac_item_id",
+    ]
     search_fields = ["name"]
     ordering_fields = ["created_at", "last_modified", "star_count"]
 
     def get_queryset(self):
         qs = LocalModel.objects.select_related("base_model").all().annotate(run_count=Count("runs"))
         user = self.request.user
-        public = Q(visibility=Visibility.PUBLIC, status=LocalModel.Status.ACTIVE)
+        public = Q(visibility=Visibility.PUBLIC, status=LocalModel.Status.ACTIVE) & ~Q(
+            base_model__status=BaseModel.Status.ARCHIVED
+        )
         visible = public & ~Q(stac_item_id="")
         if not (user and user.is_authenticated):
             qs = qs.filter(visible)
@@ -524,7 +547,7 @@ class BaseModelViewSet(
     serializer_class = BaseModelSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["status", "visibility", "category", "is_pinned", "user"]
+    filterset_fields = ["status", "visibility", "category", "is_pinned", "user", "stac_item_id"]
     search_fields = ["name"]
     ordering_fields = ["created_at", "last_modified", "star_count"]
 
@@ -540,7 +563,7 @@ class BaseModelViewSet(
         return annotate_usage(annotate_stars(qs, self.request, key_field="name"))
 
     def get_permissions(self):
-        if self.action in {"create", "destroy", "pin", "metadata", "stac_properties"}:
+        if self.action in {"create", "destroy", "pin", "deprecate", "metadata", "stac_properties"}:
             return [IsAuthenticated(), IsAdmin()]
         if self.action in {"list", "retrieve"}:
             return [AllowAny()]
@@ -555,6 +578,37 @@ class BaseModelViewSet(
         _apply_pin(model, BASE_MODELS_COLLECTION, serializer.validated_data)
         return Response(BaseModelSerializer(model).data, status=status.HTTP_200_OK)
 
+    @extend_schema(
+        request=None,
+        responses={200: BaseModelSerializer, 409: OpenApiTypes.OBJECT},
+        description=(
+            "Retire a base model (admin only): archive and unpin the row, clear the model as a "
+            "category default and, for a published model, mark its STAC item deprecated and "
+            "unpinned. The API then returns the model and its local models only to their owners "
+            "and admins. The request leaves the inference service deployed; `reconcile_knative` "
+            "stops re-applying it and a run with `--prune` releases it. 409 while the model is "
+            "registering."
+        ),
+    )
+    @action(detail=True, methods=["post"], url_path="deprecate")
+    def deprecate(self, request, pk: int | None = None) -> Response:
+        model = self.get_object()
+        with transaction.atomic():
+            locked = BaseModel.objects.select_for_update().get(pk=model.pk)
+            if locked.status == BaseModel.Status.REGISTERING:
+                raise ResourceInUseException(f"{model.name} is still registering.")
+            model.status = BaseModel.Status.ARCHIVED
+            model.is_pinned = False
+            model.save(update_fields=["status", "is_pinned", "last_modified"])
+            Category.objects.filter(default_model=model).update(default_model=None)
+            if model.stac_item_id:
+                _merge_validate_write(
+                    BASE_MODELS_COLLECTION,
+                    model.stac_item_id,
+                    {"deprecated": True, FAIR_PINNED_PROPERTY: False},
+                )
+        return Response(BaseModelSerializer(model).data, status=status.HTTP_200_OK)
+
     def create(self, request, *args, **kwargs) -> Response:
         serializer = BaseModelRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -565,9 +619,26 @@ class BaseModelViewSet(
         delete_base_model(instance)
 
 
+def _require_dataset_access(request, stac_id: str) -> None:
+    from accounts.authentication import OsmAuthentication
+    from datasets.models import Dataset
+
+    dataset = Dataset.objects.filter(stac_id=stac_id).only("user_id", "visibility").first()
+    if dataset is None:
+        raise NotFound("Unknown artifact.")
+    if dataset.visibility == Visibility.PUBLIC:
+        return
+    try:
+        signed_in = OsmAuthentication().authenticate(request)
+    except AuthenticationFailed as exc:  # a bad token must not reveal that a private dataset exists
+        raise NotFound("Unknown artifact.") from exc
+    user = signed_in[0] if signed_in else None
+    if not (is_admin(user) or (user is not None and dataset.user_id == user.osm_id)):
+        raise NotFound("Unknown artifact.")
+
+
 class StacAssetDownloadView(APIView):
-    """Public 302 to a fresh presigned URL for a mirrored STAC asset. The object
-    stays private in the bucket; the STAC href stays stable and downloadable."""
+    """Presigns a mirrored STAC asset; a private dataset's assets need its owner or an admin."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
@@ -583,6 +654,8 @@ class StacAssetDownloadView(APIView):
 
         if collection not in self._COLLECTIONS or asset not in DOWNLOADABLE_STAC_ASSETS:
             raise NotFound("Unknown STAC asset.")
+        if collection == DATASETS_COLLECTION:
+            _require_dataset_access(request, item_id)
         prefix = StoragePaths.stac_download_prefix(collection, item_id, asset)
         listing = settings.S3_CLIENT.list_objects_v2(
             Bucket=settings.BUCKET_NAME, Prefix=prefix, MaxKeys=1
@@ -594,16 +667,24 @@ class StacAssetDownloadView(APIView):
 
 
 class ArtifactPresignView(APIView):
-    """Artifacts stay private; HEAD answers fair's public asset-URL check, GET presigns them."""
+    """Presigns artifacts; HEAD serves fair's URL check, private dataset files need owner/admin."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
 
     @staticmethod
-    def _validated_key(bucket: str, key: str) -> str:
-        allowed = tuple(
-            f"{settings.PARENT_BUCKET_FOLDER}/zenml/{collection}/"
-            for collection in (BASE_MODELS_COLLECTION, LOCAL_MODELS_COLLECTION, DATASETS_COLLECTION)
+    def _dataset_root() -> str:
+        from shared.storage import BackendDatasetPaths
+
+        # fair uploads dataset assets under BackendDatasetPaths.ROOT, which carries the env folder.
+        return f"{settings.PARENT_BUCKET_FOLDER}/zenml/{BackendDatasetPaths.ROOT}/"
+
+    @classmethod
+    def _validated_key(cls, bucket: str, key: str) -> str:
+        roots = (BASE_MODELS_COLLECTION, LOCAL_MODELS_COLLECTION)
+        allowed = (
+            *(f"{settings.PARENT_BUCKET_FOLDER}/zenml/{root}/" for root in roots),
+            cls._dataset_root(),
         )
         if bucket != settings.BUCKET_NAME or ".." in key or not key.startswith(allowed):
             raise NotFound("Unknown artifact.")
@@ -629,7 +710,15 @@ class ArtifactPresignView(APIView):
     def get(self, request, bucket: str, key: str) -> HttpResponseRedirect:
         from shared.storage import presigned_get_url
 
-        return HttpResponseRedirect(presigned_get_url(self._validated_key(bucket, key)))
+        resolved = self._validated_key(bucket, key)
+        self._check_dataset_access(request, resolved)
+        return HttpResponseRedirect(presigned_get_url(resolved))
+
+    @classmethod
+    def _check_dataset_access(cls, request, key: str) -> None:
+        root = cls._dataset_root()
+        if key.startswith(root):
+            _require_dataset_access(request, key.removeprefix(root).split("/", 1)[0])
 
 
 @extend_schema_view(
@@ -641,7 +730,7 @@ class ArtifactPresignView(APIView):
     destroy=extend_schema(description="Delete a category (admin); blocked if a model uses it."),
 )
 class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
+    queryset = Category.objects.select_related("default_model")
     serializer_class = CategorySerializer
     lookup_field = "slug"
 

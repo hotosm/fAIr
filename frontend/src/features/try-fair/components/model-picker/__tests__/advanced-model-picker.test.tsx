@@ -32,6 +32,7 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 const model = (id: string, isPinned = false, visibility = "public") => ({
   visibility,
+  status: "active",
   is_pinned: isPinned,
   id,
   name: id,
@@ -44,6 +45,7 @@ const buildings = [
   model("buildings-2", false, "private"),
 ];
 const trees = [model("trees-1", true)];
+const localBuildings = [model("local-buildings-1")];
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetAPIBaseModels: () => ({ data: { results: [] }, isPending: false }),
   useGetAPILocalModels: () => ({ data: { results: [] }, isPending: false }),
@@ -60,8 +62,8 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
     isLoading: false,
     isPending: false,
   }),
-  useGetAllAPILocalModels: () => ({
-    data: { results: [] },
+  useGetAllAPILocalModels: (slug: string) => ({
+    data: { results: slug === "buildings" ? localBuildings : [] },
     isLoading: false,
     isPending: false,
   }),
@@ -70,6 +72,14 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
 beforeEach(() => {
   params.selectedModelId = "buildings-1";
   trees[0].is_pinned = true;
+  buildings[1].status = "active";
+  delete (trees[0].stac.properties as Record<string, unknown>).providers;
+  delete (localBuildings[0] as Record<string, unknown>).user;
+  delete (localBuildings[0].stac.properties as Record<string, unknown>)
+    .providers;
+  delete (localBuildings[0].stac as Record<string, unknown>).assets;
+  delete (buildings[1].stac.properties as Record<string, unknown>).providers;
+  delete (buildings[1] as Record<string, unknown>).user;
   params.setSelectedModelId.mockClear();
   localStorage.clear();
 });
@@ -82,15 +92,17 @@ function setup() {
   const onSelect = vi.fn();
   const onFeatureChange = vi.fn();
   const onClose = vi.fn();
+  const onViewSample = vi.fn();
   render(
     <AdvancedModelPickerContent
       feature="buildings"
       onSelect={onSelect}
       onFeatureChange={onFeatureChange}
       onClose={onClose}
+      onViewSample={onViewSample}
     />,
   );
-  return { onSelect, onFeatureChange, onClose };
+  return { onSelect, onFeatureChange, onClose, onViewSample };
 }
 
 const card = (name: string) =>
@@ -132,6 +144,12 @@ describe("advanced model picker", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(params.setSelectedModelId).not.toHaveBeenCalled();
+  });
+
+  it("opens on the local models when the model in use is a local model", () => {
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(card("local-buildings-1")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not pick a model when the current one is missing", () => {
@@ -187,10 +205,21 @@ describe("advanced model picker", () => {
     expect(within(privateCard).getByText("Private")).toBeInTheDocument();
     expect(within(privateCard).getByText("Private")).toHaveAttribute(
       "title",
-      "Only its owner and fAIr admins can see this model.",
+      "Only you can see this model.",
     );
     expect(
       within(card("buildings-1")).queryByText("Private"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks only archived models as archived", () => {
+    buildings[1].status = "archived";
+    setup();
+    expect(
+      within(card("buildings-2")).getByText("Archived"),
+    ).toBeInTheDocument();
+    expect(
+      within(card("buildings-1")).queryByText("Archived"),
     ).not.toBeInTheDocument();
   });
 
@@ -212,6 +241,50 @@ describe("advanced model picker", () => {
     if (changeFeature) expect(onFeatureChange).toHaveBeenCalledWith("trees");
     else expect(onFeatureChange).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("shows who made each model on its card", () => {
+    Object.assign(trees[0].stac.properties, {
+      providers: [
+        { name: "Facebook Research", roles: ["licensor"] },
+        { name: "HOTOSM", roles: ["producer"] },
+      ],
+    });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    expect(screen.getByText(/by HOTOSM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Facebook Research/)).not.toBeInTheDocument();
+  });
+
+  it("names the publisher of a model without a producer", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    expect(screen.getByText(/by mapper/)).toBeInTheDocument();
+  });
+
+  it("names a publisher who is the only producer once", () => {
+    Object.assign(localBuildings[0], {
+      user: { osm_id: 1, username: "mapper" },
+    });
+    Object.assign(localBuildings[0].stac, { assets: {} });
+    Object.assign(localBuildings[0].stac.properties, {
+      providers: [{ name: "mapper", roles: ["producer"] }],
+    });
+    params.selectedModelId = "local-buildings-1";
+    setup();
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of local-buildings-1" }),
+    );
+    const details = screen.getByRole("dialog");
+    const byline = within(details).getByText(
+      (_, element) => element?.textContent === "by mapper",
+    );
+    expect(byline.parentElement).toHaveTextContent("(0)");
+    expect(byline.parentElement).not.toHaveTextContent("local-buildings-1");
+    expect(details).not.toHaveTextContent("Published by");
   });
 
   it("opens a model's details and can use the model from there", () => {
@@ -241,12 +314,31 @@ describe("advanced model picker", () => {
       "https://www.hotosm.org",
     );
     expect(details).not.toHaveTextContent("Facebook Research");
+    expect(details).toHaveTextContent("by HOTOSM");
+    expect(details).not.toHaveTextContent("Producer");
     expect(details).toHaveTextContent("Published by");
     expect(details).toHaveTextContent("kshitij");
 
     fireEvent.click(screen.getByRole("button", { name: "Use this model" }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(buildings[1].stac);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("opens the sample area of a model from another feature", () => {
+    const trees1 = trees[0].stac.properties as Record<string, unknown>;
+    trees1["fair:preview"] = { center: [85.1, 27.9], place: { name: "Bidur" } };
+    const { onSelect, onFeatureChange, onClose, onViewSample } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Trees" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "View details of trees-1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bidur" }));
+    delete trees1["fair:preview"];
+    expect(onViewSample).toHaveBeenCalledExactlyOnceWith(trees[0].stac);
+    expect(onFeatureChange).toHaveBeenCalledExactlyOnceWith("trees");
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByText("Sample area")).not.toBeInTheDocument();
   });
 
   it("marks the model already in use instead of offering it again", () => {

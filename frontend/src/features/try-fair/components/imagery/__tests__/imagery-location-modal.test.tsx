@@ -166,6 +166,191 @@ describe.each([false, true])(
       expect(screen.getByTestId("mock-oam-imagery-map")).toBeInTheDocument();
     });
 
+    it("applies the imagery to the model input whose tab is open", async () => {
+      (searchImagery as any).mockResolvedValue([
+        {
+          id: "item-1",
+          bbox: [10, 20, 30, 40],
+          geometry: { type: "Polygon", coordinates: [] },
+          title: "Cell Image 1",
+          provider: "HOT",
+          gsd: 0.5,
+          acquiredAt: "2024-01-01",
+          license: "CC-BY",
+          platform: "drone",
+          thumbnailUrl: null,
+          assetName: "visual",
+        },
+      ]);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          inputTabs={[
+            {
+              name: "post",
+              label: "Imagery after the event",
+              optional: false,
+              chosen: false,
+            },
+            {
+              name: "pre",
+              label: "Imagery before the event",
+              optional: true,
+              chosen: false,
+            },
+          ]}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("tab", { name: /Imagery before the event/ }),
+      );
+      fireEvent.click(screen.getByText("Select Cell"));
+      fireEvent.click(await screen.findByText("Cell Image 1"));
+      fireEvent.click(screen.getByText(/use this image/i));
+
+      expect(mockOnApply).toHaveBeenCalledWith(
+        expect.objectContaining({ tileUrl: expect.any(String) }),
+        "pre",
+      );
+    });
+
+    it("hides the tabs and applies without an input name when inputTabs is unset", async () => {
+      (searchImagery as any).mockResolvedValue([
+        {
+          id: "item-1",
+          bbox: [10, 20, 30, 40],
+          geometry: { type: "Polygon", coordinates: [] },
+          title: "Cell Image 1",
+          provider: "HOT",
+          gsd: 0.5,
+          acquiredAt: "2024-01-01",
+          license: "CC-BY",
+          platform: "drone",
+          thumbnailUrl: null,
+          assetName: "visual",
+        },
+      ]);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+
+      expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("Select Cell"));
+      fireEvent.click(await screen.findByText("Cell Image 1"));
+      fireEvent.click(screen.getByText(/use this image/i));
+
+      expect(mockOnApply).toHaveBeenCalledWith(
+        expect.objectContaining({ tileUrl: expect.any(String) }),
+        undefined,
+      );
+    });
+
+    it("drops an image picked in one tab when another tab opens", async () => {
+      (searchImagery as any).mockResolvedValue([
+        {
+          id: "item-1",
+          bbox: [10, 20, 30, 40],
+          geometry: { type: "Polygon", coordinates: [] },
+          title: "Cell Image 1",
+          provider: "HOT",
+          gsd: 0.5,
+          acquiredAt: "2024-01-01",
+          license: "CC-BY",
+          platform: "drone",
+          thumbnailUrl: null,
+          assetName: "visual",
+        },
+      ]);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          inputTabs={[
+            { name: "post", label: "After", optional: false, chosen: false },
+            { name: "pre", label: "Before", optional: true, chosen: false },
+          ]}
+        />,
+      );
+
+      fireEvent.click(screen.getByText("Select Cell"));
+      fireEvent.click(await screen.findByText("Cell Image 1"));
+      fireEvent.click(screen.getByRole("tab", { name: /Before/ }));
+      fireEvent.click(screen.getByText(/use this image/i));
+
+      expect(mockOnApply).not.toHaveBeenCalled();
+    });
+
+    it("marks an optional input as optional until its imagery is chosen", () => {
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          inputTabs={[
+            { name: "post", label: "After", optional: false, chosen: false },
+            { name: "pre", label: "Before", optional: true, chosen: false },
+            { name: "mask", label: "Mask", optional: true, chosen: true },
+          ]}
+        />,
+      );
+
+      const tabs = screen.getByRole("tablist", { name: "Imagery input" });
+      expect(tabs).toHaveTextContent("Beforeoptional");
+      expect(tabs).toHaveTextContent("Maskchosen");
+      expect(screen.getByRole("tab", { name: "After" })).toBeInTheDocument();
+    });
+
+    it("reopens on the tab whose image is still picked", async () => {
+      (searchImagery as any).mockResolvedValue([
+        {
+          id: "item-1",
+          bbox: [10, 20, 30, 40],
+          geometry: { type: "Polygon", coordinates: [] },
+          title: "Cell Image 1",
+          provider: "HOT",
+          gsd: 0.5,
+          acquiredAt: "2024-01-01",
+          license: "CC-BY",
+          platform: "drone",
+          thumbnailUrl: null,
+          assetName: "visual",
+        },
+      ]);
+      const tabs = [
+        { name: "post", label: "After", optional: false, chosen: false },
+        { name: "pre", label: "Before", optional: true, chosen: false },
+      ];
+      const dialog = (isOpened: boolean) => (
+        <ImageryLocationDialog
+          isOpened={isOpened}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          inputTabs={tabs}
+        />
+      );
+      const { rerender } = render(dialog(true));
+
+      fireEvent.click(screen.getByRole("tab", { name: /Before/ }));
+      fireEvent.click(screen.getByText("Select Cell"));
+      fireEvent.click(await screen.findByText("Cell Image 1"));
+      rerender(dialog(false));
+      rerender(dialog(true));
+      fireEvent.click(screen.getByText(/use this image/i));
+
+      expect(mockOnApply).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tileUrl: expect.any(String) }),
+        "pre",
+      );
+    });
+
     it("should return to the model picker when opened from it", () => {
       const onBackToModelPicker = vi.fn();
 

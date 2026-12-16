@@ -1,3 +1,5 @@
+import logging
+
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
@@ -44,6 +46,8 @@ from .serializers import (
     TrainingSubmitSerializer,
 )
 from .tasks import submit_training
+
+logger = logging.getLogger(__name__)
 
 
 def _previous_version_description(model_name: str) -> str:
@@ -302,16 +306,23 @@ class TrainingViewSet(viewsets.ReadOnlyModelViewSet):
         title = serializer.validated_data["title"] or run_ref.title or None
         keywords = list(run_ref.keywords or []) or None
         client = for_user(str(request.user.osm_id))
-        local_id = client.promote(
-            run_ref.local_model.name,
-            base_model_id=run_ref.base_model_stac_id,
-            dataset_id=run_ref.dataset.stac_id,
-            description=description,
-            title=title,
-            keywords=keywords,
-            pipeline_run_id=run_ref.zenml_run_id,
-            providers=[request.user.stac_producer()],
-        )
+        try:
+            local_id = client.promote(
+                run_ref.local_model.name,
+                base_model_id=run_ref.base_model_stac_id,
+                dataset_id=run_ref.dataset.stac_id,
+                description=description,
+                title=title,
+                keywords=keywords,
+                pipeline_run_id=run_ref.zenml_run_id,
+                providers=[request.user.stac_producer()],
+            )
+        except (RuntimeError, ValueError):
+            logger.exception("Publishing training %s failed", run_ref.id)
+            return Response(
+                {"detail": "This training run cannot be published."},
+                status=status.HTTP_409_CONFLICT,
+            )
         previous_id = run_ref.local_model.stac_item_id
         run_ref.local_model.status = LocalModel.Status.ACTIVE
         run_ref.local_model.stac_item_id = local_id

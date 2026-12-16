@@ -1,9 +1,14 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "../auth-provider";
+import { apiClient } from "@/services/api-client";
 
+const config = vi.hoisted(() => ({ AUTH_PROVIDER: "hanko" }));
 vi.mock("@/config", () => ({
-  AUTH_PROVIDER: "hanko",
+  get AUTH_PROVIDER() {
+    return config.AUTH_PROVIDER;
+  },
+  FAIR_DEV_TOKEN: "dev-token",
   BASE_API_URL: "https://example.com/api/v1/",
   DISABLE_AUTH_ON_TRY_FAIR: false,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY: "access-token",
@@ -70,6 +75,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  config.AUTH_PROVIDER = "hanko";
 });
 
 describe("AuthProvider profile polling", () => {
@@ -226,4 +232,20 @@ describe("initial session loading", () => {
     expect(result.current.isAuthLoading).toBe(false);
     expect(result.current.isAuthenticated).toBe(false);
   });
+});
+
+describe("dev token", () => {
+  it.each([
+    ["dev", "dev-token"],
+    ["legacy", ""],
+  ])(
+    "with AUTH_PROVIDER=%s signs requests with %s",
+    async (provider, token) => {
+      config.AUTH_PROVIDER = provider;
+      await mountProvider();
+      expect(apiClient.defaults.headers.common["Authorization"]).toBe(
+        token ? `Bearer ${token}` : null,
+      );
+    },
+  );
 });

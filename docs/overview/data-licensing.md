@@ -52,7 +52,6 @@ A local model fine-tuned from a base model inherits its license.
 | `deepforest-tree` | `MIT` |
 | `dinov3-damage` | `CC-BY-NC-SA-4.0`, and the DINOv3 License for its encoder |
 | `dinov3s-buildings` | DINOv3 License |
-| `sklearn-rgb-segmentation` | `Apache-2.0` |
 | `unet-tree-segmentation` | `CC-BY-4.0` |
 | `yolo_swag_waste_grid_segmentation` | `MIT` |
 

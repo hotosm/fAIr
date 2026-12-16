@@ -100,9 +100,17 @@ def item_exists(collection_id: str, item_id: str) -> bool:
 
 
 def _public_links(links: list[dict]) -> list[dict]:
-    # Internal STAC-host links are dead publicly; consumers navigate via this backend, so drop them.
+    # Internal STAC-host links are dead publicly.
     internal = settings.FAIR_STAC_API_URL
-    return [link for link in links if not str(link.get("href", "")).startswith(internal)]
+    public = settings.FAIR_STAC_PUBLIC_URL
+    result = []
+    for link in links:
+        href = str(link.get("href", ""))
+        if not href.startswith(internal):
+            result.append(link)
+        elif public:
+            result.append({**link, "href": public + href[len(internal) :]})
+    return result
 
 
 def serialize_item(item: pystac.Item) -> dict:

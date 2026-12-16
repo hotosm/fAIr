@@ -1,4 +1,17 @@
+import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
+
+export const getProducers = (
+  properties: BaseModelStacItem["properties"] | undefined,
+) =>
+  properties?.providers?.filter((provider) =>
+    provider.roles?.includes("producer"),
+  ) ?? [];
+
+export const formatMadeBy = (model: APIBaseModelItem) =>
+  getProducers(model.stac.properties)
+    .map((producer) => producer.name)
+    .join(", ") || model.user?.username;
 
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;

@@ -21,9 +21,20 @@ const catalogue = vi.hoisted(() => ({
   base: [] as BaseModelStacItem[],
   local: [] as BaseModelStacItem[],
   unpinned: [] as BaseModelStacItem[],
+  lookupLoading: false,
+  lookupFailed: false,
+  stacLoading: false,
+  categoriesLoading: false,
+  categoriesFailed: false,
+  buildingsDefault: null as string | null,
+  localRows: [] as {
+    stac_item_id: string;
+    category: string;
+    stac: BaseModelStacItem;
+  }[],
 }));
-const modelWithZoom = (zoom?: number): BaseModelStacItem => ({
-  id: "recommended-model",
+const stacModel = (): BaseModelStacItem => ({
+  id: "sample-model",
   type: "Feature",
   assets: {},
   properties: {
@@ -39,7 +50,6 @@ const modelWithZoom = (zoom?: number): BaseModelStacItem => ({
     "mlm:hyperparameters": {},
     "fair:hyperparameters_spec": [],
     "fair:category": "buildings",
-    "fair:recommended_zoom": zoom,
     keywords: ["buildings"],
     providers: [],
   },
@@ -48,23 +58,65 @@ beforeEach(() => {
   catalogue.base = [];
   catalogue.local = [];
   catalogue.unpinned = [];
+  catalogue.localRows = [];
+  catalogue.lookupLoading = false;
+  catalogue.lookupFailed = false;
+  catalogue.stacLoading = false;
+  catalogue.categoriesLoading = false;
+  catalogue.categoriesFailed = false;
+  catalogue.buildingsDefault = null;
 });
 
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
-  useStacBaseModels: () => ({ models: catalogue.base, loading: false }),
-  useStacLocalModels: () => ({ models: catalogue.local, loading: false }),
+  useStacBaseModels: () => ({
+    models: catalogue.base,
+    loading: catalogue.stacLoading,
+  }),
+  useStacLocalModels: () => ({
+    models: catalogue.local,
+    loading: catalogue.stacLoading,
+  }),
 }));
 
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
-  useGetAllAPIBaseModels: () => ({
-    data: {
-      results: catalogue.unpinned.map((stac) => ({
-        stac_item_id: stac.id,
-        stac,
-      })),
-    },
+  useGetFeaturesToMap: () => ({
+    isPending: catalogue.categoriesLoading || catalogue.categoriesFailed,
+    errorUpdateCount: catalogue.categoriesFailed ? 1 : 0,
+    data:
+      catalogue.categoriesLoading || catalogue.categoriesFailed
+        ? undefined
+        : {
+            results: [
+              { slug: "buildings", default_model: catalogue.buildingsDefault },
+            ],
+          },
   }),
-  useGetAllAPILocalModels: () => ({ data: { results: [] } }),
+  useGetAPIBaseModelById: (id: string, enabled: boolean) => ({
+    isLoading: enabled && catalogue.lookupLoading,
+    isLoadingError: enabled && catalogue.lookupFailed,
+    isSuccess: enabled && !catalogue.lookupLoading && !catalogue.lookupFailed,
+    data:
+      enabled && !catalogue.lookupLoading
+        ? {
+            results: catalogue.unpinned
+              .filter((stac) => stac.id === id)
+              .map((stac) => ({ stac_item_id: stac.id, stac })),
+          }
+        : undefined,
+  }),
+  useGetAPILocalModelById: (id: string, enabled: boolean) => ({
+    isLoading: enabled && catalogue.lookupLoading,
+    isLoadingError: enabled && catalogue.lookupFailed,
+    isSuccess: enabled && !catalogue.lookupLoading && !catalogue.lookupFailed,
+    data:
+      enabled && !catalogue.lookupLoading
+        ? {
+            results: catalogue.localRows.filter(
+              (row) => row.stac_item_id === id,
+            ),
+          }
+        : undefined,
+  }),
 }));
 
 describe("useTryFairParams", () => {
@@ -80,7 +132,7 @@ describe("useTryFairParams", () => {
   };
 
   it("restores an unpinned advanced model from the URL in sample mode", () => {
-    const unpinned = { ...modelWithZoom(19), id: "sklearn-rgb-segmentation" };
+    const unpinned = { ...stacModel(), id: "sklearn-rgb-segmentation" };
     catalogue.unpinned = [unpinned];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
@@ -95,12 +147,27 @@ describe("useTryFairParams", () => {
     expect(result.current.selectedModel).toBe(unpinned);
   });
 
+  it.each([
+    ["advanced", "chesapeake-rsc-v2"],
+    ["basic", null],
+  ])(
+    "in %s mode, a link with only `model` gives selectedModelId %s",
+    (mappingMode, expected) => {
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({
+          model: "chesapeake-rsc-v2",
+          mappingMode,
+          mode: ModelType.IMAGERY,
+        }),
+      });
+      expect(result.current.selectedModelId).toBe(expected);
+    },
+  );
+
   it("restores the pinned default in basic mode for an old unpinned URL", () => {
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
-    catalogue.unpinned = [
-      { ...modelWithZoom(), id: "sklearn-rgb-segmentation" },
-    ];
+    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
         model: "sklearn-rgb-segmentation",
@@ -111,80 +178,175 @@ describe("useTryFairParams", () => {
   });
 
   it("selects the default building model on a clean visit", () => {
-    const building = { ...modelWithZoom(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
     catalogue.base = [building];
-    catalogue.unpinned = [
-      { ...modelWithZoom(), id: "sklearn-rgb-segmentation" },
-    ];
+    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
     expect(result.current.selectedModel).toBe(building);
   });
 
-  it.each([
-    [20, TryFairResolution.LOW],
-    [19, TryFairResolution.MID],
-    [18, TryFairResolution.HIGH],
-    [undefined, TryFairResolution.LOW],
-    [17, TryFairResolution.LOW],
-  ])("uses recommended zoom %s for the default size %s", (zoom, expected) => {
-    catalogue.base = [modelWithZoom(zoom)];
+  it("opens the buildings category's default model on a clean visit", () => {
+    const chosen = { ...stacModel(), id: "chosen-buildings" };
+    catalogue.base = [
+      { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model },
+      chosen,
+    ];
+    catalogue.buildingsDefault = "chosen-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
+      wrapper: createWrapper(),
+    });
+    expect(result.current.selectedModel).toBe(chosen);
+    expect(result.current.modelId).toBe("chosen-buildings");
+  });
+
+  it("ignores a category default that isn't a sample", () => {
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = "unpinned-buildings";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("holds a clean visit until the categories load", () => {
+    catalogue.categoriesLoading = true;
+    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.linkedModelLoading).toBe(true);
+    expect(result.current.selectedModel).toBeNull();
+  });
+
+  it("keeps the URL's model over the category default", () => {
+    const linked = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [linked, { ...stacModel(), id: "chosen-buildings" }];
+    catalogue.buildingsDefault = "chosen-buildings";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+    });
+    expect(result.current.selectedModel).toBe(linked);
+  });
+
+  it("reports failed categories and keeps the fallback while they refetch", () => {
+    catalogue.categoriesFailed = true;
+    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    catalogue.base = [building];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    expect(result.current.categoriesFailed).toBe(true);
+    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.linkedModelLoading).toBe(false);
+  });
+
+  it("does not wait on the categories when the URL names a model", () => {
+    catalogue.categoriesLoading = true;
+    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
+  });
+
+  it.each([
+    [{ recommended: 18, min: 17, max: 20 }, TryFairResolution.LOW],
+    [{ recommended: 17, min: 16, max: 19 }, 17],
+  ])("starts at the zoom the model recommends (%o)", (zoom, expected) => {
+    const model = stacModel();
+    model.properties["fair:preview"] = {
+      center: [0, 0],
+      zoom,
+      imagery: { url: "https://example.com/{z}/{x}/{y}.png", type: "tms" },
+    };
+    catalogue.base = [model];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model", resolution: "21" }),
     });
     expect(result.current.resolution).toBe(expected);
-    expect(result.current.urlState.resolution).toBe(expected);
     expect(result.current.isParametersDefault).toBe(true);
   });
 
-  it("uses local-model recommendations when the catalogue finishes loading", () => {
-    const { result, rerender } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
+  it("reads a URL preset outside the model's zoom range as its recommended zoom", () => {
+    const model = stacModel();
+    model.properties["fair:preview"] = {
+      center: [0, 0],
+      zoom: { recommended: 18, min: 17, max: 19 },
+      imagery: { url: "https://example.com/{z}/{x}/{y}.png", type: "tms" },
+    };
+    catalogue.base = [model];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model", resolution: "high" }),
     });
     expect(result.current.resolution).toBe(TryFairResolution.LOW);
-    catalogue.local = [modelWithZoom(18)];
-    rerender();
-    expect(result.current.resolution).toBe(TryFairResolution.HIGH);
   });
 
-  it("keeps an explicit URL size, including Low, over the model recommendation", () => {
-    catalogue.base = [modelWithZoom(18)];
+  it("starts at Mid", () => {
+    catalogue.base = [stacModel()];
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model", resolution: "low" }),
+      wrapper: createWrapper({ model: "sample-model" }),
+    });
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.urlState.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("keeps an explicit URL size until a reset returns it to Mid", () => {
+    catalogue.base = [stacModel()];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model", resolution: "low" }),
     });
     expect(result.current.resolution).toBe(TryFairResolution.LOW);
     expect(result.current.isParametersDefault).toBe(false);
     act(() => {
       result.current.resetParameters();
     });
-    expect(result.current.resolution).toBe(TryFairResolution.HIGH);
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
     expect(result.current.isParametersDefault).toBe(true);
   });
 
-  it("uses the recommendation when a URL size is invalid", () => {
-    catalogue.base = [modelWithZoom(19)];
+  it.each([
+    ["17", 17],
+    ["16", 16],
+    ["22", 22],
+    ["18", TryFairResolution.LOW],
+    ["15", TryFairResolution.MID],
+    ["23", TryFairResolution.MID],
+    ["17.5", TryFairResolution.MID],
+    ["invalid", TryFairResolution.MID],
+  ])("reads the URL resolution %s as %s", (resolution, expected) => {
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({
-        model: "recommended-model",
-        resolution: "invalid",
-      }),
+      wrapper: createWrapper({ model: "sample-model", resolution }),
     });
-    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.resolution).toBe(expected);
   });
 
-  it("keeps a restored prediction's size instead of replacing it with the recommendation", async () => {
-    catalogue.base = [modelWithZoom(18)];
+  it("stores a zoom set in Advanced Settings in the resolution param", () => {
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: "recommended-model" }),
+      wrapper: createWrapper({ model: "sample-model" }),
+    });
+    act(() => {
+      result.current.setResolution(17);
+    });
+    expect(result.current.resolution).toBe(17);
+    expect(result.current.urlState.resolution).toBe("17");
+  });
+
+  it("keeps a restored prediction's zoom from Advanced Settings", async () => {
+    catalogue.base = [stacModel()];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "sample-model" }),
     });
     await act(async () => {
       await result.current.restoreParams({
         ...result.current.urlState,
-        resolution: TryFairResolution.MID,
+        resolution: "17",
       });
     });
-    expect(result.current.resolution).toBe(TryFairResolution.MID);
+    expect(result.current.resolution).toBe(17);
   });
 
   it("restores a history entry's model, imagery, output, and parameters atomically", async () => {
@@ -244,7 +406,7 @@ describe("useTryFairParams", () => {
 
     expect(result.current.modelId).toBe(TRY_FAIR_PARAM_DEFAULTS.model);
     expect(result.current.outputType).toBe(TryFairMapOutputType.POLYGON);
-    expect(result.current.resolution).toBe(TryFairResolution.LOW);
+    expect(result.current.resolution).toBe(TryFairResolution.MID);
     expect(result.current.confidence).toBe(TRY_FAIR_PARAM_DEFAULTS.confidence);
     expect(result.current.feature).toBe(TRY_FAIR_PARAM_DEFAULTS.feature);
     expect(result.current.mode).toBe(ModelType.DEMO);
@@ -253,6 +415,113 @@ describe("useTryFairParams", () => {
     expect(result.current.oamItemId).toBeNull();
     expect(result.current.chooseLocation).toBe(false);
     expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("takes the feature from the linked model when the URL has none", () => {
+    const tanks = {
+      ...stacModel(),
+      id: "bogota-tanks",
+      properties: {
+        ...stacModel().properties,
+        "fair:category": "water-tanks",
+      },
+    };
+    catalogue.base = [tanks];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "bogota-tanks" }),
+    });
+    expect(result.current.feature).toBe("water-tanks");
+    expect(result.current.urlState.feature).toBe("water-tanks");
+  });
+
+  it("finds an unpinned linked model by id and takes its feature", () => {
+    const trees = {
+      ...stacModel(),
+      id: "my-trees",
+      properties: { ...stacModel().properties, "fair:category": "trees" },
+    };
+    catalogue.unpinned = [trees];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.selectedModel).toBe(trees);
+    expect(result.current.feature).toBe("trees");
+  });
+
+  it("takes a pinned local model's feature from its API row", () => {
+    const { "fair:category": _category, ...properties } =
+      stacModel().properties;
+    const localTrees = {
+      ...stacModel(),
+      id: "local-trees",
+      properties,
+    } as BaseModelStacItem;
+    catalogue.local = [localTrees];
+    catalogue.localRows = [
+      { stac_item_id: "local-trees", category: "trees", stac: localTrees },
+    ];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "local-trees" }),
+    });
+    expect(result.current.selectedModel).toBe(localTrees);
+    expect(result.current.feature).toBe("trees");
+  });
+
+  it("reports the linked model as loading until its lookup returns", () => {
+    catalogue.lookupLoading = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelLoading).toBe(true);
+  });
+
+  it("reports a linked model whose lookup failed", () => {
+    catalogue.lookupFailed = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("failed");
+  });
+
+  it("does not report a failed category lookup for a pinned local model", () => {
+    catalogue.lookupFailed = true;
+    catalogue.local = [{ ...stacModel(), id: "local-trees" }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "local-trees" }),
+    });
+    expect(result.current.linkedModelProblem).toBeNull();
+  });
+
+  it("reports a linked model id that matches no model", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        mappingMode: "advanced",
+      }),
+    });
+    expect(result.current.linkedModelProblem).toBe("not-found");
+  });
+
+  it("does not look a linked model up while the sample list is loading", () => {
+    catalogue.stacLoading = true;
+    catalogue.lookupLoading = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "bogota-trees",
+        feature: "trees",
+        mappingMode: "advanced",
+      }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
+  });
+
+  it("does not wait on a lookup for a pinned base model", () => {
+    catalogue.lookupLoading = true;
+    catalogue.base = [{ ...stacModel(), id: "bogota-trees" }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "bogota-trees" }),
+    });
+    expect(result.current.linkedModelLoading).toBe(false);
   });
 
   it("should hydrate parameters from URL search params", () => {
@@ -267,6 +536,9 @@ describe("useTryFairParams", () => {
         imagery: "https://example.com/tiles/{z}/{x}/{y}.png",
         imageryType: "XYZ",
         oamItem: "item-123",
+        inputImagery: JSON.stringify({
+          pre: "https://pre.example/{z}/{x}/{y}",
+        }),
         chooseLocation: "true",
         mappingMode: "advanced",
         selectedModelId: "chosen-model",
@@ -285,6 +557,9 @@ describe("useTryFairParams", () => {
     );
     expect(result.current.imageryTileServiceType).toBe(TileServiceType.XYZ);
     expect(result.current.oamItemId).toBe("item-123");
+    expect(result.current.inputImagery).toEqual({
+      pre: "https://pre.example/{z}/{x}/{y}",
+    });
     expect(result.current.chooseLocation).toBe(true);
     expect(result.current.isParametersDefault).toBe(false);
     expect(result.current.parameterOverrides).toEqual({
@@ -301,10 +576,12 @@ describe("useTryFairParams", () => {
       imagery: "https://example.com/tiles/{z}/{x}/{y}.png",
       imageryType: "XYZ",
       oamItem: "item-123",
+      inputImagery: { pre: "https://pre.example/{z}/{x}/{y}" },
       chooseLocation: true,
       mappingMode: "advanced",
       selectedModelId: "chosen-model",
       params: { simplify_m: 1.25, seed_min_distance: 8 },
+      area: null,
     });
   });
 
@@ -348,6 +625,36 @@ describe("useTryFairParams", () => {
     expect(result.current.mode).toBe(ModelType.IMAGERY);
   });
 
+  it("reads the grid area from the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ area: "-13.2372,8.4753" }),
+    });
+    expect(result.current.area).toEqual([-13.2372, 8.4753]);
+  });
+
+  it.each(["-13.2372", ",", "12,", "1,2,3", "200,8"])(
+    "reads a malformed area %j as no area",
+    (area) => {
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({ area }),
+      });
+      expect(result.current.area).toBeNull();
+    },
+  );
+
+  it("writes the grid area as lng,lat to six decimals", async () => {
+    const onUrlUpdate = vi.fn();
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({}, onUrlUpdate),
+    });
+    await act(async () => {
+      await result.current.setArea([-13.23721234, 8.47531234]);
+    });
+    expect(onUrlUpdate).toHaveBeenCalledOnce();
+    const search = onUrlUpdate.mock.calls[0][0].searchParams as URLSearchParams;
+    expect(search.get("area")).toBe("-13.237212,8.475312");
+  });
+
   it("should set and clear imagery parameters via setImagery", () => {
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
@@ -368,6 +675,28 @@ describe("useTryFairParams", () => {
     expect(result.current.oamItemId).toBe("oam-999");
   });
 
+  it("clears input imagery when the main imagery changes", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => {
+      result.current.setInputImagery("pre", "https://pre.example/{z}/{x}/{y}");
+    });
+    expect(result.current.inputImagery).toEqual({
+      pre: "https://pre.example/{z}/{x}/{y}",
+    });
+
+    act(() => {
+      result.current.setImageryMode({
+        url: "https://post.example/{z}/{x}/{y}",
+        tileServiceType: TileServiceType.XYZ,
+        oamItemId: null,
+      });
+    });
+    expect(result.current.inputImagery).toEqual({});
+  });
+
   it("should reset parameters to default values when resetParameters is called", () => {
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
@@ -385,6 +714,33 @@ describe("useTryFairParams", () => {
     expect(result.current.resolution).toBe(TRY_FAIR_PARAM_DEFAULTS.resolution);
     expect(result.current.confidence).toBe(TRY_FAIR_PARAM_DEFAULTS.confidence);
     expect(result.current.isParametersDefault).toBe(true);
+  });
+
+  it("applies a zoom, confidence and several parameters from Advanced Settings together", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ params: JSON.stringify({ kept: 1 }) }),
+    });
+
+    act(() => {
+      result.current.applySettings({
+        resolution: 17,
+        params: {
+          confidence_threshold: 0.6,
+          simplify_m: 0.5,
+          seed_min_distance: 6,
+          buildings_geojson_uri: "https://example.com/buildings.geojson",
+        },
+      });
+    });
+
+    expect(result.current.resolution).toBe(17);
+    expect(result.current.confidence).toBe(0.6);
+    expect(result.current.parameterOverrides).toEqual({
+      kept: 1,
+      simplify_m: 0.5,
+      seed_min_distance: 6,
+      buildings_geojson_uri: "https://example.com/buildings.geojson",
+    });
   });
 
   it("stores advanced inference parameter overrides in URL state", async () => {

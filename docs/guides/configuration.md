@@ -37,7 +37,7 @@ With `AUTH_PROVIDER=hanko`, the `hotosm_auth` library reads the cookie, JWT and 
 | Name                     | Required                   | Default                              | Description                                                                                             |
 | ------------------------ | -------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `AUTH_PROVIDER`          | no                         | `hanko`                              | One of `hanko`, `dev`.                                                                                  |
-| `FAIR_DEV_TOKEN`         | when `AUTH_PROVIDER=dev`   | `null`                               | Static dev token. Generate with `openssl rand -hex 32`. Never commit.                                   |
+| `FAIR_DEV_TOKEN`         | when `AUTH_PROVIDER=dev`   | `null`                               | Static dev token. Generate with `openssl rand -hex 32`. Never commit. Compose builds it into the UI, which signs in with it, so anyone who can open the UI can read it. |
 | `HANKO_API_URL`          | when `AUTH_PROVIDER=hanko` | `null`                               | Hanko backend URL.                                                                                      |
 | `COOKIE_SECRET`          | when `AUTH_PROVIDER=hanko` | `null`                               | Used to verify Hanko-signed cookies. At least 32 characters.                                            |
 | `COOKIE_DOMAIN`          | no                         | inferred from `HANKO_API_URL`        | Cookie scope domain. Inferred as the last two host labels, or `localhost`.                              |
@@ -65,6 +65,7 @@ same server.
 | ---------------------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
 | `FAIR_ZENML_STORE_URL` | yes              | (none)  | URL of the deployed ZenML server.                                                                                   |
 | `FAIR_STAC_API_URL`    | yes              | (none)  | URL of the STAC API root (eoapi-stac-fastapi). Trailing slashes are stripped.                                       |
+| `FAIR_STAC_PUBLIC_URL` | no               | `null`  | Public URL of the STAC API. Set it when `FAIR_STAC_API_URL` is an internal address, such as `http://stac:8080`. fAIr API responses rewrite STAC item links that start with `FAIR_STAC_API_URL` to this URL, and drop them when unset. Trailing slashes are stripped. |
 | `FAIR_STAC_API_KEY`    | prod             | `null`  | Bearer token for the STAC Transactions extension.                                                                   |
 | `FAIR_STAC_DSN`        | prod             | `null`  | pgstac Postgres DSN. When set, STAC writes go to pgstac directly, so the API can be read-only.                      |
 | `ZENML_STORE_URL`      | yes (at runtime) | `null`  | Same server as `FAIR_ZENML_STORE_URL`.                                                                              |
@@ -95,6 +96,9 @@ DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool o
 | `TRAINING_RATE_LIMIT`   | no       | `10/h`   | Training submission throttle.                          |
 | `PREDICTION_RATE_LIMIT` | no       | `50/h`   | Prediction submission throttle.                        |
 | `MODEL_RUN_RATE_LIMIT`  | no       | `600/h`  | Try-now run count throttle, per user or IP.            |
+| `VALIDATION_ANSWER_RATE_LIMIT` | no | `1200/h` | Validation answer throttle per signed-in user. |
+| `VALIDATION_ANSWER_NETWORK_RATE_LIMIT` | no | `12000/h` | Validation answer throttle per IP for guests. |
+| `VALIDATION_READ_NETWORK_RATE_LIMIT` | no | `6000/h` | Throttle per IP for guests reading validation projects and their files. |
 | `DB_POOL_MIN_SIZE`      | no       | `4`      | Django 5.1+ native PostgreSQL connection pool minimum. |
 | `DB_POOL_MAX_SIZE`      | no       | `20`     | Pool maximum.                                          |
 | `DB_POOL_TIMEOUT`       | no       | `30`     | Seconds to wait for a free connection.                 |
@@ -147,6 +151,11 @@ Only checked when `DEBUG=false`.
 | `STAC_BULK_FETCH_WORKERS`       | no       | `16`    | Thread pool size for parallel STAC item fetches when `?expand=stac` is used on list endpoints.                                                 |
 | `PMTILES_MIN_ZOOM`              | no       | `10`    | Min zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
 | `PMTILES_MAX_ZOOM`              | no       | `20`    | Max zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
+| `VALIDATION_REFRESH_INTERVAL` | no | `300` | Seconds between rewrites of a published validation project's `done.bin` and `results.parquet`. |
+| `VALIDATION_BUILD_TIMEOUT` | no | `3600` | Seconds a validation build may stay `building` before the next `GET /validation/projects/{slug}/` queues it again. That discards the result of a build still running, so set it above the longest build. |
+| `DATASET_BUILD_TIMEOUT` | no | `21600` | Seconds from submitting a dataset build until it fails, including time waiting for a worker. The build checks it at the start, after each AOI and before publishing; past it, the dataset becomes `failed`. A build whose worker stopped stays `building` until `POST /datasets/{id}/cancel/`. |
+| `TILE_SIZE_MIN` | no | `64` | Smallest `tile_size` a dataset build or prediction accepts. |
+| `TILE_SIZE_MAX` | no | `2048` | Largest `tile_size` a dataset build or prediction accepts. Startup fails unless 0 < `TILE_SIZE_MIN` <= `TILE_SIZE_MAX` <= 32767. |
 
 ## Frontend
 

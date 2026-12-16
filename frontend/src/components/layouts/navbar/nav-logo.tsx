@@ -13,7 +13,7 @@ export const NavLogo = ({}: { onClick?: () => void }) => {
     <button
       onClick={handleClick}
       title={SHARED_CONTENT.navbar.logoAlt}
-      className="flex items-center gap-2"
+      className="flex shrink-0 items-center gap-2"
     >
       <Image
         src={fAIrLogo}

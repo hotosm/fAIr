@@ -15,6 +15,7 @@ nav = [
   { "Home" = "index.md" },
   { "Overview" = [
     { "What is fAIr" = "overview/what-is-fair.md" },
+    { "Definitions" = "overview/definitions.md" },
     { "How it works" = "overview/how-it-works.md" },
     { "User bases" = "overview/who-uses-it.md" },
     { "Models" = "overview/models.md" },

@@ -440,6 +440,8 @@ export type TOfflinePrediction = {
   /** Title from the model's STAC item; null when STAC is unavailable. */
   model_title?: string | null;
   image_uri: string;
+  /** Tile URL of each model input, by input name. */
+  imagery?: Record<string, string>;
   category?: string;
   /** GeoJSON polygon describing the area of interest. null when bbox was used. */
   geometry: Geometry | null;

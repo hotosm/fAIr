@@ -408,6 +408,26 @@ def test_try_fair_local_model_list_inlines_published_pinned_models_only(client, 
     fetch.assert_called_once_with([("local-models", "trees-v1")])
 
 
+def test_local_models_of_an_archived_base_model_are_hidden_from_others(
+    anon_client, client, user, other_user, local_model
+):
+    archived = BaseModel.objects.create(
+        name="retired", stac_item_id="retired", category_id="buildings", user=user, status=BaseModel.Status.ARCHIVED
+    )
+    public = dict(visibility="public", is_pinned=True, user=user)
+    LocalModel.objects.create(name="live", base_model=local_model.base_model, stac_item_id="live-v1", **public)
+    orphan = LocalModel.objects.create(name="orphan", base_model=archived, stac_item_id="orphan-v1", **public)
+
+    public_names = {row["name"] for row in anon_client.get("/api/v1/local-models/").json()["results"]}
+    assert "live" in public_names
+    assert "orphan" not in public_names
+    assert anon_client.get(f"/api/v1/local-models/{orphan.pk}/").status_code == 404
+    other = APIClient()
+    other.force_authenticate(user=other_user)
+    assert other.get(f"/api/v1/local-models/{orphan.pk}/").status_code == 404
+    assert client.get(f"/api/v1/local-models/{orphan.pk}/").status_code == 200
+
+
 @patch("trainings.views.item_exists", return_value=True)
 @patch("trainings.views.submit_training")
 def test_training_submit_creates_run_and_enqueues(
@@ -691,6 +711,27 @@ def test_training_publish_publishes_local_model(mock_for_user, client, training_
         pipeline_run_id="run-abc",
         providers=[{"name": training_ref.user.username, "roles": ["producer"]}],
     )
+
+
+@patch("trainings.views.for_user")
+def test_training_publish_reports_a_run_that_cannot_be_published_as_a_conflict(
+    mock_for_user, client, training_ref
+):
+    training_ref.status = "completed"
+    training_ref.save(update_fields=["status"])
+    mock_for_user.return_value.promote.side_effect = RuntimeError(
+        "No 'split_info' artifact found for model v1"
+    )
+
+    previous_id = training_ref.local_model.stac_item_id
+
+    response = client.post(f"/api/v1/trainings/{training_ref.id}/publish/", data={}, format="json")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This training run cannot be published."
+    assert "split_info" not in response.content.decode()
+    training_ref.local_model.refresh_from_db()
+    assert training_ref.local_model.stac_item_id == previous_id
 
 
 @patch("trainings.views.for_user")

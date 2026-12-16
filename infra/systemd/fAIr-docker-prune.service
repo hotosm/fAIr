@@ -1,0 +1,9 @@
+[Unit]
+Description=Remove week-old stopped pipeline containers and unused Docker images
+After=docker.service fAIr-app.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker container prune -f --filter until=168h --filter label!=com.docker.compose.project
+ExecStart=/usr/bin/docker image prune -a -f --filter until=168h

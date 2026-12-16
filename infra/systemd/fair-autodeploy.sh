@@ -21,6 +21,21 @@ if [ -f "$STATE_FILE" ] && [ "$(cat "$STATE_FILE")" = "$current" ]; then
   exit 0
 fi
 
+# A worker restart kills its running pipeline; rows from before this worker or 12 hours are orphans or hung.
+worker=$(docker compose ps -q --status running worker)
+if [ -n "$worker" ]; then
+  worker_started=$(docker inspect --format '{{.State.StartedAt}}' "$worker")
+  busy=$(docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<SQL
+SELECT count(*) FROM django_tasks_database_dbtaskresult
+WHERE status = 'RUNNING' AND started_at > '$worker_started' AND started_at > now() - interval '12 hours';
+SQL
+)
+  if [ "$busy" != "0" ]; then
+    echo "$(date -Is) change detected, deferred: worker is running $busy task(s)"
+    exit 0
+  fi
+fi
+
 echo "$(date -Is) change detected, redeploying"
 docker compose up -d
 # Only the superseded app images; model images carry the fAIr-models source label and stay cached.

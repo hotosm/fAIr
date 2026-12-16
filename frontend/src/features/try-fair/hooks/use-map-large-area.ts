@@ -28,10 +28,8 @@ import {
   useSubmitMapLargeArea,
 } from "@/features/try-fair/api/map-large-area";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
-import {
-  getModelImagery,
-  TRY_FAIR_RESOLUTION_ZOOM,
-} from "@/features/try-fair/utils/common";
+import { getModelImagery } from "@/features/try-fair/utils/common";
+import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 
 export type AOITab = "whole" | "draw" | "upload";
 
@@ -94,8 +92,14 @@ export const useMapLargeArea = ({
   const { mutate: submitMapLargeArea, isPending: isSubmittingMapLargeArea } =
     useSubmitMapLargeArea();
 
-  const { selectedModel, inferenceParams, resolution, confidence } =
-    useTryFairParams();
+  const {
+    selectedModel,
+    inferenceParams,
+    resolution,
+    confidence,
+    inputImagery,
+    parameterOverrides,
+  } = useTryFairParams();
   const [activeTab, setActiveTab] = useState<AOITab>("draw");
   const [selectedAOI, setSelectedAOI] = useState<Feature | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
@@ -535,14 +539,14 @@ export const useMapLargeArea = ({
     if (!selectedAOI || !description.trim() || !selectedModel) return;
 
     // Convert resolution to numeric zoom level
-    const zoomNumber = TRY_FAIR_RESOLUTION_ZOOM[resolution] ?? 18;
+    const zoomNumber = getTileZoomForResolution(resolution);
 
     // Extra dynamic inference parameters from STAC
     const extraParams: Record<string, unknown> = {};
     if (inferenceParams && inferenceParams.length > 0) {
       inferenceParams.forEach((param) => {
         if (param.key !== "confidence_threshold") {
-          extraParams[param.key] = param.value;
+          extraParams[param.key] = parameterOverrides[param.key] ?? param.value;
         }
       });
     }
@@ -554,6 +558,7 @@ export const useMapLargeArea = ({
         currentModelType === ModelType.DEMO
           ? (tileServerURL ?? "")
           : (selectedImagery?.tileUrl ?? ""),
+        inputImagery,
       );
     } catch (error) {
       showErrorToast(error);

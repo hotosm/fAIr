@@ -45,13 +45,22 @@ export const ImageryLocationDialog = ({
   onApply,
   onBackToModelPicker,
   isCustomImageryEnabled = true,
+  inputTabs,
 }: {
   isOpened: boolean;
   closeDialog: () => void;
-  onApply: (selection: ImagerySelection) => void;
+  /** `inputName` is the input tab the imagery was chosen in, if tabs are shown. */
+  onApply: (selection: ImagerySelection, inputName?: string) => void;
   onBackToModelPicker?: () => void;
   isCustomImageryEnabled?: boolean;
+  /** One tab per model input; the imagery picked applies to the open tab. */
+  inputTabs?: ImageryInputTab[];
 }) => {
+  const [activeInput, setActiveInput] = useState<string | undefined>();
+  // A tab name left from another model's inputs falls back to the first tab.
+  const inputName = inputTabs?.some((tab) => tab.name === activeInput)
+    ? activeInput
+    : inputTabs?.[0]?.name;
   const [source, setSource] = useState<ImagerySource>(
     ImagerySource.OPEN_AERIAL_MAP,
   );
@@ -67,6 +76,12 @@ export const ImageryLocationDialog = ({
   const [showSearch, setShowSearch] = useState<boolean>(true);
   const mapRef = useRef<MapLibreMap | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+  // An image picked in one tab must not carry over to another input.
+  const handleInputChange = (name: string) => {
+    setActiveInput(name);
+    setSelectedItem(null);
+    setAppliedCustomImagery(null);
+  };
 
   useEffect(() => {
     if (!isCustomImageryEnabled && source === ImagerySource.CUSTOM) {
@@ -100,17 +115,20 @@ export const ImageryLocationDialog = ({
 
   const handleApplyOAMItem = () => {
     if (!selectedItem) return;
-    onApply({
-      source: ImagerySource.OPEN_AERIAL_MAP,
-      item: selectedItem,
-      // The map renders this URL, so it must be the bounded TileJSON — MapLibre
-      // reads its bounds/minzoom and only requests tiles that exist. The bare
-      // XYZ template is unbounded and floods the map with 404s (tiles outside
-      // the image footprint), leaving it blank. The backend still receives the
-      // XYZ template separately via `predictionImageUri`.
-      tileUrl: getImageryTileJSONUrl(selectedItem.id, selectedItem.assetName),
-      bounds: selectedItem.bbox,
-    });
+    onApply(
+      {
+        source: ImagerySource.OPEN_AERIAL_MAP,
+        item: selectedItem,
+        // The map renders this URL, so it must be the bounded TileJSON. MapLibre
+        // reads its bounds/minzoom and only requests tiles that exist. The bare
+        // XYZ template is unbounded and floods the map with 404s (tiles outside
+        // the image footprint), leaving it blank. The backend still receives the
+        // XYZ template separately via `predictionImageUri`.
+        tileUrl: getImageryTileJSONUrl(selectedItem.id, selectedItem.assetName),
+        bounds: selectedItem.bbox,
+      },
+      inputName,
+    );
     if (onBackToModelPicker) {
       onBackToModelPicker();
     } else {
@@ -120,12 +138,15 @@ export const ImageryLocationDialog = ({
 
   const handleApplyCustomImagery = (imagery: AppliedCustomImagery) => {
     setAppliedCustomImagery(imagery);
-    onApply({
-      source: ImagerySource.CUSTOM,
-      tileUrl: imagery.tileUrl,
-      tileServiceType: imagery.tileServiceType,
-      bounds: imagery.bounds,
-    });
+    onApply(
+      {
+        source: ImagerySource.CUSTOM,
+        tileUrl: imagery.tileUrl,
+        tileServiceType: imagery.tileServiceType,
+        bounds: imagery.bounds,
+      },
+      inputName,
+    );
     onBackToModelPicker?.();
   };
   // Frame a picked search suggestion.
@@ -174,6 +195,13 @@ export const ImageryLocationDialog = ({
                 ? "Select an imagery source to preview and map your location. Choose imagery from OpenAerialMap or enter a custom tile server URL."
                 : "Search OpenAerialMap, preview available imagery, and select an image to start mapping."}
             </p>
+            {inputTabs && inputName && (
+              <ImageryInputTabs
+                tabs={inputTabs}
+                value={inputName}
+                onChange={handleInputChange}
+              />
+            )}
             {isCustomImageryEnabled && (
               <div className="shrink-0">
                 <ImagerySourceToggle value={source} onChange={setSource} />
@@ -304,6 +332,15 @@ export const ImageryLocationDialog = ({
             </button>
           </header>
 
+          {inputTabs && inputName && (
+            <div className="px-4 pt-3">
+              <ImageryInputTabs
+                tabs={inputTabs}
+                value={inputName}
+                onChange={handleInputChange}
+              />
+            </div>
+          )}
           <div className="imagery-selector__workspace">
             <div className={cn("imagery-selector__oam", !isOAM && "hidden")}>
               <div className="imagery-selector__map">
@@ -384,3 +421,53 @@ export const ImageryLocationDialog = ({
     </Dialog>
   );
 };
+
+export type ImageryInputTab = {
+  name: string;
+  label: string;
+  optional: boolean;
+  chosen: boolean;
+};
+
+/** Tabs that pick which model input the chosen imagery is for. */
+const ImageryInputTabs = ({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: ImageryInputTab[];
+  value: string;
+  onChange: (name: string) => void;
+}) => (
+  <div
+    role="tablist"
+    aria-label="Imagery input"
+    className="flex items-center rounded-lg bg-off-white p-1 gap-1 w-full max-w-[560px] mx-auto shrink-0"
+  >
+    {tabs.map((tab) => {
+      const isSelected = tab.name === value;
+      return (
+        <button
+          key={tab.name}
+          type="button"
+          role="tab"
+          aria-selected={isSelected}
+          onClick={() => onChange(tab.name)}
+          className={cn(
+            "flex flex-1 min-w-0 items-center justify-center gap-2 px-3 py-2 rounded-md border text-sm transition-colors",
+            isSelected
+              ? "border-gray-border bg-white text-dark shadow-sm font-semibold"
+              : "border-transparent text-grey hover:text-dark",
+          )}
+        >
+          <span className="truncate">{tab.label}</span>
+          {(tab.optional || tab.chosen) && (
+            <span className="shrink-0 rounded-full border border-gray-border px-2 text-xs font-normal text-grey">
+              {tab.chosen ? "chosen" : "optional"}
+            </span>
+          )}
+        </button>
+      );
+    })}
+  </div>
+);

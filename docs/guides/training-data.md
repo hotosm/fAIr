@@ -50,6 +50,8 @@ Each model's README in [fAIr-models](https://github.com/hotosm/fAIr-models/tree/
 
 The ideal follows the [Ultralytics recommendation](https://docs.ultralytics.com/guides/data-collection-and-annotation/#how-many-images-do-i-need-for-training-ultralytics-yolo-models) of 10,000 labelled objects and 1,500 images per object type. The start follows the first delivery in HOT's [MapSwipe Locate tutorials](https://hotosm.github.io/mapswipe-locate-tutorials/guides/what-to-deliver/#number-of-labels): 1,000 labels on at least 500 tiles.
 
+These figures are for a full training dataset. Fine-tuning a base model on one area into a local model can start smaller: the [buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings) can be fine-tuned on about 100 to 200 labelled image tiles, each about 75 m across at zoom 19.
+
 The spread is the land the labelled objects sit on. Spread the labels out: 10,000 buildings from one dense block teach the model only that block. The figures are for imagery of about 30 cm (zoom 19). With 15 cm imagery (zoom 20), a quarter of the area is enough.
 
 The counts apply to each object type the model must find. For a first delivery, HOT's tutorials accept 1,000 of the most common type; other types can have fewer. For lines, such as roads and drains, label the lines in 6 to 8 km² of ground to start, and 10 to 15 km² ideally.

@@ -39,15 +39,10 @@ export const FitToBounds = ({
     if (!map || !bounds) return;
     map?.fitBounds(bounds);
   }, [map, bounds, onClick]);
+  const label = tooltipContent || MAP_CONTENT.controls.fitToBounds.tooltip;
 
   return (
-    <ToolTip
-      content={
-        tooltipContent
-          ? tooltipContent
-          : MAP_CONTENT.controls.fitToBounds.tooltip
-      }
-    >
+    <ToolTip content={label}>
       <button
         className={cn(
           "bg-white",
@@ -57,6 +52,7 @@ export const FitToBounds = ({
           rounded && "rounded-[4px]",
           buttonClassName,
         )}
+        aria-label={label}
         onClick={fitToBounds}
       >
         {BoundsIcon ?? (

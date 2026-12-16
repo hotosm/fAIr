@@ -12,8 +12,11 @@ class StacExpandMixin:
     def _expand_stac(self) -> bool:
         return self.request.query_params.get("expand") == "stac"
 
+    def stac_id_to_expand(self, row) -> str | None:
+        return getattr(row, self.stac_id_field)
+
     def _context_with_stac(self, rows) -> dict:
-        ids = [getattr(row, self.stac_id_field) for row in rows]
+        ids = [self.stac_id_to_expand(row) for row in rows]
         items = bulk_get_cached_items(
             [(self.stac_collection, item_id) for item_id in ids if item_id]
         )

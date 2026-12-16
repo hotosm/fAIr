@@ -52,9 +52,11 @@ const payload: MappingUserState = {
       imagery: null,
       imageryType: null,
       oamItem: null,
+      inputImagery: null,
       chooseLocation: false,
       selectedModelId: null,
       params: null,
+      area: null,
     },
   },
 };

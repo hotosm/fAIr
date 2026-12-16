@@ -44,28 +44,4 @@ fAIr works alongside open mapping tools. Imagery comes from [OpenAerialMap](http
 
 To see how these pieces connect, read [How it works](how-it-works.md). As of October 2026, the current version of fAIr (v3) runs at [dev.ai.hotosm.org](https://dev.ai.hotosm.org/) and is moving to [ai.hotosm.org](https://ai.hotosm.org/); the earlier version (v2) at [fair.hotosm.org](https://fair.hotosm.org/) is being retired.
 
-## Key terms
-
-Base model
-:   A pretrained model in the shared collection that anyone can run, for example a buildings or trees model.
-
-Local model
-:   A base model fine-tuned on one area's own examples, versioned and published back to the collection.
-
-Map request
-:   A prediction over an area you draw or upload, run in the background; also called an offline prediction. Results download as GeoJSON.
-
-Try-now
-:   A quick prediction on the visible map from the **Start Mapping** screen (Try fAIr).
-
-STAC
-:   SpatioTemporal Asset Catalog, an open standard for describing geospatial data. fAIr lists its models in a [STAC catalog](https://stac.dev.ai.hotosm.org/collections/base-models/items) that QGIS and STAC Browser can read.
-
-fAIrSwipe
-:   fAIr working with [MapSwipe](validation.md): Locate Objects projects create training data and Validate Footprints projects check predictions.
-
-Open Mapping Gurus
-:   A program in which community mappers, facilitated by HOT's regional hubs, map training data on the Tasking Manager; see [Datasets](../datasets/index.md#open-mapping-gurus).
-
-Activation
-:   A disaster response in which fAIr was used; see [Activations](../progress/activations.md).
+The terms used across these docs are defined in [Definitions](definitions.md).
