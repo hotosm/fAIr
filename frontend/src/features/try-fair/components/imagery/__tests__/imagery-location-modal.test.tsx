@@ -4,7 +4,6 @@ import {
   screen,
   fireEvent,
   waitFor,
-  within,
   cleanup,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,6 +17,7 @@ import { TileServiceType } from "@/enums";
 import { showErrorToast } from "@/utils";
 import {
   searchImagery,
+  getImageryEvents,
   searchImageryByEvent,
   type OAMImageryItem,
 } from "@/features/try-fair/api/hot-imagery";
@@ -476,12 +476,9 @@ describe.each([false, true])(
           onApply={mockOnApply}
         />,
       );
-      const select = screen.getByRole("combobox", { name: "Event" });
-      await waitFor(() =>
-        expect(within(select).getAllByRole("option")).toHaveLength(2),
+      fireEvent.click(
+        await screen.findByRole("button", { name: nepalEvent.title }),
       );
-
-      fireEvent.change(select, { target: { value: nepalEvent.url } });
       expect(
         await screen.findByText("2 images in this area"),
       ).toBeInTheDocument();
@@ -494,9 +491,7 @@ describe.each([false, true])(
         padding: 40,
       });
 
-      fireEvent.change(screen.getByRole("combobox", { name: "Event" }), {
-        target: { value: "" },
-      });
+      fireEvent.click(screen.getByRole("button", { name: "All imagery" }));
       await waitFor(() =>
         expect(
           screen.queryByRole("complementary", { name: "Imagery results" }),
@@ -504,6 +499,20 @@ describe.each([false, true])(
       );
       fireEvent.click(screen.getByText("Select Cell"));
       await waitFor(() => expect(searchImagery).toHaveBeenCalled());
+    });
+
+    it("hides the event filter and doesn't load events when it is turned off", async () => {
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          isEventFilterEnabled={false}
+        />,
+      );
+      expect(await screen.findByText("Select Cell")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Event:/ })).toBeNull();
+      expect(getImageryEvents).not.toHaveBeenCalled();
     });
 
     it("says so when an event's images fail to load", async () => {
@@ -516,11 +525,9 @@ describe.each([false, true])(
           onApply={mockOnApply}
         />,
       );
-      const select = screen.getByRole("combobox", { name: "Event" });
-      await waitFor(() =>
-        expect(within(select).getAllByRole("option")).toHaveLength(2),
+      fireEvent.click(
+        await screen.findByRole("button", { name: nepalEvent.title }),
       );
-      fireEvent.change(select, { target: { value: nepalEvent.url } });
       await waitFor(() =>
         expect(showErrorToast).toHaveBeenCalledWith(
           failure,

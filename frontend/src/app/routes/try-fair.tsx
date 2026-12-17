@@ -1268,6 +1268,7 @@ export const TryFairPage = ({
       <ImageryLocationDialog
         isOpened={isChooseLocationOpen}
         isCustomImageryEnabled={mappingMode === "advanced"}
+        isEventFilterEnabled={mappingMode === "advanced"}
         label={
           mappingMode === "advanced" && !isChoosingImageryFromModelPicker
             ? "Model input"

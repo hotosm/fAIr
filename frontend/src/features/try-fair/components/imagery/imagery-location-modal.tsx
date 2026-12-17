@@ -1,6 +1,7 @@
 import { ENVS } from "@/config/env";
-import { SHOELACE_SELECT_SIZES, SHOELACE_SIZES } from "@/enums";
-import { Select } from "@/components/ui/form";
+import { DropdownPlacement, SHOELACE_SIZES } from "@/enums";
+import { DropDown } from "@/components/ui/dropdown";
+import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Map as MapLibreMap } from "maplibre-gl";
@@ -56,6 +57,7 @@ export const ImageryLocationDialog = ({
   onApply,
   onBackToModelPicker,
   isCustomImageryEnabled = true,
+  isEventFilterEnabled = true,
   inputTabs,
   onApplyGeoJSON,
   label,
@@ -70,6 +72,7 @@ export const ImageryLocationDialog = ({
   onApply: (selection: ImagerySelection, inputName?: string) => void;
   onBackToModelPicker?: () => void;
   isCustomImageryEnabled?: boolean;
+  isEventFilterEnabled?: boolean;
   /** One tab per model input; the imagery picked applies to the open tab. */
   inputTabs?: ImageryInputTab[];
   onApplyGeoJSON?: (key: string, source: GeoJSONSource) => void;
@@ -156,7 +159,7 @@ export const ImageryLocationDialog = ({
   const { data: events = [], error: eventsError } = useQuery({
     queryKey: ["imagery-events"],
     queryFn: getImageryEvents,
-    enabled: isOpened,
+    enabled: isOpened && isEventFilterEnabled,
     staleTime: Infinity,
   });
 
@@ -297,22 +300,49 @@ export const ImageryLocationDialog = ({
       picked: item,
     });
   };
-  const eventSelect = (
-    <Select
-      options={[
-        { name: "All imagery", value: "" },
-        ...events.map(({ title, url }) => ({ name: title, value: url })),
-      ]}
-      defaultValue={event?.url ?? ""}
-      handleChange={(url) => {
-        setSelectedCell(null);
-        setEvent(events.find((option) => option.url === url));
-      }}
-      size={SHOELACE_SELECT_SIZES.MEDIUM}
-      placeholder="Event"
-      // The option list may be wider than the control, so long event names stay on one or two lines.
-      className="w-full min-w-0 sm:flex-1 [&::part(display-input)]:text-ellipsis [&::part(listbox)]:min-w-[min(360px,90vw)]"
-    />
+  const { onDropdownHide, dropdownRef } = useDropdownMenu();
+  const eventOptions = [{ title: "All imagery", url: "" }, ...events];
+  const eventSelect = isEventFilterEnabled && (
+    <DropDown
+      ref={dropdownRef}
+      placement={DropdownPlacement.BOTTOM_START}
+      disableCheveronIcon
+      className="w-full min-w-0 sm:flex-1"
+      triggerComponent={
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-label={`Event: ${event?.title ?? "All imagery"}`}
+          className="flex h-10 w-full items-center justify-between gap-2 rounded-[55px] bg-white px-4 shadow-md transition-colors hover:bg-light-gray"
+        >
+          <span className="truncate text-sm text-dark">
+            {event?.title ?? "All imagery"}
+          </span>
+          <ChevronDownIcon className="h-2 w-4 shrink-0 text-dark" />
+        </button>
+      }
+    >
+      <div className="max-h-80 w-[min(360px,90vw)] overflow-y-auto rounded-lg bg-white p-1">
+        {eventOptions.map(({ title, url }) => (
+          <button
+            key={url}
+            type="button"
+            aria-current={(event?.url ?? "") === url || undefined}
+            onClick={() => {
+              setSelectedCell(null);
+              setEvent(events.find((option) => option.url === url));
+              onDropdownHide();
+            }}
+            className={cn(
+              "w-full rounded-md px-2 py-2 text-left text-sm text-dark transition-colors hover:bg-light-gray",
+              (event?.url ?? "") === url && "bg-light-gray",
+            )}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+    </DropDown>
   );
   // With an image list open, clearing only resets its filter, so the view stays.
   const handleClearSearch = () => {
@@ -490,7 +520,7 @@ export const ImageryLocationDialog = ({
                       className={cn(
                         // Phones: the search spans the map up to the zoom
                         // controls; wider screens centre it between them.
-                        "absolute top-3 left-3 right-14 z-30 flex flex-col gap-2 sm:top-4 sm:flex-row sm:items-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[calc(100%-128px)] sm:max-w-[640px]",
+                        "absolute top-3 left-3 right-14 z-30 flex flex-col gap-2 sm:top-4 sm:flex-row sm:items-center sm:justify-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[calc(100%-128px)] sm:max-w-[640px]",
                         // Small screens: it sits above the full-screen image list it filters, at its left edge.
                         isSmallViewport &&
                           listOpen &&
@@ -628,7 +658,7 @@ export const ImageryLocationDialog = ({
                 />
                 <div
                   className={cn(
-                    "absolute top-4 left-1/2 -translate-x-1/2 w-[calc(100%-128px)] max-w-[640px] z-30 flex items-center gap-2",
+                    "absolute top-4 left-1/2 -translate-x-1/2 w-[calc(100%-128px)] max-w-[640px] z-30 flex items-center justify-center gap-2",
                   )}
                 >
                   <LocationSearch
