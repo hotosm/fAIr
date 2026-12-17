@@ -80,6 +80,8 @@ export type SelectedCell = {
   bbox: BBOX;
   count: number;
   geometry: GeoJSON.Geometry;
+  /** An image picked by name, selected once the images around it are listed. */
+  picked?: OAMImageryItem;
 };
 
 /** Properties baked into each density cell by the imagery.hotosm.org generator. */
@@ -263,7 +265,7 @@ export const showImageryPreview = (
   removeLayerAndSource(map, LAYERS.imagery, SOURCES.imagery);
   map.addSource(SOURCES.imagery, {
     type: "raster",
-    tiles: [getImageryTileUrl(item.id, item.assetName)],
+    tiles: [getImageryTileUrl(item.id, item.assetName, item.collection)],
     tileSize: 256,
     bounds: item.bbox, // don't request tiles outside the image extent
   });

@@ -6,7 +6,10 @@ import { MapPlayIcon } from "@/components/ui/icons/map-play-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { APPLICATION_ROUTES } from "@/constants/routes";
 import { ButtonVariant, TryFairMapOutputType } from "@/enums";
-import { getImageryTileJSONUrl } from "@/features/try-fair/api/hot-imagery";
+import {
+  getImageryTileJSONUrl,
+  imageryItemKey,
+} from "@/features/try-fair/api/hot-imagery";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
 import {
@@ -229,8 +232,12 @@ export const MapRequestResultPage = () => {
 
   // Fetch the OpenAerialMap item title for the sidebar name. The item id is
   // embedded in the imagery URL (…/items/{id}/tiles/…). Runs unconditionally.
-  const oamItemId =
-    prediction?.image_uri?.match(/\/items\/([^/?]+)/)?.[1] ?? null;
+  const imageryItem = prediction?.image_uri?.match(
+    /\/collections\/([^/?]+)\/items\/([^/?]+)/,
+  );
+  const oamItemId = imageryItem
+    ? imageryItemKey({ collection: imageryItem[1], id: imageryItem[2] })
+    : null;
   const { item: oamItem } = useOAMItem(oamItemId);
   const imageryName =
     oamItem?.title ||
@@ -270,8 +277,13 @@ export const MapRequestResultPage = () => {
   const name = getPredictionName(prediction);
   const geojsonUrl = prediction.assets?.geojson;
 
-  const imageryUrl = oamItemId
-    ? getImageryTileJSONUrl(oamItemId)
+  const imageryUrl = imageryItem
+    ? getImageryTileJSONUrl(
+        imageryItem[2],
+        new URL(prediction.image_uri ?? "").searchParams.get("assets") ??
+          "visual",
+        imageryItem[1],
+      )
     : (prediction.image_uri ?? "").replace("@1x", "");
 
   const bounds: BBOX | null =

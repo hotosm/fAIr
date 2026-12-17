@@ -3,7 +3,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { cn, extractDatePart } from "@/utils";
 import { Spinner } from "@/components/ui/spinner";
-import { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
+import {
+  IMAGERY_COLLECTIONS,
+  imageryItemKey,
+  OAMImageryItem,
+} from "@/features/try-fair/api/hot-imagery";
 import { ExpandIcon } from "@/components/ui/icons/expand-icon";
 import {
   ArrowBackIcon,
@@ -11,8 +15,8 @@ import {
   CloseIcon,
 } from "@/components/ui/icons";
 import useScreenSize from "@/hooks/use-screen-size";
-import { Input, Select } from "@/components/ui/form";
-import { INPUT_TYPES, SHOELACE_SELECT_SIZES, SHOELACE_SIZES } from "@/enums";
+import { Select } from "@/components/ui/form";
+import { SHOELACE_SELECT_SIZES } from "@/enums";
 import {
   DatePreset,
   ResolutionPreset,
@@ -23,8 +27,6 @@ import {
   withinDate,
   withinResolution,
 } from "@/features/try-fair/utils/common";
-import { Button } from "@/components/ui/button";
-import { ToolTip } from "@/components/ui/tooltip";
 import { EmptyGridIcon } from "@/components/ui/icons/empty-grid-icon";
 
 const formatGsd = (gsd: number | null): string => {
@@ -67,6 +69,9 @@ const FilterSelect = <V extends string>({
   );
 };
 const previewLayoutId = (item: OAMImageryItem) => `oam-preview-${item.id}`;
+// Items of different collections can share an id.
+const isSameItem = (a: OAMImageryItem | null, b: OAMImageryItem | null) =>
+  Boolean(a && b && imageryItemKey(a) === imageryItemKey(b));
 const PREVIEW_TRANSITION = {
   type: "tween",
   duration: 0.3,
@@ -101,6 +106,7 @@ const ImageryCard = ({
   <div className="relative">
     <button
       type="button"
+      aria-pressed={isSelected}
       onClick={() => onSelect(item)}
       className={cn(
         "w-full text-left bg-frosted-blue min-h-[150px] rounded-lg p-2  transition-colors flex flex-col gap-1.5",
@@ -109,16 +115,31 @@ const ImageryCard = ({
     >
       <div className="w-full">
         <p
-          className="text-dark text-xs font-medium truncate w-full"
+          className="flex w-full items-center gap-1.5 text-dark text-xs font-medium"
           title={item.title}
         >
-          {item.title}
+          {item.phase && (
+            <span className="shrink-0 rounded-full border border-gray-border bg-white px-1.5 text-[10px] font-normal uppercase text-grey">
+              {item.phase}
+            </span>
+          )}
+          <span className="truncate">
+            {/* The phase badge shows "[POST] " or "[PRE] ", so the name leaves it out. */}
+            {item.phase
+              ? item.title.replace(`[${item.phase.toUpperCase()}] `, "")
+              : item.title}
+          </span>
         </p>
         <p className="text-grey text-xs">
           {formatDate(item.acquiredAt)} / {formatGsd(item.gsd)}
         </p>
         <p className="text-grey text-xs truncate" title={item.provider}>
-          {item.provider}
+          {[
+            item.provider,
+            IMAGERY_COLLECTIONS[item.collection] ?? item.collection,
+          ]
+            .filter((name, index, names) => names.indexOf(name) === index)
+            .join(" · ")}
         </p>
       </div>
       <div className="relative w-full">
@@ -238,8 +259,8 @@ export const OAMImageryPanel = ({
   selectedItem,
   onSelect,
   onClose,
-  handleApplyOAMItem,
   previewContainer,
+  nameFilter,
 }: {
   expanded?: boolean;
   cellSelected: boolean;
@@ -247,11 +268,12 @@ export const OAMImageryPanel = ({
   loading: boolean;
   selectedItem: OAMImageryItem | null;
   onSelect: (item: OAMImageryItem | null) => void;
-  handleApplyOAMItem: () => void;
   /** Where the enlarged image preview is centred (the imagery dialog). */
   previewContainer?: HTMLElement | null;
   /** Close the images panel (clears the selected grid cell). */
   onClose: () => void;
+  /** Text from the dialog's search box that the list is filtered by. */
+  nameFilter: string;
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedItem, setExpandedItem] = useState<OAMImageryItem | null>(null);
@@ -265,7 +287,6 @@ export const OAMImageryPanel = ({
   const contentId = useId();
   const { isSmallViewport } = useScreenSize();
   const isPhone = isSmallViewport && !expanded;
-  const [nameFilter, setNameFilter] = useState("");
   const [dateFilter, setDateFilter] = useState<DatePreset>("");
   const [resolutionFilter, setResolutionFilter] =
     useState<ResolutionPreset>("");
@@ -282,10 +303,10 @@ export const OAMImageryPanel = ({
         withinResolution(i.gsd, resolutionFilter) &&
         (query === "" ||
           i.title.toLowerCase().includes(query) ||
-          i.provider.toLowerCase().includes(query)),
+          i.provider.toLowerCase().includes(query) ||
+          (i.event ?? "").toLowerCase().includes(query)),
     );
   }, [images, nameFilter, dateFilter, resolutionFilter]);
-
   if (!cellSelected) return null;
 
   const resultsTitle = loading
@@ -299,8 +320,10 @@ export const OAMImageryPanel = ({
         expanded
           ? "imagery-results"
           : isPhone
-            ? "absolute inset-0 z-40 flex flex-col overflow-hidden bg-white"
-            : "absolute top-4 bottom-4 left-4 z-10 w-[200px] md:w-[350px] bg-white rounded-lg shadow-lg flex flex-col overflow-hidden",
+            ? // pt-28 leaves room for the dialog's search box and event picker on top.
+              "absolute inset-0 z-40 flex flex-col overflow-hidden bg-white pt-28"
+            : // top-[68px] keeps the list below the dialog's search box.
+              "absolute top-[68px] bottom-4 left-4 z-10 w-[200px] md:w-[350px] bg-white rounded-lg shadow-lg flex flex-col overflow-hidden",
         expanded && isCollapsed && "imagery-results--collapsed",
       )}
     >
@@ -376,18 +399,6 @@ export const OAMImageryPanel = ({
             : "flex flex-col flex-1 min-h-0 overflow-hidden"
         }
       >
-        <div className={cn("px-3 pb-2", isPhone && "hidden")}>
-          <Input
-            type={INPUT_TYPES.TEXT}
-            value={nameFilter}
-            handleInput={(e) => setNameFilter(e.target.value)}
-            placeholder="Search by name"
-            size={SHOELACE_SIZES.SMALL}
-            clearable
-            showBorder
-          />
-        </div>
-
         <div
           className={cn(
             "px-3 pb-2 flex items-center gap-2 shrink-0",
@@ -411,7 +422,7 @@ export const OAMImageryPanel = ({
 
         <div
           className={cn(
-            "flex-1 min-h-0 overflow-y-auto pb-3 scrollable",
+            "flex-1 min-h-0 overflow-y-auto pb-16 scrollable",
             isPhone ? "px-0" : "px-3",
           )}
         >
@@ -434,16 +445,17 @@ export const OAMImageryPanel = ({
             >
               {filtered.map((item) => (
                 <ImageryCard
-                  key={item.id}
+                  key={imageryItemKey(item)}
                   item={item}
-                  isSelected={selectedItem?.id === item.id}
+                  isSelected={isSameItem(selectedItem, item)}
                   isExpanded={expandedItem?.id === item.id}
                   isPreviewSource={previewSourceId === item.id}
                   onPrepareExpand={preparePreview}
                   onExpand={setExpandedItem}
                   onSelect={(clicked) => {
-                    const next =
-                      selectedItem?.id === clicked.id ? null : clicked;
+                    const next = isSameItem(selectedItem, clicked)
+                      ? null
+                      : clicked;
                     onSelect(next);
                     if (expanded && next) setIsCollapsed(true);
                   }}
@@ -453,44 +465,6 @@ export const OAMImageryPanel = ({
           )}
         </div>
       </div>
-      {isPhone ? (
-        <button
-          type="button"
-          disabled={!selectedItem}
-          onClick={handleApplyOAMItem}
-          className="mt-2 w-full shrink-0 rounded-lg bg-primary py-3 text-sm text-white disabled:cursor-not-allowed disabled:bg-[#E3E5E8]"
-        >
-          Use This Image
-        </button>
-      ) : (
-        <div
-          className={cn(
-            "p-3 border-t border-gray-border bg-white flex items-center gap-3 shrink-0",
-            expanded ? "justify-between" : "justify-end",
-          )}
-        >
-          {expanded && (
-            <p
-              className="text-xs text-grey truncate"
-              title={selectedItem?.title}
-            >
-              {selectedItem?.title ?? "Select an image to preview"}
-            </p>
-          )}
-          <ToolTip
-            content={!selectedItem ? "Select an image first" : undefined}
-          >
-            <Button
-              size="medium"
-              rounded
-              disabled={!selectedItem}
-              onClick={handleApplyOAMItem}
-            >
-              Use this image
-            </Button>
-          </ToolTip>
-        </div>
-      )}
     </aside>
   );
 };

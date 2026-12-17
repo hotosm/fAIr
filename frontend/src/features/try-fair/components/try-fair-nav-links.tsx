@@ -4,6 +4,7 @@ import { ToolTip } from "@/components/ui/tooltip";
 import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { PredictionHistoryButton } from "@/features/try-fair/components/prediction-history-button";
 import { useTryFairActions } from "@/features/try-fair/hooks/use-try-fair-actions";
+import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 
 /** Desktop header actions. On phones the same actions live in the map "Menu". */
 export const StartMappingNavlinks: React.FC = () => {
@@ -15,6 +16,9 @@ export const StartMappingNavlinks: React.FC = () => {
     changeImagery,
     share,
   } = useTryFairActions();
+  const { mappingMode } = useTryFairParams();
+  // In Advanced the sidebar's Model input row changes the imagery.
+  const showChangeImagery = !(isAuthenticated && mappingMode === "advanced");
 
   return (
     <div className="hidden shrink-0 items-center gap-4 lg:flex">
@@ -49,16 +53,18 @@ export const StartMappingNavlinks: React.FC = () => {
         </button>
       </ToolTip>
 
-      <ToolTip content="Change imagery">
-        <button
-          type="button"
-          onClick={changeImagery}
-          className="border border-light-gray bg-[#EEF1F7] text-[#2E2929] hover:bg-off-white transition-colors text-xs px-3 flex shrink-0 items-center whitespace-nowrap !w-fit !h-8 md:min-w-fit !rounded-md min-w-[7.5rem]"
-          aria-label="Change imagery"
-        >
-          Change imagery
-        </button>
-      </ToolTip>
+      {showChangeImagery && (
+        <ToolTip content="Change imagery">
+          <button
+            type="button"
+            onClick={changeImagery}
+            className="border border-light-gray bg-[#EEF1F7] text-[#2E2929] hover:bg-off-white transition-colors text-xs px-3 flex shrink-0 items-center whitespace-nowrap !w-fit !h-8 md:min-w-fit !rounded-md min-w-[7.5rem]"
+            aria-label="Change imagery"
+          >
+            Change imagery
+          </button>
+        </ToolTip>
+      )}
       <ToolTip content={isAuthenticated ? "Map an area" : "Login"}>
         <button
           type="button"

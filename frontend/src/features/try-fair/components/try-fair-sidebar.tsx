@@ -1,4 +1,8 @@
 import {
+  ModelInputRow,
+  type ModelInputSummary,
+} from "@/features/try-fair/components/model-input-row";
+import {
   DropdownPlacement,
   ToolTipPlacement,
   TryFairMapOutputType,
@@ -30,7 +34,8 @@ import {
 } from "@/features/try-fair/api/stac";
 import { cn } from "@/utils";
 import useScreenSize from "@/hooks/use-screen-size";
-import { InfoIcon, RefreshIcon } from "@/components/ui/icons";
+import { CheckIcon, InfoIcon, RefreshIcon } from "@/components/ui/icons";
+import type { PredictStage } from "@/features/try-fair/hooks/use-fair-predict";
 import { ToolTip } from "@/components/ui/tooltip";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { AdvancedModelPicker } from "@/features/try-fair/components/model-picker/advanced-model-picker-dialog";
@@ -68,6 +73,7 @@ type TryFairSidebarProps = {
   onMap: () => void;
   onCancelPrediction: () => void;
   isPredicting: boolean;
+  predictStages: PredictStage[];
   isMapButtonDisabled: boolean;
   /** Set when Map is off because there's no model to map with. */
   mapUnavailableReason?: MapUnavailableReason | null;
@@ -76,6 +82,8 @@ type TryFairSidebarProps = {
   className?: string;
   openMobileModelPickerDialog?: () => void;
   openAdvancedModelPickerDialog?: () => void;
+  modelInput?: ModelInputSummary;
+  onChangeModelInput?: () => void;
 };
 
 export const TryFairSidebar = ({
@@ -97,12 +105,15 @@ export const TryFairSidebar = ({
   onMap,
   onCancelPrediction,
   isPredicting,
+  predictStages,
   isMapButtonDisabled,
   mapUnavailableReason = null,
   featureLabel = "",
   className,
   openMobileModelPickerDialog,
   openAdvancedModelPickerDialog,
+  modelInput,
+  onChangeModelInput,
 }: TryFairSidebarProps) => {
   const { isSmallViewport } = useScreenSize();
   const { mappingMode } = useTryFairParams();
@@ -180,7 +191,6 @@ export const TryFairSidebar = ({
         >
           {isPredicting ? (
             <>
-              <Spinner />
               <Button
                 type="button"
                 size="medium"
@@ -211,6 +221,37 @@ export const TryFairSidebar = ({
         </div>
       </div>
 
+      {isPredicting && (
+        <ol
+          aria-label="Mapping progress"
+          aria-live="polite"
+          className="flex flex-col gap-2"
+        >
+          {predictStages.map((stage) => (
+            <li
+              key={stage.key}
+              className={cn(
+                "flex items-center gap-2 text-xs",
+                stage.pending
+                  ? "text-gray-disabled"
+                  : stage.done
+                    ? "text-grey"
+                    : "text-dark",
+              )}
+            >
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                {stage.done ? (
+                  <CheckIcon className="size-3.5 text-primary" />
+                ) : (
+                  !stage.pending && <Spinner style={{ fontSize: "14px" }} />
+                )}
+              </span>
+              {stage.label}
+            </li>
+          ))}
+        </ol>
+      )}
+
       {mapUnavailableReason === "no-model-for-feature" && (
         <MapUnavailableNotice
           featureLabel={featureLabel}
@@ -226,6 +267,17 @@ export const TryFairSidebar = ({
           loading={modelsLoading}
           openDialog={openAdvancedModelPickerDialog}
         />
+      )}
+
+      {isAdvancedMode && modelInput && (
+        <div>
+          <p className="text-dark text-xs mb-2">Model input</p>
+          <ModelInputRow
+            summary={modelInput}
+            onChange={onChangeModelInput}
+            disabled={isPredicting}
+          />
+        </div>
       )}
 
       <div className="">

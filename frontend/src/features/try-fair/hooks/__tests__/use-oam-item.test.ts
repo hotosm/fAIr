@@ -38,7 +38,7 @@ describe("useOAMItem", () => {
       },
     };
 
-    (axios.get as any).mockResolvedValue({ data: mockRawStacItem });
+    vi.mocked(axios.get).mockResolvedValue({ data: mockRawStacItem });
 
     const { result } = renderHook(() => useOAMItem("oam-123"));
 
@@ -76,7 +76,7 @@ describe("useOAMItem", () => {
       },
     };
 
-    (axios.get as any).mockResolvedValue({ data: mockRawStacItem });
+    vi.mocked(axios.get).mockResolvedValue({ data: mockRawStacItem });
 
     const { result } = renderHook(() => useOAMItem("oam-456"));
 
@@ -90,7 +90,7 @@ describe("useOAMItem", () => {
   });
 
   it("should handle API errors", async () => {
-    (axios.get as any).mockRejectedValue(new Error("Network Error"));
+    vi.mocked(axios.get).mockRejectedValue(new Error("Network Error"));
 
     const { result } = renderHook(() => useOAMItem("invalid-id"));
 
@@ -98,5 +98,28 @@ describe("useOAMItem", () => {
 
     expect(result.current.error).toBe(true);
     expect(result.current.item).toBeNull();
+  });
+
+  it("fetches an item of another collection from that collection", async () => {
+    vi.mocked(axios.get).mockResolvedValue({
+      data: {
+        id: "B030001100EF5210",
+        collection: "vantor-opendata",
+        bbox: [0, 0, 1, 1],
+        geometry: { type: "Polygon", coordinates: [] },
+        assets: { visual: { href: "https://example.com/visual.tif" } },
+        properties: { title: "Vantor image" },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useOAMItem("vantor-opendata/B030001100EF5210"),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(vi.mocked(axios.get).mock.calls[0][0]).toMatch(
+      /\/collections\/vantor-opendata\/items\/B030001100EF5210$/,
+    );
+    expect(result.current.item?.collection).toBe("vantor-opendata");
   });
 });

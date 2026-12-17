@@ -1,11 +1,15 @@
+import json
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 import shapely
 from django.conf import settings
+from django.core.signing import Signer
 from django.utils.http import MAX_URL_LENGTH
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from pyproj import CRS, Transformer
 from rest_framework import serializers
-from shapely.errors import GEOSException
+from shapely.errors import GEOSException, ShapelyError
 from shapely.geometry import box, shape
 from shapely.validation import explain_validity
 
@@ -140,6 +144,64 @@ def presigned_output_urls(prediction: Prediction) -> dict[str, str]:
     return urls
 
 
+RESULT_INPUT_SALT = "prediction-result-input"
+
+
+def result_input_url(prediction: Prediction) -> str:
+    token = Signer(salt=RESULT_INPUT_SALT).sign(str(prediction.id)).rpartition(":")[2]
+    base = settings.API_BASE_URL.rstrip("/")
+    return f"{base}/predictions/{prediction.id}/result.geojson?token={token}"
+
+
+PREDICTION_INPUT_MAX_BYTES = 10 * 1024 * 1024
+
+
+def _reject_json_constant(name: str) -> None:
+    raise ValueError(f"{name} is not valid JSON")
+
+
+class PredictionInputUploadSerializer(serializers.Serializer):
+    file = serializers.FileField(
+        help_text=(
+            f"GeoJSON FeatureCollection, up to {PREDICTION_INPUT_MAX_BYTES // 2**20} MiB, sent as "
+            "multipart/form-data."
+        )
+    )
+
+    def validate_file(self, value) -> dict:
+        if value.size > PREDICTION_INPUT_MAX_BYTES:
+            raise serializers.ValidationError(
+                f"file is larger than {PREDICTION_INPUT_MAX_BYTES // 2**20} MiB"
+            )
+        try:
+            collection = json.loads(
+                value.read().decode("utf-8-sig"), parse_constant=_reject_json_constant
+            )
+        except (RecursionError, ValueError) as exc:
+            raise serializers.ValidationError("file is not valid JSON") from exc
+        if (
+            not isinstance(collection, dict)
+            or collection.get("type") != "FeatureCollection"
+            or not isinstance(collection.get("features"), list)
+        ):
+            raise serializers.ValidationError("file is not a GeoJSON FeatureCollection")
+        for index, feature in enumerate(collection["features"]):
+            if not isinstance(feature, dict) or feature.get("type") != "Feature":
+                raise serializers.ValidationError(f"feature {index} is not a GeoJSON Feature")
+            invalid = f"feature {index} doesn't have a valid GeoJSON geometry"
+            if feature.get("geometry") is None:
+                raise serializers.ValidationError(invalid)
+            try:
+                shape(feature["geometry"])
+            except (ValueError, KeyError, TypeError, IndexError, ShapelyError) as exc:
+                raise serializers.ValidationError(invalid) from exc
+        return collection
+
+
+class PredictionInputSerializer(serializers.Serializer):
+    url = serializers.URLField(help_text="Public URL a model reads the uploaded GeoJSON from.")
+
+
 class PredictionResultSerializer(serializers.Serializer):
     """Presigned URLs for each materialized output format."""
 
@@ -148,6 +210,21 @@ class PredictionResultSerializer(serializers.Serializer):
     pmtiles = serializers.URLField(
         required=False, help_text="Absent when the result has no features."
     )
+    input_url = serializers.URLField(
+        required=False,
+        help_text=(
+            "Stable GeoJSON link a model can read as an input; only for the owner and admins."
+        ),
+    )
+
+
+def _without_token(url: str) -> str:
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if not any(key == "token" for key, _ in query):
+        return url
+    kept = [(key, value) for key, value in query if key != "token"]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
 
 
 class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
@@ -173,6 +250,18 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
         if not obj.results_ready:
             return None
         return presigned_output_urls(obj)
+
+    def to_representation(self, instance: Prediction) -> dict:
+        data = super().to_representation(instance)
+        # A `*_uri` param can carry a result token, which only the owner and admins see.
+        if not self.owner_or_admin(instance):
+            data["params"] = {
+                key: _without_token(value)
+                if key.endswith("_uri") and isinstance(value, str)
+                else value
+                for key, value in data["params"].items()
+            }
+        return data
 
     class Meta:
         model = Prediction

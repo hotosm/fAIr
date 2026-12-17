@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DrawingModes } from "@/enums";
 import { useMapLargeArea } from "../use-map-large-area";
 import type { BBOX } from "@/types";
+import { resolveGeoJSONInputs } from "@/features/try-fair/api/model-input-sources";
+import type { GeoJSONInput } from "@/features/try-fair/utils/model-inputs";
 
 const mocks = vi.hoisted(() => ({
   map: {
@@ -29,7 +31,13 @@ const mocks = vi.hoisted(() => ({
   },
   imagery: { selectedImagery: null, currentModelType: "demo" },
   submit: vi.fn(),
+  submitting: false,
   parameterOverrides: {} as Record<string, string>,
+  selectedModel: {
+    id: "test",
+    properties: { "mlm:input": [{ name: "post" }] },
+  } as Record<string, unknown>,
+  inputSources: {} as Record<string, unknown>,
 }));
 vi.mock("@/hooks/use-map-instance", async () => {
   const { useState, useRef } = await import("react");
@@ -55,15 +63,13 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
     modelId: "test",
     resolution: 17,
     confidence: 50,
-    selectedModel: {
-      id: "test",
-      properties: { "mlm:input": [{ name: "post" }] },
-    },
+    selectedModel: mocks.selectedModel,
+    inputSources: mocks.inputSources,
     inferenceParams: [
       {
-        key: "buildings_geojson_uri",
+        key: "label_style",
         value: "",
-        spec: { key: "buildings_geojson_uri", type: "str", default: "" },
+        spec: { key: "label_style", type: "str", default: "" },
       },
     ],
     parameterOverrides: mocks.parameterOverrides,
@@ -71,8 +77,24 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   }),
 }));
 vi.mock("@/features/try-fair/api/map-large-area", () => ({
-  useSubmitMapLargeArea: () => ({ mutate: mocks.submit, isPending: false }),
+  useSubmitMapLargeArea: () => ({
+    mutate: mocks.submit,
+    isPending: mocks.submitting,
+  }),
 }));
+vi.mock(
+  "@/features/try-fair/api/model-input-sources",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/features/try-fair/api/model-input-sources")
+      >();
+    return {
+      ...actual,
+      resolveGeoJSONInputs: vi.fn(actual.resolveGeoJSONInputs),
+    };
+  },
+);
 
 const bounds: BBOX = [0, 0, 0.001, 0.001];
 const options = {
@@ -181,13 +203,10 @@ describe("cached area modal lifecycle", () => {
 
   it.each([
     [{}, ""],
-    [
-      { buildings_geojson_uri: "https://example.com/footprints.geojson" },
-      "https://example.com/footprints.geojson",
-    ],
+    [{ label_style: "outline" }, "outline"],
   ])(
     "sends the applied zoom and each parameter's override, else its default (%o)",
-    (overrides, footprints) => {
+    async (overrides, labelStyle) => {
       mocks.parameterOverrides = overrides;
       const { result } = renderHook(() =>
         useMapLargeArea({ ...options, isOpened: true }),
@@ -196,12 +215,117 @@ describe("cached area modal lifecycle", () => {
         result.current.setDescription("Damage after the flood");
         result.current.handleTabChange("whole");
       });
-      act(() => {
-        result.current.handleSubmit();
+      await act(async () => {
+        await result.current.handleSubmit();
       });
       const payload = mocks.submit.mock.calls[0][0];
-      expect(payload.params.buildings_geojson_uri).toBe(footprints);
+      expect(payload.params.label_style).toBe(labelStyle);
       expect(payload.zoom).toBe(17);
     },
   );
+
+  it("sends the URL of each GeoJSON input from its chosen source", async () => {
+    mocks.selectedModel = {
+      id: "test",
+      properties: {
+        "mlm:input": [{ name: "post" }],
+        keywords: ["polygon"],
+        "mlm:hyperparameters": { "inference.buildings_geojson_uri": "" },
+        "fair:hyperparameters_spec": [
+          { key: "buildings_geojson_uri", type: "str", default: "" },
+        ],
+      },
+    };
+    mocks.inputSources = {
+      buildings_geojson_uri: {
+        source: "link",
+        url: "https://example.com/linked.geojson",
+      },
+    };
+    const { result } = renderHook(() =>
+      useMapLargeArea({ ...options, isOpened: true }),
+    );
+    act(() => {
+      result.current.setDescription("Damage after the flood");
+      result.current.handleTabChange("whole");
+    });
+    await act(async () => {
+      await result.current.handleSubmit();
+    });
+    expect(mocks.submit.mock.calls[0][0].params.buildings_geojson_uri).toBe(
+      "https://example.com/linked.geojson",
+    );
+  });
+
+  it("says which input it is fetching, then that it is submitting", async () => {
+    let fetched: () => void = () => {};
+    vi.mocked(resolveGeoJSONInputs).mockImplementationOnce(
+      (_inputs, _sources, _bbox, _signal, onFetch) =>
+        new Promise((resolve) => {
+          const input = { label: "Building footprints" } as GeoJSONInput;
+          onFetch?.(input, false);
+          fetched = () => {
+            onFetch?.(input, true);
+            resolve({});
+          };
+        }),
+    );
+    const { result, rerender } = renderHook(() =>
+      useMapLargeArea({ ...options, isOpened: true }),
+    );
+    act(() => {
+      result.current.setDescription("Damage after the flood");
+      result.current.handleTabChange("whole");
+    });
+    expect(result.current.submitStage).toBeNull();
+
+    let submitted: Promise<void> = Promise.resolve();
+    act(() => {
+      submitted = result.current.handleSubmit();
+    });
+    expect(result.current.submitStage).toBe("Fetching building footprints");
+
+    await act(async () => {
+      fetched();
+      await submitted;
+    });
+    expect(mocks.submit).toHaveBeenCalled();
+    mocks.submitting = true;
+    rerender();
+    expect(result.current.submitStage).toBe("Submitting");
+    mocks.submitting = false;
+  });
+
+  it("drops a submit still fetching its inputs when the dialog closes", async () => {
+    let fetched: () => void = () => {};
+    let fetchSignal: AbortSignal | undefined;
+    vi.mocked(resolveGeoJSONInputs).mockImplementationOnce(
+      (_inputs, _sources, _bbox, signal) =>
+        new Promise((resolve) => {
+          fetchSignal = signal;
+          fetched = () => resolve({});
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ isOpened }) => useMapLargeArea({ ...options, isOpened }),
+      { initialProps: { isOpened: true } },
+    );
+    act(() => {
+      result.current.setDescription("Damage after the flood");
+      result.current.handleTabChange("whole");
+    });
+    let submitted: Promise<void> = Promise.resolve();
+    act(() => {
+      submitted = result.current.handleSubmit();
+    });
+
+    rerender({ isOpened: false });
+    await act(async () => {
+      fetched();
+      await submitted;
+    });
+
+    expect(fetchSignal?.aborted).toBe(true);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
 });

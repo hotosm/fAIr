@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SHOELACE_SIZES, TileServiceType } from "@/enums";
 import { BBOX } from "@/types";
 import { getTileServerRegex } from "@/utils";
@@ -6,7 +6,6 @@ import { XYZTileServerInput } from "@/components/shared/form/xyz-tile-server-inp
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { MapComponent } from "@/components/map";
 import { MapIcon } from "@/components/ui/icons";
-import { Button } from "@/components/ui/button";
 
 export type AppliedCustomImagery = {
   tileUrl: string;
@@ -16,19 +15,22 @@ export type AppliedCustomImagery = {
 
 /**
  * Custom Imagery tab of the imagery/location dialog: tile service type + tile
- * server URL (via the shared XYZTileServerInput), and Apply. The map below
+ * server URL (via the shared XYZTileServerInput). The map below
  * previews the tiles live as soon as the URL is valid (MapComponent's
  * TileServiceLayer adds the layer and frames the imagery from its TileJSON).
- * Apply commits the imagery so the main map uses it.
+ * The dialog's header button applies the imagery the form reports through `onChange`.
  */
 export const CustomImageryForm = ({
   expanded = false,
   applied,
-  onApply,
+  area,
+  onChange,
 }: {
   expanded?: boolean;
   applied: AppliedCustomImagery | null;
-  onApply: (imagery: AppliedCustomImagery) => void;
+  /** Framed when the applied imagery has no bounds, as tile URLs don't say where they cover. */
+  area?: BBOX | null;
+  onChange: (imagery: AppliedCustomImagery | null) => void;
 }) => {
   const { mapContainerRef, map } = useMapInstance(false, false);
 
@@ -38,8 +40,6 @@ export const CustomImageryForm = ({
   const [tileServerURL, setTileServerURL] = useState<string>(
     applied?.tileUrl ?? "",
   );
-  // Remount key: bump it to reset the (uncontrolled) tile-type Select on clear.
-  const [formKey, setFormKey] = useState(0);
 
   // Validity is derived straight from the URL + type, so it updates on every
   // keystroke (the previous approach read the web component's validity one tick
@@ -55,32 +55,42 @@ export const CustomImageryForm = ({
     };
   }, [tileServerURL, tileServiceType]);
 
-  const clearForm = () => {
-    setTileServerURL("");
-    setTileServiceType(TileServiceType.XYZ);
-    setFormKey((k) => k + 1);
-  };
+  // Reopens on the applied imagery where it was, as the dialog's other tabs do.
+  // Framed once per map: the form remounts for other applied imagery.
+  const frameRef = useRef(applied ? (applied.bounds ?? area ?? null) : null);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (map && frame) map.fitBounds(frame, { animate: false, padding: 20 });
+  }, [map]);
 
-  const handleApply = () => {
-    if (!isValid.valid) return;
-    // TMS endpoints do not describe an imagery extent. Keeping the preview
-    // viewport as their bounds would make the main map fly to an arbitrary
-    // location, so let the user choose the area instead.
-    const b = map?.getBounds();
-    const bounds: BBOX | null = b
-      ? tileServiceType === TileServiceType.TMS
-        ? null
-        : [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
-      : null;
-    onApply({ tileUrl: tileServerURL, tileServiceType, bounds });
-    clearForm();
-  };
+  useEffect(() => {
+    if (!isValid.valid) {
+      onChange(null);
+      return;
+    }
+    const report = () => {
+      // TMS endpoints do not describe an imagery extent. Keeping the preview
+      // viewport as their bounds would make the main map fly to an arbitrary
+      // location, so let the user choose the area instead.
+      const b = map?.getBounds();
+      const bounds: BBOX | null = b
+        ? tileServiceType === TileServiceType.TMS
+          ? null
+          : [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+        : null;
+      onChange({ tileUrl: tileServerURL, tileServiceType, bounds });
+    };
+    report();
+    map?.on("moveend", report);
+    return () => {
+      map?.off("moveend", report);
+    };
+  }, [map, isValid.valid, tileServerURL, tileServiceType, onChange]);
 
   if (!expanded) {
     return (
       <div className="flex flex-col gap-2 h-full">
         <XYZTileServerInput
-          key={formKey}
           tileServerURL={tileServerURL}
           setTileServerURL={setTileServerURL}
           tileServiceType={tileServiceType}
@@ -88,8 +98,6 @@ export const CustomImageryForm = ({
           isValid={isValid}
           variant="vertical"
           size={SHOELACE_SIZES.MEDIUM}
-          buttonOnclick={handleApply}
-          showButton
           useAlert={false}
         />
 
@@ -117,13 +125,9 @@ export const CustomImageryForm = ({
       <div className="imagery-custom__form">
         <div className="p-4 lg:p-6 border-b border-gray-border shrink-0">
           <h3 className="text-dark font-semibold">Add your own imagery</h3>
-          <p className="text-grey text-sm mt-2 hidden lg:block">
-            Enter a tile service URL to preview your imagery before using it.
-          </p>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6">
           <XYZTileServerInput
-            key={formKey}
             tileServerURL={tileServerURL}
             setTileServerURL={setTileServerURL}
             tileServiceType={tileServiceType}
@@ -131,20 +135,8 @@ export const CustomImageryForm = ({
             isValid={isValid}
             variant="horizontal"
             size={SHOELACE_SIZES.MEDIUM}
-            buttonOnclick={handleApply}
-            showButton={false}
             useAlert={false}
           />
-        </div>
-        <div className="p-3 border-t border-gray-border shrink-0 flex justify-end">
-          <Button
-            size="medium"
-            rounded
-            disabled={!isValid.valid}
-            onClick={handleApply}
-          >
-            Use this image
-          </Button>
         </div>
       </div>
 

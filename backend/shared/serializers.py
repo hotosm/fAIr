@@ -128,12 +128,15 @@ class LogEntrySerializer(serializers.Serializer):
 class OwnerOnlyErrorMixin(serializers.Serializer):
     """Show a row's `error` only to its owner and admins; exception text can name internal hosts."""
 
-    def to_representation(self, instance: Any) -> dict:
-        data = super().to_representation(instance)
+    def owner_or_admin(self, instance: Any) -> bool:
         request = self.context.get("request")
         user = request.user if request else None
-        if not (
+        return bool(
             is_admin(user) or (user and user.is_authenticated and instance.user_id == user.osm_id)
-        ):
+        )
+
+    def to_representation(self, instance: Any) -> dict:
+        data = super().to_representation(instance)
+        if not self.owner_or_admin(instance):
             data["error"] = ""
         return data

@@ -23,6 +23,12 @@ import { FeatureCollection, Polygon } from "geojson";
 import { GeoJSONSource } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
+import { resolveGeoJSONInputs } from "@/features/try-fair/api/model-input-sources";
+import {
+  errorText,
+  getGeoJSONInputs,
+} from "@/features/try-fair/utils/model-inputs";
+import { fetchStageLabel } from "@/features/try-fair/utils/model-input-names";
 import {
   MapLargeAreaRequest,
   useSubmitMapLargeArea,
@@ -32,6 +38,9 @@ import { getModelImagery } from "@/features/try-fair/utils/common";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 
 export type AOITab = "whole" | "draw" | "upload";
+
+export const AOI_FILL_PAINT = { "fill-color": "#D73434", "fill-opacity": 0.25 };
+export const AOI_OUTLINE_PAINT = { "line-color": "#D73434", "line-width": 3 };
 
 const createFeatureFromBounds = (bounds: BBOX): Feature => {
   return {
@@ -99,13 +108,23 @@ export const useMapLargeArea = ({
     confidence,
     inputImagery,
     parameterOverrides,
+    inputSources,
   } = useTryFairParams();
+  const [isResolvingInputs, setIsResolvingInputs] = useState(false);
+  const [fetchingInput, setFetchingInput] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AOITab>("draw");
   const [selectedAOI, setSelectedAOI] = useState<Feature | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [description, setDescription] = useState<string>("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
+
+  // Closing the dialog or leaving the page stops a submit still fetching its inputs.
+  useEffect(() => {
+    if (!isOpened) return;
+    return () => submitAbortRef.current?.abort();
+  }, [isOpened]);
 
   const triggerFileSelect = () => {
     if (fileInputRef.current) {
@@ -197,10 +216,7 @@ export const useMapLargeArea = ({
               id: FILL_LAYER_ID,
               type: "fill",
               source: SOURCE_ID,
-              paint: {
-                "fill-color": "#D73434",
-                "fill-opacity": 0.25,
-              },
+              paint: AOI_FILL_PAINT,
             });
           }
 
@@ -209,10 +225,7 @@ export const useMapLargeArea = ({
               id: OUTLINE_LAYER_ID,
               type: "line",
               source: SOURCE_ID,
-              paint: {
-                "line-color": "#D73434",
-                "line-width": 3,
-              },
+              paint: AOI_OUTLINE_PAINT,
             });
           }
         } catch {
@@ -535,7 +548,7 @@ export const useMapLargeArea = ({
     setDrawingMode(DrawingModes.POLYGON);
   }, [clearTerraDraw, setDrawingMode]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!selectedAOI || !description.trim() || !selectedModel) return;
 
     // Convert resolution to numeric zoom level
@@ -565,6 +578,32 @@ export const useMapLargeArea = ({
       return;
     }
 
+    let geoJSONInputs: Record<string, string>;
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+    setIsResolvingInputs(true);
+    try {
+      geoJSONInputs = await resolveGeoJSONInputs(
+        getGeoJSONInputs(selectedModel),
+        inputSources,
+        getGeoJSONFeatureBounds(selectedAOI),
+        controller.signal,
+        (input, done) =>
+          setFetchingInput(done ? null : fetchStageLabel(input.label)),
+      );
+    } catch (error) {
+      if (!controller.signal.aborted)
+        showErrorToast(
+          error,
+          errorText(error, "Couldn't fetch the model input. Try again."),
+        );
+      return;
+    } finally {
+      setIsResolvingInputs(false);
+      setFetchingInput(null);
+    }
+    if (controller.signal.aborted) return;
+
     const payload: MapLargeAreaRequest = {
       model_stac_id: selectedModel.id,
       imagery,
@@ -573,6 +612,7 @@ export const useMapLargeArea = ({
       params: {
         confidence_threshold: confidence,
         ...extraParams,
+        ...geoJSONInputs,
       },
       ...(activeTab === "whole"
         ? { bbox: getGeoJSONFeatureBounds(selectedAOI) }
@@ -600,7 +640,14 @@ export const useMapLargeArea = ({
     selectedAOI,
     uploadedFileName,
     fileInputRef,
-    isSubmittingMapLargeArea,
+    isSubmittingMapLargeArea: isSubmittingMapLargeArea || isResolvingInputs,
+    submitStage:
+      fetchingInput ??
+      (isResolvingInputs
+        ? "Fetching"
+        : isSubmittingMapLargeArea
+          ? "Submitting"
+          : null),
     description,
     setDescription,
     handleTabChange,

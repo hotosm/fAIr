@@ -26,6 +26,7 @@ export const API_ENDPOINTS = {
   CREATE_OFFLINE_PREDICTION: "predictions/",
   GET_OFFLINE_PREDICTIONS: "predictions/",
   GET_SINGLE_OFFLINE_PREDICTIONS: (id: string) => `predictions/${id}`,
+  GET_OFFLINE_PREDICTION_RESULT: (id: number) => `predictions/${id}/result/`,
 
   UPDATE_OFFLINE_PREDICTION: (id: number) => `predictions/${id}/`,
   GET_AI_PREDICTIONS: "predictions/",
@@ -154,6 +155,7 @@ export const API_ENDPOINTS = {
     `/local-models/?stac_item_id=${encodeURIComponent(id)}&expand=stac`,
   // Map large area
   MAP_LARGE_AREA_REQUEST: "/predictions/submit/",
+  UPLOAD_PREDICTION_INPUT: "/predictions/uploads/",
 
   SAVE_USER_STATE: "/user-state/",
   GET_SINGLE_USER_STATE: (pid: string) =>

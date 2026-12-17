@@ -1,5 +1,6 @@
 import axios, { CanceledError } from "axios";
 import { BBOX } from "@/types";
+import { isGeoJSONInputParam } from "@/features/try-fair/utils/model-inputs";
 
 // ── STAC types ────────────────────────────────────────────────────────────────
 
@@ -196,7 +197,8 @@ export const getInferenceParams = (
     .flatMap(([k, value]) => {
       const paramKey = k.replace("inference.", "");
       const spec = specs.find((s) => s.key === paramKey);
-      if (!spec) return [];
+      // GeoJSON inputs have their own picker.
+      if (!spec || isGeoJSONInputParam(spec)) return [];
       return [
         {
           key: paramKey,

@@ -108,6 +108,14 @@ const renderSidebar = ({
       onMap={vi.fn()}
       onCancelPrediction={vi.fn()}
       isPredicting={isPredicting}
+      predictStages={[
+        { key: "model", label: "Starting the model", done: true },
+        {
+          key: "buildings_geojson_uri",
+          label: "Fetching building footprints",
+          done: false,
+        },
+      ]}
       isMapButtonDisabled={false}
     />
   );
@@ -124,6 +132,22 @@ const typeZoom = (zoom: string) =>
 
 describe("TryFairSidebar Advanced Settings", () => {
   afterEach(cleanup);
+
+  it("lists the try-now stages only while mapping", () => {
+    const { setPredicting } = renderSidebar();
+    expect(
+      screen.queryByRole("list", { name: "Mapping progress" }),
+    ).not.toBeInTheDocument();
+
+    setPredicting(true);
+    const stages = screen.getAllByRole("listitem");
+    expect(stages.map((stage) => stage.textContent)).toEqual([
+      "Starting the model",
+      "Fetching building footprints",
+    ]);
+    expect(stages[0].querySelector("svg")).not.toBeNull();
+    expect(stages[1].querySelector("sl-spinner")).not.toBeNull();
+  });
 
   it("drops an unapplied edit when the desktop panel closes", () => {
     screenSize.isSmallViewport = false;

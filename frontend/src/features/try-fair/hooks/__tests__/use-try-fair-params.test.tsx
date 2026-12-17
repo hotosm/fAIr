@@ -15,6 +15,7 @@ import {
   TryFairResolution,
 } from "@/enums";
 import React from "react";
+import { BASE_API_URL } from "@/config";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 
 const catalogue = vi.hoisted(() => ({
@@ -502,6 +503,13 @@ describe("useTryFairParams", () => {
     expect(result.current.linkedModelProblem).toBe("not-found");
   });
 
+  it("does not report a missing default model when the link names none", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelProblem).toBeNull();
+  });
+
   it("does not look a linked model up while the sample list is loading", () => {
     catalogue.stacLoading = true;
     catalogue.lookupLoading = true;
@@ -577,6 +585,7 @@ describe("useTryFairParams", () => {
       imageryType: "XYZ",
       oamItem: "item-123",
       inputImagery: { pre: "https://pre.example/{z}/{x}/{y}" },
+      inputSources: null,
       chooseLocation: true,
       mappingMode: "advanced",
       selectedModelId: "chosen-model",
@@ -673,6 +682,106 @@ describe("useTryFairParams", () => {
     );
     expect(result.current.imageryTileServiceType).toBe(TileServiceType.TMS);
     expect(result.current.oamItemId).toBe("oam-999");
+  });
+
+  it("keeps only non-default GeoJSON input sources in the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", {
+        source: "postpass",
+      });
+    });
+    expect(result.current.inputSources).toEqual({
+      buildings_geojson_uri: { source: "postpass" },
+    });
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", {
+        source: "raw-data",
+      });
+    });
+    expect(result.current.inputSources).toEqual({});
+    expect(result.current.urlState.inputSources).toBeNull();
+  });
+
+  it("keeps edited OpenStreetMap tags and a map request in the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    const edited = {
+      source: "raw-data" as const,
+      tags: { building: ["*"], "ruins:building": ["*"] },
+    };
+    const request = {
+      source: "map-request" as const,
+      id: 12,
+      name: "Trishuli",
+    };
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", edited);
+      result.current.setInputSource("roads_geojson_uri", request);
+    });
+
+    expect(result.current.inputSources).toEqual({
+      buildings_geojson_uri: edited,
+      roads_geojson_uri: request,
+    });
+    expect(result.current.urlState.inputSources).toEqual({
+      buildings_geojson_uri: edited,
+      roads_geojson_uri: request,
+    });
+  });
+
+  it.each([
+    ["an http link", { source: "link", url: "http://example.org/b.geojson" }],
+    ["empty tags", { source: "raw-data", tags: {} }],
+    ["a tag without values", { source: "raw-data", tags: { building: [] } }],
+    ["a tag given as text", { source: "postpass", tags: { building: "yes" } }],
+    ["tags given as a list", { source: "raw-data", tags: ["building"] }],
+    ["a map request without an id", { source: "map-request", name: "x" }],
+    [
+      "a map request with a text id",
+      { source: "map-request", id: "12", name: "x" },
+    ],
+    [
+      "a file served elsewhere",
+      {
+        source: "file",
+        url: "https://attacker.example/predictions/uploads/x.geojson",
+        name: "osm.geojson",
+      },
+    ],
+  ])("ignores shared input sources with %s", (_, source) => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        inputSources: JSON.stringify({ buildings_geojson_uri: source }),
+      }),
+    });
+
+    expect(result.current.inputSources).toEqual({});
+  });
+
+  it("keeps a shared https link and an upload served by the fAIr API", () => {
+    const sources = {
+      buildings_geojson_uri: {
+        source: "link",
+        url: "https://example.org/b.geojson",
+      },
+      roads_geojson_uri: {
+        source: "file",
+        url: new URL("predictions/uploads/x.geojson", BASE_API_URL).href,
+        name: "roads.geojson",
+      },
+    };
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ inputSources: JSON.stringify(sources) }),
+    });
+
+    expect(result.current.inputSources).toEqual(sources);
   });
 
   it("clears input imagery when the main imagery changes", () => {

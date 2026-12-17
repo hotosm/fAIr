@@ -17,7 +17,10 @@ import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon
 import { FitToBounds, ZoomControls } from "@/components/map/controls";
 import { InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
-import { PREDICTION_LAYER_IDS } from "@/features/try-fair/utils/common";
+import {
+  PREDICTION_LAYER_IDS,
+  TRY_FAIR_INITIAL_MAP_ZOOM,
+} from "@/features/try-fair/utils/common";
 import { TRY_FAIR_FLY_TO_ANIMATION } from "@/config";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair-layer-control";
@@ -64,6 +67,10 @@ type TryFairMapProps = {
    * (its colour buckets) always shows.
    */
   showLegend?: boolean;
+  /** Off until imagery is chosen: the map then doesn't show the grid and stays on `imageryCenter`. */
+  hasImagery?: boolean;
+  /** Shown over the map while nothing is chosen. */
+  notice?: string;
 };
 
 const mapActionButtonClassName =
@@ -91,6 +98,8 @@ export const TryFairMap = ({
   canFitToBounds,
   onHelp,
   showLegend = true,
+  hasImagery = true,
+  notice,
 }: TryFairMapProps) => {
   const { isSmallViewport } = useScreenSize();
   const [choroplethBuckets, setChoroplethBuckets] = useState<
@@ -171,6 +180,11 @@ export const TryFairMap = ({
     }
   }, [map, isPredicting]);
 
+  useEffect(() => {
+    if (!map || hasImagery || !imageryCenter) return;
+    map.jumpTo({ center: imageryCenter, zoom: TRY_FAIR_INITIAL_MAP_ZOOM });
+  }, [map, hasImagery, imageryCenter]);
+
   const hasPredictions = Boolean(predictions?.features?.length);
 
   const legend =
@@ -238,7 +252,13 @@ export const TryFairMap = ({
         isFeedbackOpen={isFeedbackOpen}
       />
 
-      {map && (
+      {notice && (
+        <div className="absolute left-1/2 top-1/2 z-[5] -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap rounded-full border border-gray-border bg-white px-3 py-1.5 text-xs font-medium text-dark shadow-md">
+          {notice}
+        </div>
+      )}
+
+      {map && hasImagery && (
         <TryFairDraggableGrid
           map={map}
           mapContainerRef={mapContainerRef}
