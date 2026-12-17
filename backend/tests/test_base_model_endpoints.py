@@ -341,6 +341,27 @@ def test_deprecating_a_base_model_retires_it_everywhere(
     assert props == {"deprecated": True, "fair:pinned": False}
 
 
+@patch("modelregistry.views.patch_item")
+@patch("modelregistry.views.get_item", side_effect=_stac_item)
+@patch(
+    "fair.stac.validators.validate_item",
+    return_value=["fair:hyperparameters_spec declares 21 keys, more than 10"],
+)
+def test_a_base_model_whose_item_breaks_newer_rules_can_be_deprecated(
+    mock_validate, mock_get, mock_stac, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="legacy", user=admin_user, stac_item_id="legacy", status=BaseModel.Status.ACTIVE
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 200
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+    assert mock_stac.call_args.args == ("base-models", "legacy", {"deprecated": True, "fair:pinned": False})
+
+
 def test_deprecating_a_base_model_requires_admin(user: OsmUser, admin_user: OsmUser) -> None:
     base_model = BaseModel.objects.create(name="keep-me", user=admin_user, status=BaseModel.Status.ACTIVE)
 

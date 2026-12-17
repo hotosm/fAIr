@@ -602,7 +602,8 @@ class BaseModelViewSet(
             model.save(update_fields=["status", "is_pinned", "last_modified"])
             Category.objects.filter(default_model=model).update(default_model=None)
             if model.stac_item_id:
-                _merge_validate_write(
+                # Unvalidated: an item registered under older validator rules must still retire.
+                patch_item(
                     BASE_MODELS_COLLECTION,
                     model.stac_item_id,
                     {"deprecated": True, FAIR_PINNED_PROPERTY: False},
