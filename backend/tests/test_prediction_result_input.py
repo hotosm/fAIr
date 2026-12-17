@@ -153,6 +153,11 @@ def test_only_the_owner_and_admins_see_a_result_token_in_params(
 
     assert params(client)["buildings_geojson_uri"] == linked
     assert params(admin_client)["buildings_geojson_uri"] == linked
+    listed = other_client.get("/api/v1/predictions/").json()["results"]
+    in_list = next(p for p in listed if p["id"] == prediction.id)
+    assert in_list["params"]["buildings_geojson_uri"] == (
+        "https://api.example/api/v1/predictions/7/result.geojson"
+    )
     for api in (other_client, anon_client):
         assert params(api) == {
             "buildings_geojson_uri": "https://api.example/api/v1/predictions/7/result.geojson",

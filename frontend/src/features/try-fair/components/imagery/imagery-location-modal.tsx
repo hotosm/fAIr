@@ -1,7 +1,6 @@
 import { ENVS } from "@/config/env";
 import { SHOELACE_SELECT_SIZES, SHOELACE_SIZES } from "@/enums";
 import { Select } from "@/components/ui/form";
-import { Divider } from "@/components/ui/divider";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Map as MapLibreMap } from "maplibre-gl";
@@ -457,7 +456,6 @@ export const ImageryLocationDialog = ({
                       setListFilter("");
                     }}
                   />
-                  {!isOAM && <Divider />}
                 </div>
               )}
 

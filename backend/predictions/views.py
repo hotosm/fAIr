@@ -388,14 +388,11 @@ def _valid_result_token(pk: int, token: str) -> bool:
     try:
         Signer(salt=RESULT_INPUT_SALT).unsign(f"{pk}:{token}")
     except BadSignature:
-        # A wrong or missing token gets the same 404 as an unknown id.
         return False
     return True
 
 
 class PredictionResultInputView(APIView):
-    """Redirects to a presigned download of a prediction's result GeoJSON, read as a model input."""
-
     authentication_classes: list = []
     permission_classes = [AllowAny]
 
