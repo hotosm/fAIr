@@ -49,7 +49,7 @@ from shared.integrations.stac import (
 from shared.stac_expand import StacExpandMixin
 from shared.stars import annotate_stars
 
-from .deletion import delete_base_model
+from .deletion import delete_base_model, release_base_model_service
 from .models import BaseModel, Category, LocalModel
 from .serializers import (
     BaseModelRegisterSerializer,
@@ -563,7 +563,15 @@ class BaseModelViewSet(
         return annotate_usage(annotate_stars(qs, self.request, key_field="name"))
 
     def get_permissions(self):
-        if self.action in {"create", "destroy", "pin", "deprecate", "metadata", "stac_properties"}:
+        if self.action in {
+            "create",
+            "destroy",
+            "pin",
+            "deprecate",
+            "release_service",
+            "metadata",
+            "stac_properties",
+        }:
             return [IsAuthenticated(), IsAdmin()]
         if self.action in {"list", "retrieve"}:
             return [AllowAny()]
@@ -585,9 +593,9 @@ class BaseModelViewSet(
             "Retire a base model (admin only): archive and unpin the row, clear the model as a "
             "category default and, for a published model, mark its STAC item deprecated and "
             "unpinned. The API then returns the model and its local models only to their owners "
-            "and admins. The request leaves the inference service deployed; `reconcile_knative` "
-            "stops re-applying it and a run with `--prune` releases it. 409 while the model is "
-            "registering."
+            "and admins. The inference service stays deployed, so try-now keeps working for local "
+            "models built on the model; `release-service` releases the service. 409 while the "
+            "model is registering."
         ),
     )
     @action(detail=True, methods=["post"], url_path="deprecate")
@@ -609,6 +617,24 @@ class BaseModelViewSet(
                     {"deprecated": True, FAIR_PINNED_PROPERTY: False},
                 )
         return Response(BaseModelSerializer(model).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        request=None,
+        responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT},
+        description=(
+            "Release the inference service of an archived base model (admin only). Try-now then "
+            "fails for the local models built on the model. Returns `released` (false when the "
+            "model doesn't have a service to release, as on a stack without a Kubernetes "
+            "cluster) and "
+            "`local_model_count`, the number of those local models. 409 unless the model is "
+            "archived."
+        ),
+    )
+    @action(detail=True, methods=["post"], url_path="release-service")
+    def release_service(self, request, pk: int | None = None) -> Response:
+        model = self.get_object()
+        released = release_base_model_service(model)
+        return Response({"released": released, "local_model_count": model.local_model_count})
 
     def create(self, request, *args, **kwargs) -> Response:
         serializer = BaseModelRegisterSerializer(data=request.data)

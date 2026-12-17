@@ -386,6 +386,72 @@ def test_a_registering_base_model_cannot_be_deprecated(mock_stac, admin_user: Os
     mock_stac.assert_not_called()
 
 
+@pytest.mark.parametrize("released", [True, False])
+@patch("modelregistry.deletion.cluster_configured", return_value=True)
+@patch("modelregistry.deletion.release_knative_service")
+def test_an_archived_base_model_releases_its_service(
+    mock_release, mock_cluster, released: bool, admin_user: OsmUser
+) -> None:
+    mock_release.return_value = released
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="meta-model", status=BaseModel.Status.ARCHIVED
+    )
+    LocalModel.objects.create(name="built-on-retired", base_model=base_model, user=admin_user)
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"released": released, "local_model_count": 1}
+    mock_release.assert_called_once_with("retired")
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+
+
+@patch("modelregistry.deletion.cluster_configured", return_value=False)
+@patch("modelregistry.deletion.release_knative_service")
+def test_a_stack_without_a_cluster_has_no_service_to_release(
+    mock_release, mock_cluster, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="meta-model", status=BaseModel.Status.ARCHIVED
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"released": False, "local_model_count": 0}
+    mock_release.assert_not_called()
+
+
+@pytest.mark.parametrize("model_status", [BaseModel.Status.ACTIVE, BaseModel.Status.REGISTERING])
+@patch("modelregistry.deletion.release_knative_service")
+def test_only_an_archived_base_model_can_release_its_service(
+    mock_release, model_status: str, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="in-use", user=admin_user, stac_item_id="in-use", status=model_status
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 409
+    mock_release.assert_not_called()
+
+
+@patch("modelregistry.deletion.release_knative_service")
+def test_releasing_a_service_requires_admin(
+    mock_release, user: OsmUser, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="retired", status=BaseModel.Status.ARCHIVED
+    )
+
+    resp = _client(user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 403
+    mock_release.assert_not_called()
+
+
 _PREVIEW = {
     "center": [85.52, 27.63],
     "bbox": [85.51, 27.62, 85.53, 27.64],
