@@ -1,13 +1,51 @@
+import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 import {
-  render,
+  render as renderOnly,
   screen,
   fireEvent,
   waitFor,
+  within,
   cleanup,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ImageryLocationDialog } from "@/features/try-fair/components/imagery/imagery-location-modal";
-import { searchImagery } from "@/features/try-fair/api/hot-imagery";
+import {
+  ImageryLocationDialog,
+  ImagerySource,
+} from "@/features/try-fair/components/imagery/imagery-location-modal";
+import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
+import { TileServiceType } from "@/enums";
+import { showErrorToast } from "@/utils";
+import {
+  searchImagery,
+  searchImageryByEvent,
+  type OAMImageryItem,
+} from "@/features/try-fair/api/hot-imagery";
+
+// The dialog reads the event list with react-query.
+const render = (ui: ReactNode) =>
+  renderOnly(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        {children}
+      </QueryClientProvider>
+    ),
+  });
+
+vi.mock("@/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils")>()),
+  showErrorToast: vi.fn(),
+}));
+
+const nepalEvent = vi.hoisted(() => ({
+  title: "Nepal-Flooding-Aug-2026",
+  url: "https://vantor.example/events/Nepal-Flooding-Aug-2026/collection.json",
+  collection: "vantor-opendata",
+}));
 
 const flags = vi.hoisted(() => ({ expanded: false }));
 vi.mock("@/config/env", () => ({
@@ -18,20 +56,154 @@ vi.mock("@/config/env", () => ({
   },
 }));
 
-vi.mock("@/features/try-fair/api/hot-imagery", () => ({
+vi.mock("@/features/try-fair/api/hot-imagery", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/features/try-fair/api/hot-imagery")
+  >()),
+  IMAGERY_COLLECTIONS: { openaerialmap: "OpenAerialMap" },
   searchImagery: vi.fn(),
+  getImageryEvents: vi.fn(async () => [nepalEvent]),
+  searchImageryByEvent: vi.fn(),
   getImageryTileJSONUrl: vi.fn(
     () => "https://oam.example.com/WebMercatorQuad/tilejson.json?assets=visual",
   ),
+}));
+
+vi.mock("@/features/try-fair/api/model-input-sources", () => ({
+  uploadGeoJSONInput: vi.fn(),
+}));
+
+vi.mock("@/components/ui/form", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/form")>()),
+  Input: ({
+    value,
+    handleInput,
+    placeholder,
+    label,
+  }: {
+    value: string;
+    handleInput: (event: ChangeEvent<HTMLInputElement>) => void;
+    placeholder?: string;
+    label?: string;
+  }) => (
+    <label>
+      {label}
+      <input value={value} onChange={handleInput} placeholder={placeholder} />
+    </label>
+  ),
+  Select: ({
+    placeholder,
+    options,
+    defaultValue,
+    handleChange,
+  }: {
+    placeholder?: string;
+    options: { name: string; value: string }[];
+    defaultValue: string;
+    handleChange: (value: string) => void;
+  }) => (
+    <select
+      aria-label={placeholder}
+      value={defaultValue}
+      onChange={(event) => handleChange(event.target.value)}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.name}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+vi.mock("@/components/ui/button", () => ({
+  Button: ({ children, onClick, disabled }: ComponentProps<"button">) => (
+    <button onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  ),
+}));
+
+vi.mock("../model-input-preview-map", () => ({
+  ModelInputPreviewMap: ({ label }: { label: string }) => <p>{label}</p>,
 }));
 
 vi.mock("@/components/map", () => ({
   MapComponent: () => <div data-testid="mock-map-component" />,
 }));
 
+const pickedImage: OAMImageryItem = {
+  id: "picked-1",
+  bbox: [10, 20, 30, 40],
+  geometry: { type: "Polygon", coordinates: [] },
+  title: "Picked Vantor Image",
+  provider: "Vantor",
+  gsd: 0.5,
+  acquiredAt: "2024-01-01",
+  license: "CC-BY-NC",
+  platform: "satellite",
+  thumbnailUrl: null,
+  assetName: "visual",
+  collection: "vantor-opendata",
+};
+
+// Applied to the required After tab so Apply is not held back by it.
+const appliedAfter: ImagerySelection = {
+  source: ImagerySource.OPEN_AERIAL_MAP,
+  item: { ...pickedImage, id: "after-1", title: "Applied After Image" },
+  tileUrl: "https://example.org/after.json",
+  bounds: pickedImage.bbox,
+};
+
+const fakeMap = vi.hoisted(() => ({ flyTo: vi.fn(), fitBounds: vi.fn() }));
+
+// Stands in for the search box with the calls it makes (see location-search.test.tsx).
+vi.mock("../location-search", () => ({
+  LocationSearch: ({
+    onPick,
+    onPickImagery,
+    onClear,
+    onQueryChange,
+  }: {
+    onPick: (result: { bbox: number[] }) => void;
+    onPickImagery: (item: OAMImageryItem) => void;
+    onClear: () => void;
+    onQueryChange: (query: string) => void;
+  }) => (
+    <>
+      <input
+        aria-label="Map search"
+        onChange={(event) => onQueryChange(event.target.value)}
+      />
+      <button onClick={() => onPickImagery(pickedImage)}>Pick by name</button>
+      <button
+        onClick={() => {
+          onQueryChange("");
+          onPick({ bbox: [85, 27, 86, 28] });
+        }}
+      >
+        Pick place
+      </button>
+      <button
+        onClick={() => {
+          onQueryChange("");
+          onClear();
+        }}
+      >
+        Clear search
+      </button>
+    </>
+  ),
+}));
+
 vi.mock("../oam-imagery-map", () => ({
-  OamImageryMap: ({ onCellSelect }: any) => (
-    <div data-testid="mock-oam-imagery-map">
+  OamImageryMap: ({
+    onCellSelect,
+    onMapReady,
+  }: {
+    onCellSelect: (cell: object) => void;
+    onMapReady: (map: typeof fakeMap) => void;
+  }) => (
+    <div data-testid="mock-oam-imagery-map" ref={() => onMapReady(fakeMap)}>
       <button
         onClick={() =>
           onCellSelect({
@@ -88,7 +260,9 @@ describe.each([false, true])(
       ).toBeInTheDocument();
       expect(screen.getByTestId("mock-oam-imagery-map")).toBeInTheDocument();
       expect(Boolean(document.querySelector(".imagery-dialog"))).toBe(expanded);
-      expect(Boolean(screen.queryByText("Choose imagery"))).toBe(expanded);
+      expect(
+        Boolean(screen.queryByRole("heading", { name: "Imagery to map" })),
+      ).toBe(expanded);
     });
 
     it("should search imagery when grid cell is selected", async () => {
@@ -105,6 +279,7 @@ describe.each([false, true])(
           platform: "drone",
           thumbnailUrl: null,
           assetName: "visual",
+          collection: "openaerialmap",
         },
       ];
 
@@ -160,9 +335,6 @@ describe.each([false, true])(
       expect(
         screen.queryByRole("radiogroup", { name: /imagery source/i }),
       ).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/Search OpenAerialMap, preview available imagery/i),
-      ).toBeInTheDocument();
       expect(screen.getByTestId("mock-oam-imagery-map")).toBeInTheDocument();
     });
 
@@ -180,6 +352,7 @@ describe.each([false, true])(
           platform: "drone",
           thumbnailUrl: null,
           assetName: "visual",
+          collection: "openaerialmap",
         },
       ]);
       render(
@@ -192,13 +365,12 @@ describe.each([false, true])(
               name: "post",
               label: "Imagery after the event",
               optional: false,
-              chosen: false,
+              imagery: appliedAfter,
             },
             {
               name: "pre",
               label: "Imagery before the event",
               optional: true,
-              chosen: false,
             },
           ]}
         />,
@@ -209,7 +381,7 @@ describe.each([false, true])(
       );
       fireEvent.click(screen.getByText("Select Cell"));
       fireEvent.click(await screen.findByText("Cell Image 1"));
-      fireEvent.click(screen.getByText(/use this image/i));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
       expect(mockOnApply).toHaveBeenCalledWith(
         expect.objectContaining({ tileUrl: expect.any(String) }),
@@ -231,6 +403,7 @@ describe.each([false, true])(
           platform: "drone",
           thumbnailUrl: null,
           assetName: "visual",
+          collection: "openaerialmap",
         },
       ]);
       render(
@@ -244,7 +417,7 @@ describe.each([false, true])(
       expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
       fireEvent.click(screen.getByText("Select Cell"));
       fireEvent.click(await screen.findByText("Cell Image 1"));
-      fireEvent.click(screen.getByText(/use this image/i));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
       expect(mockOnApply).toHaveBeenCalledWith(
         expect.objectContaining({ tileUrl: expect.any(String) }),
@@ -252,7 +425,472 @@ describe.each([false, true])(
       );
     });
 
-    it("drops an image picked in one tab when another tab opens", async () => {
+    it("lists and selects an image picked by name, and forgets it for the next cell", async () => {
+      const cellImage = { ...pickedImage, id: "item-1", title: "Cell Image 1" };
+      vi.mocked(searchImagery).mockResolvedValue([cellImage]);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+
+      fireEvent.click(screen.getAllByText("Pick by name")[0]);
+      expect(
+        (await screen.findAllByText("Picked Vantor Image")).length,
+      ).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(mockOnApply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          item: expect.objectContaining({ id: "picked-1" }),
+        }),
+        undefined,
+      );
+
+      fireEvent.click(screen.getByText("Select Cell"));
+      expect(await screen.findByText("Cell Image 1")).toBeInTheDocument();
+      expect(screen.queryAllByText("Picked Vantor Image")).toHaveLength(0);
+    });
+
+    it("lists an event's images from the world view and frames them, and All imagery closes the list", async () => {
+      const eventImage = {
+        ...pickedImage,
+        id: "B030001100EF5210",
+        title: "Nepal-Flooding-Aug-2026 - [POST] Event Image",
+        bbox: [84.4, 26.9, 85.8, 28.0] as OAMImageryItem["bbox"],
+      };
+      const otherImage = {
+        ...eventImage,
+        id: "B160001101DA4B10",
+        bbox: [85.0, 27.5, 86.0, 29.0] as OAMImageryItem["bbox"],
+      };
+      vi.mocked(searchImageryByEvent).mockResolvedValue([
+        eventImage,
+        otherImage,
+      ]);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+      const select = screen.getByRole("combobox", { name: "Event" });
+      await waitFor(() =>
+        expect(within(select).getAllByRole("option")).toHaveLength(2),
+      );
+
+      fireEvent.change(select, { target: { value: nepalEvent.url } });
+      expect(
+        await screen.findByText("2 images in this area"),
+      ).toBeInTheDocument();
+      expect(searchImageryByEvent).toHaveBeenCalledWith(
+        nepalEvent,
+        expect.any(AbortSignal),
+      );
+      expect(searchImagery).not.toHaveBeenCalled();
+      expect(fakeMap.fitBounds).toHaveBeenCalledWith([84.4, 26.9, 86.0, 29.0], {
+        padding: 40,
+      });
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Event" }), {
+        target: { value: "" },
+      });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: "Imagery results" }),
+        ).toBeNull(),
+      );
+      fireEvent.click(screen.getByText("Select Cell"));
+      await waitFor(() => expect(searchImagery).toHaveBeenCalled());
+    });
+
+    it("says so when an event's images fail to load", async () => {
+      const failure = new Error("catalog down");
+      vi.mocked(searchImageryByEvent).mockRejectedValue(failure);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+      const select = screen.getByRole("combobox", { name: "Event" });
+      await waitFor(() =>
+        expect(within(select).getAllByRole("option")).toHaveLength(2),
+      );
+      fireEvent.change(select, { target: { value: nepalEvent.url } });
+      await waitFor(() =>
+        expect(showErrorToast).toHaveBeenCalledWith(
+          failure,
+          "Couldn't load this event's images. Select the event again.",
+        ),
+      );
+    });
+
+    it("says so when an area's images fail to load", async () => {
+      const failure = new Error("catalog down");
+      vi.mocked(searchImagery).mockRejectedValue(failure);
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+      fireEvent.click(screen.getByText("Select Cell"));
+      await waitFor(() =>
+        expect(showErrorToast).toHaveBeenCalledWith(
+          failure,
+          "Couldn't load this area's images. Select the area again.",
+        ),
+      );
+    });
+
+    describe("walking the input tabs", () => {
+      const cellImage = {
+        id: "item-1",
+        bbox: [10, 20, 30, 40] as OAMImageryItem["bbox"],
+        geometry: { type: "Polygon" as const, coordinates: [] },
+        title: "Cell Image 1",
+        provider: "HOT",
+        gsd: 0.5,
+        acquiredAt: "2024-01-01",
+        license: "CC-BY",
+        platform: "drone",
+        thumbnailUrl: null,
+        assetName: "visual",
+        collection: "openaerialmap",
+      };
+      const footprints = {
+        name: "buildings_geojson_uri",
+        label: "Building footprints",
+        optional: false,
+        geoJSON: {
+          input: {
+            key: "buildings_geojson_uri",
+            label: "Building footprints",
+            noun: "footprints",
+            items: "buildings",
+            osmTags: { building: ["*"] },
+            geometryType: "polygon" as const,
+          },
+          value: { source: "raw-data" as const },
+        },
+      };
+      const onApplyGeoJSON = vi.fn();
+      const dialog = (
+        inputTabs: ComponentProps<typeof ImageryLocationDialog>["inputTabs"],
+        isOpened = true,
+      ) => (
+        <ImageryLocationDialog
+          isOpened={isOpened}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          onApplyGeoJSON={onApplyGeoJSON}
+          inputTabs={inputTabs}
+        />
+      );
+      const pickImage = async () => {
+        fireEvent.click(screen.getByText("Select Cell"));
+        fireEvent.click(await screen.findByText("Cell Image 1"));
+      };
+
+      beforeEach(() => {
+        vi.mocked(searchImagery).mockResolvedValue([cellImage]);
+      });
+
+      it("moves to the next tab with Next and keeps the choice made there", async () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            { name: "pre", label: "Before", optional: true },
+          ]),
+        );
+        await pickImage();
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+        expect(screen.getByRole("tab", { name: /Before/ })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        expect(mockOnApply).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("tab", { name: /After/ }));
+        expect(
+          await screen.findByRole("button", {
+            name: /Cell Image 1/,
+            pressed: true,
+          }),
+        ).toBeInTheDocument();
+      });
+
+      it("applies every tab at once from the last one", async () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            footprints,
+          ]),
+        );
+        await pickImage();
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+        fireEvent.click(screen.getByRole("radio", { name: "File or link" }));
+        fireEvent.change(screen.getByPlaceholderText("https://"), {
+          target: { value: "https://example.org/b.geojson" },
+        });
+        expect(mockOnApply).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(mockOnApply).toHaveBeenCalledWith(
+          expect.objectContaining({ item: cellImage }),
+          "post",
+        );
+        expect(onApplyGeoJSON).toHaveBeenCalledWith("buildings_geojson_uri", {
+          source: "link",
+          url: "https://example.org/b.geojson",
+        });
+        expect(mockCloseDialog).toHaveBeenCalled();
+      });
+
+      it("applies an unchanged Before again after a new After image", async () => {
+        const appliedBefore = {
+          ...appliedAfter,
+          tileUrl: "https://example.org/before.json",
+        };
+        render(
+          dialog([
+            {
+              name: "post",
+              label: "After",
+              optional: false,
+              imagery: appliedAfter,
+            },
+            {
+              name: "pre",
+              label: "Before",
+              optional: false,
+              imagery: appliedBefore,
+            },
+          ]),
+        );
+        await pickImage();
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(mockOnApply.mock.calls).toEqual([
+          [expect.objectContaining({ item: cellImage }), "post"],
+          [appliedBefore, "pre"],
+        ]);
+      });
+
+      it("keeps the footprints Apply off while the required After tab is empty", () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            footprints,
+          ]),
+        );
+        fireEvent.click(
+          screen.getByRole("tab", { name: "Building footprints *" }),
+        );
+
+        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+      });
+
+      it("keeps Apply off on the last tab while an earlier required tab is empty", () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            { name: "pre", label: "Before", optional: true },
+          ]),
+        );
+        fireEvent.click(screen.getByRole("tab", { name: /Before/ }));
+
+        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+      });
+
+      it("has a single Apply, and no Next, with one input", async () => {
+        render(dialog(undefined));
+        await pickImage();
+
+        expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+        expect(mockOnApply).toHaveBeenCalledWith(
+          expect.objectContaining({ item: cellImage }),
+          undefined,
+        );
+      });
+
+      it("applies the image with the default footprints source when the footprints tab is left as is", async () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            footprints,
+          ]),
+        );
+        await pickImage();
+        // The footprints panel's Apply takes the place of the imagery tab's Next.
+        const actions = screen.getByRole("button", {
+          name: "Next",
+        }).parentElement?.parentElement;
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+        expect(
+          screen.getByRole("button", { name: "Apply" }).parentElement
+            ?.parentElement,
+        ).toBe(actions);
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(mockOnApply).toHaveBeenCalledWith(
+          expect.objectContaining({ item: cellImage }),
+          "post",
+        );
+        expect(onApplyGeoJSON).toHaveBeenCalledWith("buildings_geojson_uri", {
+          source: "raw-data",
+        });
+        expect(mockCloseDialog).toHaveBeenCalled();
+      });
+
+      it("applies custom imagery typed into the form from the header button", async () => {
+        render(dialog(undefined));
+        fireEvent.click(screen.getByText("Custom Imagery"));
+        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+        fireEvent.change(screen.getByPlaceholderText(/tiles\.example\.com/), {
+          target: { value: "https://example.org/{z}/{x}/{y}.png" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+        expect(mockOnApply).toHaveBeenCalledWith(
+          expect.objectContaining({
+            source: ImagerySource.CUSTOM,
+            tileUrl: "https://example.org/{z}/{x}/{y}.png",
+          }),
+          undefined,
+        );
+      });
+
+      it("keeps Next off on a required tab until an image is chosen", async () => {
+        render(
+          dialog([
+            { name: "post", label: "After", optional: false },
+            { name: "pre", label: "Before", optional: true },
+          ]),
+        );
+        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+        await pickImage();
+        expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+      });
+
+      it("allows Next on an optional tab with nothing chosen, but not Apply without the required input", async () => {
+        render(
+          dialog([
+            { name: "pre", label: "Before", optional: true },
+            { name: "post", label: "After", optional: false },
+          ]),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+        expect(screen.getByRole("tab", { name: /After/ })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+      });
+
+      it("drops the kept choices when the dialog closes", async () => {
+        const tabs = [
+          { name: "post", label: "After", optional: false },
+          { name: "pre", label: "Before", optional: true },
+        ];
+        const { rerender } = render(dialog(tabs));
+        await pickImage();
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+        rerender(dialog(tabs, false));
+        rerender(dialog(tabs, true));
+        fireEvent.click(screen.getByRole("tab", { name: /After/ }));
+
+        expect(screen.queryByText("Cell Image 1")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+        expect(mockOnApply).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("map search box", () => {
+      const scenes = [
+        { ...pickedImage, id: "a", title: "Vantor LG06 Image A" },
+        { ...pickedImage, id: "b", title: "Vantor WV02 Image B" },
+      ];
+      const openList = async () => {
+        vi.mocked(searchImagery).mockResolvedValue(scenes);
+        render(
+          <ImageryLocationDialog
+            isOpened={true}
+            closeDialog={mockCloseDialog}
+            onApply={mockOnApply}
+          />,
+        );
+        fireEvent.click(screen.getByText("Select Cell"));
+        expect(await screen.findByText(/2 images/)).toBeInTheDocument();
+      };
+      const type = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Map search"), {
+          target: { value },
+        });
+
+      it("filters the open list and resets it when a place is picked", async () => {
+        await openList();
+        type("lg06");
+        expect(screen.getByText(/1 image /)).toBeInTheDocument();
+        expect(screen.queryByText("Vantor WV02 Image B")).toBeNull();
+
+        fireEvent.click(screen.getByText("Pick place"));
+        expect(fakeMap.fitBounds).toHaveBeenCalled();
+        expect(screen.getByText(/2 images/)).toBeInTheDocument();
+      });
+
+      it("shows the empty message when nothing in the list matches", async () => {
+        await openList();
+        type("no such scene");
+        expect(
+          screen.getByText("No imagery matches the selected filters."),
+        ).toBeInTheDocument();
+      });
+
+      it("only resets the filter on clear while a list is open", async () => {
+        await openList();
+        type("lg06");
+        fireEvent.click(screen.getByText("Clear search"));
+        expect(screen.getByText(/2 images/)).toBeInTheDocument();
+        expect(fakeMap.flyTo).not.toHaveBeenCalled();
+      });
+
+      it.runIf(!expanded)(
+        "drops the filter with the box when custom imagery is picked and back",
+        async () => {
+          await openList();
+          type("lg06");
+          fireEvent.click(screen.getByText("Custom Imagery"));
+          fireEvent.click(screen.getByText("OpenAerialMap"));
+          expect(await screen.findByText(/2 images/)).toBeInTheDocument();
+        },
+      );
+
+      it("flies to the world on clear when no list is open", () => {
+        render(
+          <ImageryLocationDialog
+            isOpened={true}
+            closeDialog={mockCloseDialog}
+            onApply={mockOnApply}
+          />,
+        );
+        fireEvent.click(screen.getByText("Clear search"));
+        expect(fakeMap.flyTo).toHaveBeenCalledWith({
+          center: [0, 20],
+          zoom: 1.4,
+        });
+      });
+    });
+
+    it("keeps an image picked in one tab when another tab opens", async () => {
       (searchImagery as any).mockResolvedValue([
         {
           id: "item-1",
@@ -266,6 +904,7 @@ describe.each([false, true])(
           platform: "drone",
           thumbnailUrl: null,
           assetName: "visual",
+          collection: "openaerialmap",
         },
       ]);
       render(
@@ -274,8 +913,8 @@ describe.each([false, true])(
           closeDialog={mockCloseDialog}
           onApply={mockOnApply}
           inputTabs={[
-            { name: "post", label: "After", optional: false, chosen: false },
-            { name: "pre", label: "Before", optional: true, chosen: false },
+            { name: "post", label: "After", optional: false },
+            { name: "pre", label: "Before", optional: true },
           ]}
         />,
       );
@@ -283,32 +922,142 @@ describe.each([false, true])(
       fireEvent.click(screen.getByText("Select Cell"));
       fireEvent.click(await screen.findByText("Cell Image 1"));
       fireEvent.click(screen.getByRole("tab", { name: /Before/ }));
-      fireEvent.click(screen.getByText(/use this image/i));
 
+      expect(screen.queryByText("Cell Image 1")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("tab", { name: /After/ }));
+      expect(
+        await screen.findByRole("button", {
+          name: /Cell Image 1/,
+          pressed: true,
+        }),
+      ).toBeInTheDocument();
       expect(mockOnApply).not.toHaveBeenCalled();
     });
 
-    it("marks an optional input as optional until its imagery is chosen", () => {
+    it("marks required inputs with an asterisk and optional ones with nothing", () => {
       render(
         <ImageryLocationDialog
           isOpened={true}
           closeDialog={mockCloseDialog}
           onApply={mockOnApply}
           inputTabs={[
-            { name: "post", label: "After", optional: false, chosen: false },
-            { name: "pre", label: "Before", optional: true, chosen: false },
-            { name: "mask", label: "Mask", optional: true, chosen: true },
+            { name: "post", label: "After", optional: false },
+            { name: "pre", label: "Before", optional: true },
           ]}
         />,
       );
 
-      const tabs = screen.getByRole("tablist", { name: "Imagery input" });
-      expect(tabs).toHaveTextContent("Beforeoptional");
-      expect(tabs).toHaveTextContent("Maskchosen");
-      expect(screen.getByRole("tab", { name: "After" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "After *" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Before" })).toBeInTheDocument();
+      const tabs = screen.getByRole("tablist", { name: "Model input" });
+      expect(tabs).not.toHaveTextContent(/optional|chosen/);
     });
 
-    it("reopens on the tab whose image is still picked", async () => {
+    it("shows a GeoJSON input's sources instead of the imagery map in its tab", () => {
+      const onApplyGeoJSON = vi.fn();
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          onApplyGeoJSON={onApplyGeoJSON}
+          inputTabs={[
+            {
+              name: "post",
+              label: "After",
+              optional: false,
+              imagery: appliedAfter,
+            },
+            {
+              name: "buildings_geojson_uri",
+              label: "Building footprints",
+              optional: false,
+              geoJSON: {
+                input: {
+                  key: "buildings_geojson_uri",
+                  label: "Building footprints",
+                  noun: "footprints",
+                  items: "buildings",
+                  osmTags: { building: ["*"] },
+                  geometryType: "polygon",
+                },
+                value: { source: "raw-data" },
+              },
+            },
+          ]}
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("tab", { name: "Building footprints *" }),
+      );
+      expect(
+        screen.queryByText(/Select an imagery source|Choose OpenAerialMap/),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("building=*")).toBeInTheDocument();
+      expect(screen.getByText("Preview")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("radio", { name: "File or link" }));
+      fireEvent.change(screen.getByPlaceholderText("https://"), {
+        target: { value: "https://example.org/b.geojson" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      expect(onApplyGeoJSON).toHaveBeenCalledWith("buildings_geojson_uri", {
+        source: "link",
+        url: "https://example.org/b.geojson",
+      });
+      expect(mockCloseDialog).toHaveBeenCalled();
+    });
+
+    it("reopens a GeoJSON tab on its applied source, dropping edits that were not applied", () => {
+      const tabs = [
+        { name: "post", label: "After", optional: false },
+        {
+          name: "buildings_geojson_uri",
+          label: "Building footprints",
+          optional: false,
+          geoJSON: {
+            input: {
+              key: "buildings_geojson_uri",
+              label: "Building footprints",
+              noun: "footprints",
+              items: "buildings",
+              osmTags: { building: ["*"] },
+              geometryType: "polygon" as const,
+            },
+            value: {
+              source: "link" as const,
+              url: "https://example.org/applied.geojson",
+            },
+          },
+        },
+      ];
+      const dialog = (isOpened: boolean) => (
+        <ImageryLocationDialog
+          isOpened={isOpened}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          inputTabs={tabs}
+        />
+      );
+      const { rerender } = render(dialog(true));
+      fireEvent.click(
+        screen.getByRole("tab", { name: "Building footprints *" }),
+      );
+      fireEvent.change(screen.getByPlaceholderText("https://"), {
+        target: { value: "https://example.org/edited.geojson" },
+      });
+      rerender(dialog(false));
+      rerender(dialog(true));
+
+      expect(
+        screen.getByRole("radio", { name: "File or link" }),
+      ).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByPlaceholderText("https://")).toHaveValue(
+        "https://example.org/applied.geojson",
+      );
+    });
+
+    it("reopens on the same tab, dropping an image that was not applied", async () => {
       (searchImagery as any).mockResolvedValue([
         {
           id: "item-1",
@@ -322,11 +1071,12 @@ describe.each([false, true])(
           platform: "drone",
           thumbnailUrl: null,
           assetName: "visual",
+          collection: "openaerialmap",
         },
       ]);
       const tabs = [
-        { name: "post", label: "After", optional: false, chosen: false },
-        { name: "pre", label: "Before", optional: true, chosen: false },
+        { name: "post", label: "After", optional: false },
+        { name: "pre", label: "Before", optional: true },
       ];
       const dialog = (isOpened: boolean) => (
         <ImageryLocationDialog
@@ -343,12 +1093,100 @@ describe.each([false, true])(
       fireEvent.click(await screen.findByText("Cell Image 1"));
       rerender(dialog(false));
       rerender(dialog(true));
-      fireEvent.click(screen.getByText(/use this image/i));
 
-      expect(mockOnApply).toHaveBeenLastCalledWith(
-        expect.objectContaining({ tileUrl: expect.any(String) }),
-        "pre",
+      expect(screen.getByRole("tab", { name: /Before/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
       );
+      expect(screen.queryByText("Cell Image 1")).not.toBeInTheDocument();
+      expect(mockOnApply).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["After", "post"],
+      ["Before", "pre"],
+    ])(
+      "reopens the %s tab on its applied image, selected, and moves on without applying it again",
+      async (label, name) => {
+        vi.mocked(searchImagery).mockResolvedValue([]);
+        const applied: ImagerySelection = {
+          source: ImagerySource.OPEN_AERIAL_MAP,
+          item: pickedImage,
+          tileUrl: "https://example.org/tiles.json",
+          bounds: pickedImage.bbox,
+        };
+        const tabs = [
+          { name: "post", label: "After", optional: false },
+          { name: "pre", label: "Before", optional: true },
+        ].map((tab) => ({
+          ...tab,
+          imagery:
+            tab.name === name
+              ? applied
+              : tab.name === "post"
+                ? appliedAfter
+                : null,
+        }));
+        const dialog = (isOpened: boolean) => (
+          <ImageryLocationDialog
+            isOpened={isOpened}
+            closeDialog={mockCloseDialog}
+            onApply={mockOnApply}
+            inputTabs={tabs}
+          />
+        );
+        const { rerender } = render(dialog(false));
+        rerender(dialog(true));
+        fireEvent.click(screen.getByRole("tab", { name: new RegExp(label) }));
+
+        expect(
+          await screen.findByRole("button", {
+            name: /Picked Vantor Image/,
+            pressed: true,
+          }),
+        ).toBeInTheDocument();
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: name === "pre" ? "Apply" : "Next",
+          }),
+        );
+        expect(mockOnApply).not.toHaveBeenCalled();
+        if (name === "pre") {
+          expect(mockCloseDialog).toHaveBeenCalled();
+        } else {
+          expect(screen.getByRole("tab", { name: /Before/ })).toHaveAttribute(
+            "aria-selected",
+            "true",
+          );
+        }
+
+        const other = label === "After" ? "Before" : "After";
+        fireEvent.click(screen.getByRole("tab", { name: new RegExp(other) }));
+        await waitFor(() =>
+          expect(screen.queryAllByText("Picked Vantor Image")).toHaveLength(0),
+        );
+      },
+    );
+
+    it("reopens on applied custom imagery", () => {
+      const applied: ImagerySelection = {
+        source: ImagerySource.CUSTOM,
+        tileUrl: "https://example.org/{z}/{x}/{y}.png",
+        tileServiceType: TileServiceType.XYZ,
+        bounds: null,
+      };
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          appliedImagery={applied}
+        />,
+      );
+
+      expect(
+        screen.getByDisplayValue("https://example.org/{z}/{x}/{y}.png"),
+      ).toBeInTheDocument();
     });
 
     it("should return to the model picker when opened from it", () => {

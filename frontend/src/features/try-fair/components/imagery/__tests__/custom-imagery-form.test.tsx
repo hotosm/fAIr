@@ -1,4 +1,11 @@
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+} from "@testing-library/react";
+import { useMapInstance } from "@/hooks/use-map-instance";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomImageryForm } from "@/features/try-fair/components/imagery/custom-imagery-form";
 import { TileServiceType } from "@/enums";
@@ -7,6 +14,7 @@ vi.mock("@/hooks/use-map-instance", () => ({
   useMapInstance: vi.fn(() => ({
     mapContainerRef: { current: null },
     map: {
+      fitBounds: vi.fn(),
       getBounds: vi.fn(() => ({
         getWest: () => 10,
         getSouth: () => 20,
@@ -32,9 +40,10 @@ vi.mock("@/components/shared/form/xyz-tile-server-input", () => ({
   XYZTileServerInput: ({
     tileServerURL,
     setTileServerURL,
-    buttonOnclick,
-    isValid,
-  }: any) => (
+  }: {
+    tileServerURL: string;
+    setTileServerURL: (url: string) => void;
+  }) => (
     <div data-testid="xyz-input">
       <input
         type="text"
@@ -42,15 +51,12 @@ vi.mock("@/components/shared/form/xyz-tile-server-input", () => ({
         onChange={(e) => setTileServerURL(e.target.value)}
         placeholder="Enter URL"
       />
-      <button onClick={buttonOnclick} disabled={!isValid.valid}>
-        Apply
-      </button>
     </div>
   ),
 }));
 
 describe("CustomImageryForm", () => {
-  const mockOnApply = vi.fn();
+  const mockOnChange = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,7 +67,7 @@ describe("CustomImageryForm", () => {
   });
 
   it("should render empty state when URL is empty", () => {
-    render(<CustomImageryForm applied={null} onApply={mockOnApply} />);
+    render(<CustomImageryForm applied={null} onChange={mockOnChange} />);
 
     expect(screen.getByText("No Imagery to preview")).toBeInTheDocument();
     expect(
@@ -79,7 +85,7 @@ describe("CustomImageryForm", () => {
           tileServiceType: TileServiceType.XYZ,
           bounds: [10, 20, 30, 40],
         }}
-        onApply={mockOnApply}
+        onChange={mockOnChange}
       />,
     );
 
@@ -87,25 +93,40 @@ describe("CustomImageryForm", () => {
     expect(input).toHaveValue("https://example.com/tiles/{z}/{x}/{y}.png");
   });
 
-  it("should validate tile URL and trigger onApply with bounds for XYZ", () => {
-    render(<CustomImageryForm applied={null} onApply={mockOnApply} />);
+  it("reports a valid XYZ URL with the preview's bounds, and nothing for an invalid one", () => {
+    render(<CustomImageryForm applied={null} onChange={mockOnChange} />);
 
     const input = screen.getByRole("textbox");
     fireEvent.change(input, {
       target: { value: "https://example.com/tiles/{z}/{x}/{y}.png" },
     });
 
-    const applyButton = screen.getByRole("button", { name: /apply/i });
-    fireEvent.click(applyButton);
-
-    expect(mockOnApply).toHaveBeenCalledWith({
+    expect(mockOnChange).toHaveBeenLastCalledWith({
       tileUrl: "https://example.com/tiles/{z}/{x}/{y}.png",
       tileServiceType: TileServiceType.XYZ,
       bounds: [10, 20, 30, 40],
     });
+
+    const { map } = vi.mocked(useMapInstance).mock.results.slice(-1)[0].value;
+    vi.mocked(map.getBounds).mockReturnValue({
+      getWest: () => 1,
+      getSouth: () => 2,
+      getEast: () => 3,
+      getNorth: () => 4,
+    });
+    const [, onMoveEnd] = vi
+      .mocked(map.on)
+      .mock.calls.findLast(([event]: [string]) => event === "moveend");
+    act(() => onMoveEnd());
+    expect(mockOnChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bounds: [1, 2, 3, 4] }),
+    );
+
+    fireEvent.change(input, { target: { value: "not a url" } });
+    expect(mockOnChange).toHaveBeenLastCalledWith(null);
   });
 
-  it("should pass null bounds for TMS tile service type onApply", () => {
+  it("reports TMS imagery without bounds", () => {
     render(
       <CustomImageryForm
         applied={{
@@ -113,14 +134,11 @@ describe("CustomImageryForm", () => {
           tileServiceType: TileServiceType.TMS,
           bounds: null,
         }}
-        onApply={mockOnApply}
+        onChange={mockOnChange}
       />,
     );
 
-    const applyButton = screen.getByRole("button", { name: /apply/i });
-    fireEvent.click(applyButton);
-
-    expect(mockOnApply).toHaveBeenCalledWith({
+    expect(mockOnChange).toHaveBeenLastCalledWith({
       tileUrl: "https://example.com/tiles/{z}/{x}/{-y}.png",
       tileServiceType: TileServiceType.TMS,
       bounds: null,

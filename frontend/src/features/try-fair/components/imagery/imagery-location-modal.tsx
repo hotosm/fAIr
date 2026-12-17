@@ -1,7 +1,9 @@
 import { ENVS } from "@/config/env";
-import { SHOELACE_SIZES } from "@/enums";
+import { SHOELACE_SELECT_SIZES, SHOELACE_SIZES } from "@/enums";
+import { Select } from "@/components/ui/form";
 import { Divider } from "@/components/ui/divider";
 import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Map as MapLibreMap } from "maplibre-gl";
 
 import { BBOX } from "@/types";
@@ -17,16 +19,26 @@ import {
 } from "@/features/try-fair/components/imagery/oam-imagery-map";
 import {
   GeocodeResult,
+  getImageryEvents,
   getImageryTileJSONUrl,
+  type ImageryEvent,
   OAMImageryItem,
   searchImagery,
+  searchImageryByEvent,
 } from "@/features/try-fair/api/hot-imagery";
+import { useQuery } from "@tanstack/react-query";
 import { OAMImageryPanel } from "@/features/try-fair/components/imagery/imagery-search-panel";
 import { ImagerySelection } from "@/features/try-fair/types/imagery-types";
-import { cn } from "@/utils";
+import { cn, showErrorToast } from "@/utils";
 import { LocationSearch } from "./location-search";
-import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons";
+import { CheckIcon, ChevronDownIcon, CloseIcon } from "@/components/ui/icons";
 import "./imagery-selector.css";
+import { GeoJSONInputPanel } from "./geojson-input-panel";
+import type { PreviewArea } from "./model-input-preview-map";
+import type {
+  GeoJSONInput,
+  GeoJSONSource,
+} from "@/features/try-fair/utils/model-inputs";
 import useScreenSize from "@/hooks/use-screen-size";
 
 export enum ImagerySource {
@@ -46,6 +58,12 @@ export const ImageryLocationDialog = ({
   onBackToModelPicker,
   isCustomImageryEnabled = true,
   inputTabs,
+  onApplyGeoJSON,
+  label,
+  area = null,
+  previewArea,
+  previewImageryUrl,
+  appliedImagery = null,
 }: {
   isOpened: boolean;
   closeDialog: () => void;
@@ -55,16 +73,69 @@ export const ImageryLocationDialog = ({
   isCustomImageryEnabled?: boolean;
   /** One tab per model input; the imagery picked applies to the open tab. */
   inputTabs?: ImageryInputTab[];
+  onApplyGeoJSON?: (key: string, source: GeoJSONSource) => void;
+  label?: string;
+  area?: BBOX | null;
+  /** The imagery already applied when there are no tabs; each tab carries its own. */
+  appliedImagery?: ImagerySelection | null;
+  previewArea?: PreviewArea;
+  previewImageryUrl?: string;
 }) => {
   const [activeInput, setActiveInput] = useState<string | undefined>();
   // A tab name left from another model's inputs falls back to the first tab.
   const inputName = inputTabs?.some((tab) => tab.name === activeInput)
     ? activeInput
     : inputTabs?.[0]?.name;
+  const activeTab = inputTabs?.find((tab) => tab.name === inputName);
+  const geoJSONTab = activeTab?.geoJSON;
+  // Choices kept while walking the tabs, applied together from the last one.
+  const [drafts, setDrafts] = useState<Record<string, InputDraft>>({});
+  const draft = inputName ? drafts[inputName] : undefined;
+  const applied = inputTabs
+    ? draft && "imagery" in draft
+      ? draft.imagery
+      : (activeTab?.imagery ?? null)
+    : appliedImagery;
+  const tabIndex = inputTabs?.findIndex((tab) => tab.name === inputName) ?? 0;
+  const isLastTab = !inputTabs || tabIndex === inputTabs.length - 1;
+  const advance = (choice?: InputDraft) => {
+    const kept =
+      choice && inputName ? { ...drafts, [inputName]: choice } : drafts;
+    if (inputTabs && !isLastTab) {
+      setDrafts(kept);
+      setActiveInput(inputTabs[tabIndex + 1].name);
+      return;
+    }
+    if (!inputTabs && choice && "imagery" in choice)
+      onApply(choice.imagery, inputName);
+    // A new main image clears the other imagery inputs, so those left as they were are applied again after it.
+    const mainTab = inputTabs?.find((tab) => !tab.geoJSON);
+    const mainDraft = mainTab && kept[mainTab.name];
+    const mainChanged = Boolean(
+      mainDraft &&
+      "imagery" in mainDraft &&
+      mainDraft.imagery.tileUrl !== mainTab.imagery?.tileUrl,
+    );
+    for (const tab of inputTabs ?? []) {
+      const tabDraft = kept[tab.name];
+      if (!tabDraft) {
+        if (mainChanged && tab.imagery) onApply(tab.imagery, tab.name);
+        continue;
+      }
+      if ("geoJSON" in tabDraft) onApplyGeoJSON?.(tab.name, tabDraft.geoJSON);
+      else onApply(tabDraft.imagery, tab.name);
+    }
+    if (onBackToModelPicker) onBackToModelPicker();
+    else closeDialog();
+  };
+  const dialogLabel = label ?? (inputTabs ? "Model input" : "Imagery to map");
   const [source, setSource] = useState<ImagerySource>(
     ImagerySource.OPEN_AERIAL_MAP,
   );
   const [selectedCell, setSelectedCell] = useState<SelectedCell | null>(null);
+  // A picked disaster event lists its images in place of a cell's.
+  const [event, setEvent] = useState<ImageryEvent>();
+  const listOpen = Boolean(selectedCell || event);
   const [previewContainer, setPreviewContainer] =
     useState<HTMLDivElement | null>(null);
   const { isSmallViewport } = useScreenSize();
@@ -73,15 +144,63 @@ export const ImageryLocationDialog = ({
   const [selectedItem, setSelectedItem] = useState<OAMImageryItem | null>(null);
   const [appliedCustomImagery, setAppliedCustomImagery] =
     useState<AppliedCustomImagery | null>(null);
-  const [showSearch, setShowSearch] = useState<boolean>(true);
+  const [customDraft, setCustomDraft] = useState<AppliedCustomImagery | null>(
+    null,
+  );
+  // The search box's text, which also filters an open image list.
+  const [listFilter, setListFilter] = useState("");
+  const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(
+    null,
+  );
   const mapRef = useRef<MapLibreMap | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
-  // An image picked in one tab must not carry over to another input.
-  const handleInputChange = (name: string) => {
-    setActiveInput(name);
-    setSelectedItem(null);
-    setAppliedCustomImagery(null);
-  };
+  const { data: events = [], error: eventsError } = useQuery({
+    queryKey: ["imagery-events"],
+    queryFn: getImageryEvents,
+    enabled: isOpened,
+    staleTime: Infinity,
+  });
+
+  useEffect(() => {
+    if (isOpened) return;
+    setListFilter("");
+    setDrafts({});
+  }, [isOpened]);
+
+  // Each open and each tab starts from that input's draft, or else from what it has applied.
+  useEffect(() => {
+    if (!isOpened) return;
+    const isCustom = applied?.source === ImagerySource.CUSTOM;
+    setSource(isCustom ? ImagerySource.CUSTOM : ImagerySource.OPEN_AERIAL_MAP);
+    setAppliedCustomImagery(
+      isCustom
+        ? {
+            tileUrl: applied.tileUrl,
+            tileServiceType: applied.tileServiceType,
+            bounds: applied.bounds,
+          }
+        : null,
+    );
+    setEvent(undefined);
+    setSelectedCell(
+      applied?.source === ImagerySource.OPEN_AERIAL_MAP
+        ? {
+            bbox: applied.item.bbox,
+            count: 1,
+            geometry: applied.item.geometry,
+            picked: applied.item,
+          }
+        : null,
+    );
+  }, [isOpened, inputName, applied]);
+
+  useEffect(() => {
+    if (eventsError)
+      showErrorToast(
+        eventsError,
+        "Couldn't load the disaster events. Reload the page to try again.",
+      );
+  }, [eventsError]);
 
   useEffect(() => {
     if (!isCustomImageryEnabled && source === ImagerySource.CUSTOM) {
@@ -89,85 +208,208 @@ export const ImageryLocationDialog = ({
     }
   }, [isCustomImageryEnabled, source]);
 
-  // Fetch the imagery inside the selected grid cell.
+  // Fetch the imagery of the picked event, or inside the selected grid cell.
   useEffect(() => {
     searchAbortRef.current?.abort();
     setSelectedItem(null);
-    if (!selectedCell) {
+    if (!selectedCell && !event) {
       setCellImages([]);
       return;
     }
     const controller = new AbortController();
     searchAbortRef.current = controller;
     setCellLoading(true);
-    searchImagery({ bbox: selectedCell.bbox, signal: controller.signal })
+    (selectedCell
+      ? searchImagery({ bbox: selectedCell.bbox, signal: controller.signal })
+      : searchImageryByEvent(event as ImageryEvent, controller.signal)
+    )
       .then((items) => {
-        if (!controller.signal.aborted) setCellImages(items);
+        if (controller.signal.aborted) return;
+        if (event && items.length > 0)
+          mapRef.current?.fitBounds(
+            items
+              .map((item) => item.bbox)
+              .reduce((a, b) => [
+                Math.min(a[0], b[0]),
+                Math.min(a[1], b[1]),
+                Math.max(a[2], b[2]),
+                Math.max(a[3], b[3]),
+              ]) as BBOX,
+            { padding: 40 },
+          );
+        const picked = selectedCell?.picked;
+        if (!picked) {
+          setCellImages(items);
+          return;
+        }
+        setCellImages([
+          picked,
+          ...items.filter(
+            (item) =>
+              item.id !== picked.id || item.collection !== picked.collection,
+          ),
+        ]);
+        setSelectedItem(picked);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setCellImages([]);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        showErrorToast(
+          error,
+          event
+            ? "Couldn't load this event's images. Select the event again."
+            : "Couldn't load this area's images. Select the area again.",
+        );
+        // A failed search still keeps an image picked by name, such as the applied one.
+        const picked = selectedCell?.picked;
+        setCellImages(picked ? [picked] : []);
+        setSelectedItem(picked ?? null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setCellLoading(false);
       });
     return () => controller.abort();
-  }, [selectedCell]);
+  }, [selectedCell, event]);
 
-  const handleApplyOAMItem = () => {
-    if (!selectedItem) return;
-    onApply(
-      {
-        source: ImagerySource.OPEN_AERIAL_MAP,
-        item: selectedItem,
-        // The map renders this URL, so it must be the bounded TileJSON. MapLibre
-        // reads its bounds/minzoom and only requests tiles that exist. The bare
-        // XYZ template is unbounded and floods the map with 404s (tiles outside
-        // the image footprint), leaving it blank. The backend still receives the
-        // XYZ template separately via `predictionImageUri`.
-        tileUrl: getImageryTileJSONUrl(selectedItem.id, selectedItem.assetName),
-        bounds: selectedItem.bbox,
-      },
-      inputName,
-    );
-    if (onBackToModelPicker) {
-      onBackToModelPicker();
-    } else {
-      closeDialog();
-    }
-  };
+  const oamSelection = (item: OAMImageryItem): ImagerySelection => ({
+    source: ImagerySource.OPEN_AERIAL_MAP,
+    item,
+    // The map renders this URL, so it must be the bounded TileJSON. MapLibre
+    // reads its bounds/minzoom and only requests tiles that exist. The bare
+    // XYZ template is unbounded and floods the map with 404s (tiles outside
+    // the image footprint), leaving it blank. The backend still receives the
+    // XYZ template separately via `predictionImageUri`.
+    tileUrl: getImageryTileJSONUrl(item.id, item.assetName, item.collection),
+    bounds: item.bbox,
+  });
 
-  const handleApplyCustomImagery = (imagery: AppliedCustomImagery) => {
-    setAppliedCustomImagery(imagery);
-    onApply(
-      {
-        source: ImagerySource.CUSTOM,
-        tileUrl: imagery.tileUrl,
-        tileServiceType: imagery.tileServiceType,
-        bounds: imagery.bounds,
-      },
-      inputName,
-    );
-    onBackToModelPicker?.();
-  };
   // Frame a picked search suggestion.
   const handlePick = (result: GeocodeResult) => {
     mapRef.current?.fitBounds(result.bbox as BBOX, { padding: 40 });
   };
-  // Clearing the search returns to the world coverage view and clears/closes the panel.
+  const selectCell = (cell: SelectedCell | null) => {
+    setEvent(undefined);
+    setSelectedCell(cell);
+  };
+  const handlePickImagery = (item: OAMImageryItem) => {
+    selectCell({
+      bbox: item.bbox,
+      count: 1,
+      geometry: item.geometry,
+      picked: item,
+    });
+  };
+  const eventSelect = (
+    <Select
+      options={[
+        { name: "All imagery", value: "" },
+        ...events.map(({ title, url }) => ({ name: title, value: url })),
+      ]}
+      defaultValue={event?.url ?? ""}
+      handleChange={(url) => {
+        setSelectedCell(null);
+        setEvent(events.find((option) => option.url === url));
+      }}
+      size={SHOELACE_SELECT_SIZES.MEDIUM}
+      placeholder="Event"
+      // The option list may be wider than the control, so long event names stay on one or two lines.
+      className="w-full min-w-0 sm:flex-1 [&::part(display-input)]:text-ellipsis [&::part(listbox)]:min-w-[min(360px,90vw)]"
+    />
+  );
+  // With an image list open, clearing only resets its filter, so the view stays.
   const handleClearSearch = () => {
-    setSelectedCell(null);
+    if (listOpen) return;
     setSelectedItem(null);
     mapRef.current?.flyTo({ center: [0, 20], zoom: 1.4 });
   };
   const isOAM = source === ImagerySource.OPEN_AERIAL_MAP;
+  // The selected image or the custom form's imagery is the open tab's choice, unless it is already applied there.
+  const pending: ImagerySelection | null = geoJSONTab
+    ? null
+    : isOAM
+      ? selectedItem &&
+        !(
+          applied?.source === ImagerySource.OPEN_AERIAL_MAP &&
+          applied.item.id === selectedItem.id &&
+          applied.item.collection === selectedItem.collection
+        )
+        ? oamSelection(selectedItem)
+        : null
+      : customDraft && customDraft.tileUrl !== appliedCustomImagery?.tileUrl
+        ? { source: ImagerySource.CUSTOM, ...customDraft }
+        : null;
+  const isChosen = (tab: ImageryInputTab) =>
+    tab.optional ||
+    Boolean(tab.geoJSON) ||
+    Boolean(drafts[tab.name] ?? tab.imagery) ||
+    (tab.name === inputName && pending !== null);
+  const tabsReady = !inputTabs || !isLastTab || inputTabs.every(isChosen);
+  // Custom imagery needs a valid URL in its form; a required tab needs a choice.
+  const canAdvance =
+    tabsReady &&
+    (isOAM || customDraft !== null) &&
+    (activeTab ? isChosen(activeTab) : Boolean(pending || applied));
+  const submitContent = isLastTab ? (
+    <>
+      <CheckIcon className="size-3" />
+      Apply
+    </>
+  ) : (
+    <>
+      Next
+      <ChevronDownIcon className="size-3 -rotate-90" />
+    </>
+  );
+  const geoJSONPanel = geoJSONTab && (
+    <GeoJSONInputPanel
+      key={`${geoJSONTab.input.key}-${JSON.stringify(draft ?? geoJSONTab.value)}`}
+      input={geoJSONTab.input}
+      value={draft && "geoJSON" in draft ? draft.geoJSON : geoJSONTab.value}
+      onApply={(source) => advance({ geoJSON: source })}
+      submitLabel={submitContent}
+      disabled={!tabsReady}
+      actionsTarget={actionsTarget}
+      bbox={area}
+      area={previewArea}
+      imageryUrl={previewImageryUrl}
+    />
+  );
+  const openTab = (name: string) => {
+    if (pending && inputName)
+      setDrafts({ ...drafts, [inputName]: { imagery: pending } });
+    setActiveInput(name);
+  };
+  // GeoJSON tabs put their own submit button in here; it floats over the map, list or preview.
+  const floatingActions = (className: string) => (
+    <div
+      ref={setActionsTarget}
+      className={cn(
+        "pointer-events-none z-[60] flex justify-end [&>*]:pointer-events-auto",
+        className,
+      )}
+    >
+      {!geoJSONTab && (
+        <div>
+          <Button
+            size="medium"
+            rounded
+            fontSize="12px"
+            disabled={!canAdvance}
+            onClick={() => advance(pending ? { imagery: pending } : undefined)}
+          >
+            {submitContent}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
   // On phones the image list covers the map with its own Back (to the map),
   // so the Back to the model picker is hidden meanwhile.
   const showBackToModelPicker =
-    Boolean(onBackToModelPicker) && !(isSmallViewport && selectedCell);
+    Boolean(onBackToModelPicker) && !(isSmallViewport && listOpen);
   if (!ENVS.EXPANDED_IMAGERY_SELECTOR) {
     return (
       <Dialog
-        label="Imagery to map"
+        label={dialogLabel}
         isOpened={isOpened}
         closeDialog={closeDialog}
         borderRadius="rounded"
@@ -189,81 +431,108 @@ export const ImageryLocationDialog = ({
                 Back
               </button>
             )}
-            {/* Phones go straight to the map, as in the mobile design. */}
-            <p className="text-grey text-sm w-full md:w-1/2 -mt-6 shrink-0 hidden sm:block">
-              {isCustomImageryEnabled
-                ? "Select an imagery source to preview and map your location. Choose imagery from OpenAerialMap or enter a custom tile server URL."
-                : "Search OpenAerialMap, preview available imagery, and select an image to start mapping."}
-            </p>
             {inputTabs && inputName && (
               <ImageryInputTabs
                 tabs={inputTabs}
                 value={inputName}
-                onChange={handleInputChange}
+                onChange={openTab}
+                className="sm:-mt-4"
               />
             )}
-            {isCustomImageryEnabled && (
-              <div className="shrink-0">
-                <ImagerySourceToggle value={source} onChange={setSource} />
-                {!isOAM && <Divider />}
-              </div>
-            )}
-
+            {/* From md up every input tab shares the imagery tab's height (map plus source toggle), so switching tabs never resizes the dialog. */}
             <div
-              className="relative w-full rounded-lg overflow-hidden"
-              style={{ height: "min(620px, calc(92vh - 220px))" }}
+              className={cn(
+                "flex flex-col gap-4",
+                inputTabs && "md:h-[min(676px,calc(92vh_-_200px))] md:min-h-0",
+              )}
             >
-              <div className={cn("absolute inset-0", !isOAM && "invisible")}>
-                <OamImageryMap
-                  highlightGeometry={
-                    selectedCell && !selectedItem ? selectedCell.geometry : null
-                  }
-                  selectedItem={selectedItem}
-                  onCellSelect={setSelectedCell}
-                  searchIconTooltipContent={
-                    showSearch ? "Hide search bar" : "Show search bar"
-                  }
-                  onMapReady={(map) => {
-                    mapRef.current = map;
-                  }}
-                  onToggleSearch={() => setShowSearch((prev) => !prev)}
-                />
-              </div>
-              {isOAM ? (
-                <>
-                  <div
-                    className={cn(
-                      // Phones: the search spans the map up to the zoom
-                      // controls; wider screens centre it between them.
-                      "absolute top-3 left-3 right-14 z-30 transition-opacity duration-200 sm:top-4 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[calc(100%-128px)] sm:max-w-[384px]",
-                      !showSearch && "opacity-0 pointer-events-none invisible",
-                    )}
-                  >
-                    <LocationSearch
-                      onPick={handlePick}
-                      onClear={handleClearSearch}
-                      onClose={() => setShowSearch(false)}
-                    />
-                  </div>
-
-                  <OAMImageryPanel
-                    cellSelected={!!selectedCell}
-                    images={cellImages}
-                    loading={cellLoading}
-                    selectedItem={selectedItem}
-                    onSelect={setSelectedItem}
-                    onClose={() => setSelectedCell(null)}
-                    handleApplyOAMItem={handleApplyOAMItem}
-                    previewContainer={previewContainer}
+              {geoJSONPanel}
+              {isCustomImageryEnabled && !geoJSONTab && (
+                <div className={cn("shrink-0", !inputTabs && "sm:-mt-4")}>
+                  <ImagerySourceToggle
+                    value={source}
+                    onChange={(next) => {
+                      setSource(next);
+                      // Custom imagery unmounts the search box and its text, so the filter goes too.
+                      setListFilter("");
+                    }}
                   />
-                </>
-              ) : (
-                <div className="absolute inset-0 bg-white">
-                  <CustomImageryForm
-                    applied={appliedCustomImagery}
-                    onApply={handleApplyCustomImagery}
+                  {!isOAM && <Divider />}
+                </div>
+              )}
+
+              <div
+                className={cn(
+                  "relative w-full rounded-lg overflow-hidden",
+                  inputTabs && "md:!h-auto md:min-h-0 md:flex-1",
+                  geoJSONTab && "hidden",
+                )}
+                // Phones fit the input tabs row above the map.
+                style={{
+                  height: `min(620px, calc(92vh - ${inputTabs ? 245 : 185}px))`,
+                }}
+              >
+                <div className={cn("absolute inset-0", !isOAM && "invisible")}>
+                  <OamImageryMap
+                    highlightGeometry={
+                      selectedCell && !selectedItem
+                        ? selectedCell.geometry
+                        : null
+                    }
+                    selectedItem={selectedItem}
+                    onCellSelect={selectCell}
+                    onMapReady={(map) => {
+                      mapRef.current = map;
+                    }}
                   />
                 </div>
+                {isOAM ? (
+                  <>
+                    <div
+                      className={cn(
+                        // Phones: the search spans the map up to the zoom
+                        // controls; wider screens centre it between them.
+                        "absolute top-3 left-3 right-14 z-30 flex flex-col gap-2 sm:top-4 sm:flex-row sm:items-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[calc(100%-128px)] sm:max-w-[640px]",
+                        // Small screens: it sits above the full-screen image list it filters, at its left edge.
+                        isSmallViewport &&
+                          listOpen &&
+                          "left-0 right-0 z-50 sm:left-0 sm:right-0 sm:w-auto sm:max-w-none sm:translate-x-0",
+                      )}
+                    >
+                      <LocationSearch
+                        onPick={handlePick}
+                        onPickImagery={handlePickImagery}
+                        onClear={handleClearSearch}
+                        onQueryChange={setListFilter}
+                      />
+                      {eventSelect}
+                    </div>
+
+                    <OAMImageryPanel
+                      cellSelected={listOpen}
+                      images={cellImages}
+                      loading={cellLoading}
+                      selectedItem={selectedItem}
+                      onSelect={setSelectedItem}
+                      onClose={() => selectCell(null)}
+                      previewContainer={previewContainer}
+                      nameFilter={listFilter}
+                    />
+                  </>
+                ) : (
+                  <div className="absolute inset-0 bg-white">
+                    <CustomImageryForm
+                      key={`${inputName}-${appliedCustomImagery?.tileUrl}`}
+                      applied={appliedCustomImagery}
+                      area={area}
+                      onChange={setCustomDraft}
+                    />
+                  </div>
+                )}
+              </div>
+              {/* Sticky, so it stays in view while the dialog scrolls; the negative margin cancels its height and the gap. */}
+              {floatingActions(
+                "sticky bottom-0 -mt-20 h-16 shrink-0 items-end p-3 pb-9",
               )}
             </div>
           </div>
@@ -274,7 +543,7 @@ export const ImageryLocationDialog = ({
 
   return (
     <Dialog
-      label="Imagery to map"
+      label={dialogLabel}
       isOpened={isOpened}
       closeDialog={closeDialog}
       className="imagery-dialog"
@@ -304,13 +573,8 @@ export const ImageryLocationDialog = ({
               )}
               <div className="min-w-0">
                 <h2 className="text-dark text-base font-semibold">
-                  Choose imagery
+                  {dialogLabel}
                 </h2>
-                <p className="text-grey text-xs hidden xl:block">
-                  {isCustomImageryEnabled
-                    ? "Choose OpenAerialMap or custom imagery to start mapping."
-                    : "Search OpenAerialMap, preview available imagery, and start mapping."}
-                </p>
               </div>
             </div>
             {isCustomImageryEnabled && (
@@ -324,7 +588,7 @@ export const ImageryLocationDialog = ({
             )}
             <button
               type="button"
-              aria-label="Close imagery selector"
+              aria-label="Close"
               onClick={closeDialog}
               className="flex items-center justify-center size-10 rounded-lg text-grey hover:bg-off-white hover:text-dark"
             >
@@ -337,11 +601,21 @@ export const ImageryLocationDialog = ({
               <ImageryInputTabs
                 tabs={inputTabs}
                 value={inputName}
-                onChange={handleInputChange}
+                onChange={openTab}
               />
             </div>
           )}
-          <div className="imagery-selector__workspace">
+          {geoJSONPanel && (
+            <div className="flex min-h-0 flex-1 flex-col px-4 py-6">
+              {geoJSONPanel}
+            </div>
+          )}
+          <div
+            className={cn(
+              "imagery-selector__workspace",
+              geoJSONTab && "hidden",
+            )}
+          >
             <div className={cn("imagery-selector__oam", !isOAM && "hidden")}>
               <div className="imagery-selector__map">
                 <OamImageryMap
@@ -349,100 +623,84 @@ export const ImageryLocationDialog = ({
                     selectedCell && !selectedItem ? selectedCell.geometry : null
                   }
                   selectedItem={selectedItem}
-                  onCellSelect={setSelectedCell}
-                  searchIconTooltipContent={
-                    showSearch ? "Hide search bar" : "Show search bar"
-                  }
+                  onCellSelect={selectCell}
                   onMapReady={(map) => {
                     mapRef.current = map;
                   }}
-                  onToggleSearch={() => setShowSearch((prev) => !prev)}
                 />
                 <div
                   className={cn(
-                    "absolute top-4 left-1/2 -translate-x-1/2 w-[calc(100%-128px)] max-w-[384px] z-30",
-                    !showSearch && "hidden",
+                    "absolute top-4 left-1/2 -translate-x-1/2 w-[calc(100%-128px)] max-w-[640px] z-30 flex items-center gap-2",
                   )}
                 >
                   <LocationSearch
                     onPick={handlePick}
+                    onPickImagery={handlePickImagery}
                     onClear={handleClearSearch}
-                    onClose={() => setShowSearch(false)}
+                    onQueryChange={setListFilter}
                   />
+                  {eventSelect}
                 </div>
-                {!selectedCell && (
-                  <p className="imagery-selector__map-hint">
-                    Select a highlighted area to browse available imagery.
-                  </p>
-                )}
               </div>
               <OAMImageryPanel
                 expanded
-                cellSelected={!!selectedCell}
+                cellSelected={listOpen}
                 images={cellImages}
                 loading={cellLoading}
                 selectedItem={selectedItem}
                 onSelect={setSelectedItem}
-                onClose={() => setSelectedCell(null)}
-                handleApplyOAMItem={handleApplyOAMItem}
+                onClose={() => selectCell(null)}
+                nameFilter={listFilter}
               />
-              {!selectedCell && (
-                <aside className="imagery-selector__intro">
-                  <span className="text-primary text-xs font-semibold uppercase tracking-wide">
-                    OpenAerialMap
-                  </span>
-                  <h3 className="text-dark text-xl font-semibold mt-3">
-                    Find imagery for your area
-                  </h3>
-                  <p className="text-grey text-sm mt-3 leading-relaxed">
-                    Search for a place or explore the map. Highlighted areas
-                    show where imagery is available.
-                  </p>
-                  <ol className="mt-6 space-y-4 text-sm text-dark list-decimal pl-5">
-                    <li>Select an area on the map.</li>
-                    <li>Choose an image to preview its coverage.</li>
-                    <li>
-                      Select <strong>Use this image</strong> to continue.
-                    </li>
-                  </ol>
-                </aside>
-              )}
             </div>
             {!isOAM && (
               <CustomImageryForm
+                key={`${inputName}-${appliedCustomImagery?.tileUrl}`}
                 expanded
                 applied={appliedCustomImagery}
-                onApply={handleApplyCustomImagery}
+                area={area}
+                onChange={setCustomDraft}
               />
             )}
           </div>
+          {floatingActions("absolute bottom-0 right-0 p-4 pb-9")}
         </div>
       )}
     </Dialog>
   );
 };
 
+type InputDraft = { imagery: ImagerySelection } | { geoJSON: GeoJSONSource };
+
 export type ImageryInputTab = {
   name: string;
   label: string;
   optional: boolean;
-  chosen: boolean;
+  imagery?: ImagerySelection | null;
+  geoJSON?: { input: GeoJSONInput; value: GeoJSONSource };
 };
 
-/** Tabs that pick which model input the chosen imagery is for. */
+/** Tabs that pick which model input is being set. */
 const ImageryInputTabs = ({
   tabs,
   value,
   onChange,
+  className,
 }: {
   tabs: ImageryInputTab[];
   value: string;
   onChange: (name: string) => void;
+  /** Spacing from the dialog title, as the description has when there are no tabs. */
+  className?: string;
 }) => (
   <div
     role="tablist"
-    aria-label="Imagery input"
-    className="flex items-center rounded-lg bg-off-white p-1 gap-1 w-full max-w-[560px] mx-auto shrink-0"
+    aria-label="Model input"
+    className={cn(
+      "flex items-stretch rounded-lg bg-off-white p-1 gap-1 w-full mx-auto shrink-0",
+      tabs.length > 2 ? "max-w-[900px]" : "max-w-[560px]",
+      className,
+    )}
   >
     {tabs.map((tab) => {
       const isSelected = tab.name === value;
@@ -454,18 +712,22 @@ const ImageryInputTabs = ({
           aria-selected={isSelected}
           onClick={() => onChange(tab.name)}
           className={cn(
-            "flex flex-1 min-w-0 items-center justify-center gap-2 px-3 py-2 rounded-md border text-sm transition-colors",
+            "flex flex-1 min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 px-3 py-2 rounded-md border text-sm text-center transition-colors",
             isSelected
               ? "border-gray-border bg-white text-dark shadow-sm font-semibold"
               : "border-transparent text-grey hover:text-dark",
           )}
         >
-          <span className="truncate">{tab.label}</span>
-          {(tab.optional || tab.chosen) && (
-            <span className="shrink-0 rounded-full border border-gray-border px-2 text-xs font-normal text-grey">
-              {tab.chosen ? "chosen" : "optional"}
-            </span>
-          )}
+          <span className="break-words">
+            {tab.label}
+            {/* Required inputs are marked as required form fields are (see FormLabel). */}
+            {!tab.optional && (
+              <>
+                {" "}
+                <small className="text-primary text-xl leading-none">*</small>
+              </>
+            )}
+          </span>
         </button>
       );
     })}

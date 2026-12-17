@@ -115,6 +115,10 @@ class StoragePaths:
     def prediction_input_dir_uri(cls, prediction_id: int, input_name: str) -> str:
         return cls._uri(cls.prediction_input_dir_key(prediction_id, input_name))
 
+    @classmethod
+    def prediction_upload_key(cls, upload_id: str) -> str:
+        return f"{_folder()}{cls.PREDICTIONS_ROOT}/uploads/{upload_id}.geojson"
+
     #  predictions: outputs (deterministic; populated by post_run)
 
     @classmethod

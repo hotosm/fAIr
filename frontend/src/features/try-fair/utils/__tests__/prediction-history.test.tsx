@@ -62,6 +62,7 @@ export const historyEntry = (id: string): PredictionHistoryEntry => ({
       imageryType: null,
       oamItem: null,
       inputImagery: null,
+      inputSources: null,
       chooseLocation: false,
       params: null,
       area: null,
@@ -122,6 +123,19 @@ describe("project prediction history", () => {
       19,
     );
     expect(restored).toHaveProperty("inputImagery", null);
+  });
+
+  it("clears input sources when restoring an entry saved without them", () => {
+    const { inputSources: _, ...withoutInputSources } =
+      historyEntry("1").snapshot.url_params;
+    const restored = getHistoryUrlParams(
+      withoutInputSources as typeof withoutInputSources & {
+        inputSources: null;
+      },
+      {},
+      19,
+    );
+    expect(restored).toHaveProperty("inputSources", null);
   });
 
   it.each([

@@ -1,16 +1,14 @@
+import { HOT_IMAGERY_COLLECTION_ID } from "@/config";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
 import { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import {
   getImageryPredictionTileUrl,
   getImageryTileJSONUrl,
+  parseImageryItemKey,
 } from "@/features/try-fair/api/hot-imagery";
 import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
-import {
-  DEFAULT_FAIR_IMAGERY_CENTER,
-  FALLBACK_FAIR_IMAGERY,
-  FALLBACK_FAIR_IMAGERY_CENTER,
-} from "@/features/try-fair/utils/common";
+import { DEFAULT_FAIR_IMAGERY_CENTER } from "@/features/try-fair/utils/common";
 import { useTileservice } from "@/hooks/use-tileservice";
 import { BBOX } from "@/types";
 import { getTileServerRegex, getTileServerTypeFromURL } from "@/utils";
@@ -23,6 +21,17 @@ type UseTryFairImageryOptions = {
   imageryUrl: string | null;
   imageryTileServiceType: TileServiceType | null;
   oamItemId: string | null;
+};
+
+// Only OpenAerialMap items are sure to have a `visual` asset; others wait for their item.
+const sharedVisualTileUrl = (
+  key: string,
+  build: (id: string, asset: string, collection: string) => string,
+) => {
+  const { id, collection } = parseImageryItemKey(key);
+  return collection === HOT_IMAGERY_COLLECTION_ID
+    ? build(id, "visual", collection)
+    : undefined;
 };
 
 /**
@@ -54,7 +63,8 @@ export const useTryFairImagery = ({
       setSeletedImagery: state.setSeletedImagery,
     })),
   );
-  const { item: sharedOAMItem } = useOAMItem(oamItemId);
+  const { item: sharedOAMItem, error: sharedOAMItemError } =
+    useOAMItem(oamItemId);
 
   const preview = useMemo(
     () => selectedModel?.properties["fair:preview"],
@@ -72,14 +82,14 @@ export const useTryFairImagery = ({
     const restoring = mode === ModelType.IMAGERY && !selectedImagery;
     const candidate = restoring
       ? oamItemId
-        ? getImageryTileJSONUrl(oamItemId)
+        ? sharedVisualTileUrl(oamItemId, getImageryTileJSONUrl)
         : (imageryUrl ?? undefined)
       : currentModelType === ModelType.DEMO
         ? preview?.imagery.url
         : selectedImagery?.tileUrl;
-    if (!candidate) return FALLBACK_FAIR_IMAGERY;
+    if (!candidate) return "";
     const regex = getTileServerRegex(getTileServerTypeFromURL(candidate));
-    return regex.test(candidate) ? candidate : FALLBACK_FAIR_IMAGERY;
+    return regex.test(candidate) ? candidate : "";
   }, [currentModelType, selectedImagery, preview, mode, oamItemId, imageryUrl]);
 
   const tileServiceType =
@@ -122,6 +132,7 @@ export const useTryFairImagery = ({
         tileUrl: getImageryTileJSONUrl(
           sharedOAMItem.id,
           sharedOAMItem.assetName,
+          sharedOAMItem.collection,
         ),
         bounds: sharedOAMItem.bbox,
       });
@@ -148,7 +159,15 @@ export const useTryFairImagery = ({
     sharedOAMItem,
   ]);
 
-  const imageryCenter = useMemo((): [number, number] => {
+  // A shared image whose item is still loading counts as chosen.
+  const hasImagery =
+    Boolean(tileServiceUrl) ||
+    (mode === ModelType.IMAGERY &&
+      !selectedImagery &&
+      Boolean(oamItemId) &&
+      !sharedOAMItemError);
+
+  const imageryCenter = useMemo((): [number, number] | undefined => {
     if (currentModelType === ModelType.IMAGERY && selectedImagery?.bounds) {
       const [w, s, e, n] = selectedImagery.bounds;
       return [(w + e) / 2, (s + n) / 2];
@@ -162,9 +181,7 @@ export const useTryFairImagery = ({
     }
     if (preview?.center) return preview.center;
 
-    return tileServiceUrl === FALLBACK_FAIR_IMAGERY
-      ? FALLBACK_FAIR_IMAGERY_CENTER
-      : DEFAULT_FAIR_IMAGERY_CENTER;
+    return tileServiceUrl ? DEFAULT_FAIR_IMAGERY_CENTER : undefined;
   }, [
     currentModelType,
     selectedImagery,
@@ -206,11 +223,12 @@ export const useTryFairImagery = ({
       return getImageryPredictionTileUrl(
         selectedImagery.item.id,
         selectedImagery.item.assetName,
+        selectedImagery.item.collection,
       );
     }
     // Shared-link restore before `selectedImagery` has resolved.
     if (mode === ModelType.IMAGERY && !selectedImagery && oamItemId) {
-      return getImageryPredictionTileUrl(oamItemId);
+      return sharedVisualTileUrl(oamItemId, getImageryPredictionTileUrl);
     }
     // A TileJSON source advertises its real tile template under `tiles`; prefer
     // that over the tilejson URL itself so the backend still gets {z}/{x}/{y}.
@@ -232,6 +250,7 @@ export const useTryFairImagery = ({
 
   return {
     currentModelType,
+    hasImagery,
     imageryBounds,
     imageryCenter: isCustomTMSImagery ? undefined : imageryCenter,
     predictionImageUri,

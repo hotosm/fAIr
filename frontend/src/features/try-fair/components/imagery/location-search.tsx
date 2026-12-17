@@ -1,50 +1,55 @@
-import { useEffect, useRef, useState } from "react";
-import { CloseIcon } from "@/components/ui/icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useClickOutside } from "@/hooks/use-click-outside";
 import { Spinner } from "@/components/ui/spinner";
 import {
   geocodeSuggestions,
   GeocodeResult,
+  IMAGERY_COLLECTIONS,
+  OAMImageryItem,
+  searchImageryByTitle,
 } from "@/features/try-fair/api/hot-imagery";
-import { ToolTip } from "@/components/ui/tooltip";
+import { showErrorToast } from "@/utils";
 
 const DEBOUNCE_MS = 350;
 
 /**
  * Location search for the OpenAerialMap map: type to get debounced Nominatim
- * suggestions, pick one to frame it. Clearing resets the view (onClear), and
- * the whole box collapses to an icon so it never blocks the map / panel on
- * small screens.
+ * suggestions and imagery whose name matches, pick a place to frame it or an
+ * image to list it. Clearing resets the view (onClear).
  */
 export const LocationSearch = ({
   onPick,
+  onPickImagery,
   onClear,
-  onClose,
+  onQueryChange,
 }: {
   onPick: (result: GeocodeResult) => void;
+  onPickImagery: (item: OAMImageryItem) => void;
   /** Fired when the user clears the search (e.g. to reset the map view). */
   onClear: () => void;
-  /** Fired to close / toggle off the search bar visibility. */
-  onClose?: () => void;
+  /** Gets the typed text, and "" once it is cleared or a suggestion picked, to filter an open image list. */
+  onQueryChange: (query: string) => void;
 }) => {
   const [query, setQuery] = useState<string>("");
   const [results, setResults] = useState<GeocodeResult[]>([]);
+  const [imageryResults, setImageryResults] = useState<OAMImageryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [open, setOpen] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  // A tap outside closes the suggestions, so they don't hide the image list the text filters.
+  const rootRef = useClickOutside<HTMLDivElement>(
+    useCallback(() => setOpen(false), []),
+  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const justPickedRef = useRef(false);
 
   // Debounced suggestion fetch.
   useEffect(() => {
-    if (justPickedRef.current) {
-      justPickedRef.current = false;
-      return;
-    }
     if (!query.trim()) {
       setResults([]);
+      setImageryResults([]);
       setOpen(false);
       return;
     }
@@ -54,13 +59,22 @@ export const LocationSearch = ({
       const controller = new AbortController();
       abortRef.current = controller;
       setLoading(true);
-      geocodeSuggestions(query.trim(), 5, controller.signal)
-        .then((r) => {
+      Promise.allSettled([
+        geocodeSuggestions(query.trim(), 5, controller.signal),
+        searchImageryByTitle(query.trim(), 5, controller.signal),
+      ])
+        .then(([places, imagery]) => {
           if (controller.signal.aborted) return;
-          setResults(r);
+          if (places.status === "rejected")
+            showErrorToast(places.reason, "Couldn't search places.");
+          if (imagery.status === "rejected")
+            showErrorToast(imagery.reason, "Couldn't search imagery.");
+          setResults(places.status === "fulfilled" ? places.value : []);
+          setImageryResults(
+            imagery.status === "fulfilled" ? imagery.value : [],
+          );
           setOpen(true);
         })
-        .catch(() => {})
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
         });
@@ -69,45 +83,54 @@ export const LocationSearch = ({
   }, [query]);
 
   const handlePick = (result: GeocodeResult) => {
-    justPickedRef.current = true;
     clearTimeout(debounceRef.current);
     abortRef.current?.abort();
     setLoading(false);
-    setQuery(result.displayName);
+    setQuery("");
+    onQueryChange("");
     setResults([]);
     setOpen(false);
     onPick(result);
   };
 
-  const handleClear = () => {
-    justPickedRef.current = false;
+  const handlePickImagery = (item: OAMImageryItem) => {
     clearTimeout(debounceRef.current);
     abortRef.current?.abort();
     setLoading(false);
     setQuery("");
+    onQueryChange("");
     setResults([]);
+    setImageryResults([]);
     setOpen(false);
-    onClear();
-    onClose?.();
+    onPickImagery(item);
   };
 
-  const handleClose = () => {
+  const handleClear = () => {
     clearTimeout(debounceRef.current);
     abortRef.current?.abort();
     setLoading(false);
+    setQuery("");
+    onQueryChange("");
+    setResults([]);
+    setImageryResults([]);
     setOpen(false);
-    onClose?.();
+    onClear();
   };
 
   return (
-    <div className="relative w-full max-w-[384px]">
+    <div ref={rootRef} className="relative w-full min-w-0 max-w-[384px]">
       <div className="flex items-center bg-white rounded-lg shadow-md border border-gray-border overflow-hidden">
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="Search for a place to map"
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onQueryChange(e.target.value);
+          }}
+          onFocus={() =>
+            results.length + imageryResults.length > 0 && setOpen(true)
+          }
+          placeholder="Search for a place or imagery name"
           className="flex-1 px-3 py-2.5 text-sm text-dark outline-none min-w-0"
         />
         {loading && (
@@ -125,20 +148,10 @@ export const LocationSearch = ({
             clear
           </button>
         )}
-        <ToolTip content={"Hide search bar"}>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Close location search"
-            className="m-1 px-3 py-1.5 rounded-md bg-off-white border border-gray-border hover:bg-light-gray disabled:opacity-50"
-          >
-            <CloseIcon className="w-4 h-4" />
-          </button>
-        </ToolTip>
       </div>
 
-      {open && results.length > 0 && (
-        <ul className="absolute top-full mt-1 left-0 right-0 bg-white rounded-lg shadow-lg border border-gray-border overflow-hidden max-h-60 overflow-y-auto scrollable">
+      {open && results.length + imageryResults.length > 0 && (
+        <ul className="absolute z-10 top-full mt-1 left-0 right-0 bg-white rounded-lg shadow-lg border border-gray-border overflow-hidden max-h-60 overflow-y-auto scrollable">
           {results.map((r, i) => (
             <li key={`${r.displayName}-${i}`}>
               <button
@@ -148,6 +161,21 @@ export const LocationSearch = ({
                 title={r.displayName}
               >
                 {r.displayName}
+              </button>
+            </li>
+          ))}
+          {imageryResults.map((item) => (
+            <li key={`${item.collection}/${item.id}`}>
+              <button
+                type="button"
+                onClick={() => handlePickImagery(item)}
+                className="w-full flex items-center gap-2 text-left px-3 py-2 text-xs text-dark hover:bg-off-white"
+                title={item.title}
+              >
+                <span className="truncate">{item.title}</span>
+                <span className="ml-auto shrink-0 text-grey text-xs">
+                  {IMAGERY_COLLECTIONS[item.collection] ?? item.collection}
+                </span>
               </button>
             </li>
           ))}

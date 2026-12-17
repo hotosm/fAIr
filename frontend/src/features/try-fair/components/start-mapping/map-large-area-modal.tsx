@@ -18,12 +18,16 @@ import {
   AOITab,
   useMapLargeArea,
 } from "@/features/try-fair/hooks/use-map-large-area";
-import { BBOX, IconProps } from "@/types";
+import { BBOX, Feature, IconProps } from "@/types";
 import { cn } from "@/utils";
 import { ToolTip } from "@/components/ui/tooltip";
 import "./map-large-area-modal.css";
 import { RadioDot } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { useEffect, useRef, useState } from "react";
+import {
+  ModelInputRow,
+  type ModelInputSummary,
+} from "@/features/try-fair/components/model-input-row";
 
 // ── Tabs ────────────────────────────────────────────────────────────────────────
 
@@ -138,12 +142,16 @@ const MapLargeAreaContent = ({
   imageryBounds,
   onSubmit,
   closeDialog,
+  modelInput,
+  onChangeModelInput,
 }: {
   isOpened: boolean;
   tileServerURL?: string;
   imageryBounds?: BBOX | null;
   onSubmit: () => void;
   closeDialog: () => void;
+  modelInput?: ModelInputSummary;
+  onChangeModelInput?: (aoi: Feature | null) => void;
 }) => {
   const {
     mapContainerRef,
@@ -156,6 +164,7 @@ const MapLargeAreaContent = ({
     uploadedFileName,
     fileInputRef,
     isSubmittingMapLargeArea,
+    submitStage,
     description,
     setDescription,
     handleTabChange,
@@ -328,6 +337,18 @@ const MapLargeAreaContent = ({
         )}
       </div>
 
+      {modelInput && (
+        <div className="flex flex-col gap-2">
+          <p className="text-dark text-sm font-medium sm:font-semibold">
+            Model input
+          </p>
+          <ModelInputRow
+            summary={modelInput}
+            onChange={() => onChangeModelInput?.(selectedAOI)}
+          />
+        </div>
+      )}
+
       {/* Footer Controls */}
       <div className="flex flex-col gap-1">
         {/* Label row */}
@@ -362,7 +383,14 @@ const MapLargeAreaContent = ({
         />
         {/* Phones: the counter, then a full-width Submit below it. */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-grey text-xs">{description.length}/50</p>
+          <div className="flex items-center justify-between gap-3 sm:contents">
+            <p className="text-grey text-xs">{description.length}/50</p>
+            {submitStage && (
+              <p role="status" className="text-grey text-xs sm:ml-auto">
+                {submitStage}…
+              </p>
+            )}
+          </div>
           <Button
             className={cn("shrink-0", isSmallViewport ? "!w-full" : "!w-fit")}
             fontSize="13px"
@@ -388,12 +416,16 @@ export const MapLargeAreaModal = ({
   tileServerURL,
   imageryBounds,
   onSubmit,
+  modelInput,
+  onChangeModelInput,
 }: {
   isOpened: boolean;
   closeDialog: () => void;
   tileServerURL?: string;
   imageryBounds: BBOX | null;
   onSubmit: () => void;
+  modelInput?: ModelInputSummary;
+  onChangeModelInput?: (aoi: Feature | null) => void;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const [hasOpened, setHasOpened] = useState(false);
@@ -417,6 +449,8 @@ export const MapLargeAreaModal = ({
           imageryBounds={imageryBounds}
           onSubmit={onSubmit}
           closeDialog={closeDialog}
+          modelInput={modelInput}
+          onChangeModelInput={onChangeModelInput}
         />
       )}
     </Dialog>

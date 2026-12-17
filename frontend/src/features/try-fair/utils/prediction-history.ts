@@ -57,6 +57,7 @@ export function getHistoryUrlParams(
     params: overrides,
     // A saved entry can lack the key.
     inputImagery: urlParams.inputImagery ?? null,
+    inputSources: urlParams.inputSources ?? null,
     chooseLocation: false,
   };
 }

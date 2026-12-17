@@ -17,6 +17,7 @@ export type OAMImageryItem = {
   thumbnailUrl: string | null;
   /** Name of the renderable asset on the raster API (usually "visual"). */
   assetName: string;
+  collection: string;
 };
 
 export type AppliedCustomImagery = {

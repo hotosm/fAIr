@@ -11,8 +11,6 @@ import {
   showImageryPreview,
   SelectedCell,
 } from "./imagery-modal-map.layers";
-import { SearchIcon } from "@/components/ui/icons";
-import { ToolTip } from "@/components/ui/tooltip";
 import Spinner from "@/components/ui/spinner/spinner";
 
 export type { SelectedCell };
@@ -27,9 +25,6 @@ type Props = {
   onCellSelect: (cell: SelectedCell | null) => void;
   /** Handed the map once ready, e.g. so the dialog can drive fitBounds on search. */
   onMapReady?: (map: MapLibreMap) => void;
-  /** Fired when the map's search button is clicked to toggle location search. */
-  onToggleSearch?: () => void;
-  searchIconTooltipContent: string;
 };
 
 /**
@@ -45,8 +40,6 @@ export const OamImageryMap = ({
   selectedItem,
   onCellSelect,
   onMapReady,
-  onToggleSearch,
-  searchIconTooltipContent,
 }: Props) => {
   const { map, mapContainerRef } = useImageryModalMap();
   const [tilesLoading, setTilesLoading] = useState(true);
@@ -118,18 +111,6 @@ export const OamImageryMap = ({
         map={map}
         mapContainerRef={mapContainerRef}
         zoomControls
-        extraControls={
-          <ToolTip content={searchIconTooltipContent}>
-            <button
-              type="button"
-              aria-label="Toggle location search"
-              onClick={onToggleSearch}
-              className="mt-2 bg-white p-2 hover:bg-off-white"
-            >
-              <SearchIcon className="size-5" />
-            </button>
-          </ToolTip>
-        }
       />
 
       {/* Loading overlay for density tiles */}
