@@ -310,7 +310,7 @@ describe("saved prediction results", () => {
     );
     await waitFor(() =>
       expect(steps()).toEqual([
-        ["Starting the model", "running"],
+        ["Waking up the model", "running"],
         ["Fetching building footprints", "running"],
         ["Running the model", "pending"],
       ]),
@@ -319,7 +319,7 @@ describe("saved prediction results", () => {
     act(() => modelAwake());
     await waitFor(() =>
       expect(steps()).toEqual([
-        ["Starting the model", "done"],
+        ["Waking up the model", "done"],
         ["Fetching building footprints", "running"],
         ["Running the model", "pending"],
       ]),
@@ -329,7 +329,7 @@ describe("saved prediction results", () => {
     act(() => fetched());
     await waitFor(() =>
       expect(steps()).toEqual([
-        ["Starting the model", "done"],
+        ["Waking up the model", "done"],
         ["Fetching building footprints", "done"],
         ["Running the model", "running"],
       ]),
@@ -428,13 +428,13 @@ describe("saved prediction results", () => {
     run();
     await waitFor(() =>
       expect(result.current.stages.map(({ label }) => label)).toEqual([
-        "Starting the model",
+        "Waking up the model",
         "Running the model",
       ]),
     );
     act(() => lateFetch());
     expect(result.current.stages.map(({ label }) => label)).toEqual([
-      "Starting the model",
+      "Waking up the model",
       "Running the model",
     ]);
   });

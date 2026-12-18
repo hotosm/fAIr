@@ -87,7 +87,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
-      const wakeUp = { key: "model", label: "Starting the model" };
+      const wakeUp = { key: "model", label: "Waking up the model" };
       const run = { key: "run", label: "Running the model", done: false };
       // A run that was stopped must not update the stages of the next one.
       const update = (stage: PredictStage) => {
