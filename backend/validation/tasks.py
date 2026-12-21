@@ -21,7 +21,6 @@ from fair.bundle import (
     write_imagery_pmtiles,
     write_labels_pmtiles,
 )
-from fair.utils.data import http_url_to_s3_uri
 from pmtiles.tile import tileid_to_zxy
 from shapely import STRtree, touches
 from shapely.geometry import box
@@ -32,7 +31,7 @@ from predictions.models import Prediction
 from predictions.tasks import delete_prediction_input_tiles, materialize_prediction_input
 from shared.enums import ValidationBuildStatus, ValidationStatus, ValidationType
 from shared.integrations.stac import get_dataset
-from shared.storage import StoragePaths
+from shared.storage import StoragePaths, bundle_files
 
 from .models import ValidationProject
 
@@ -120,14 +119,8 @@ def _dataset_bundle(project: ValidationProject) -> dict[str, UPath] | None:
     source_ids: list[str] = project.source_ids  # type: ignore[assignment]
     if project.type != ValidationType.TRAINING or len(source_ids) != 1:
         return None
-    assets = get_dataset(source_ids[0]).assets
     keys = ("imagery_pmtiles", "labels_pmtiles", "labels_parquet", "tiles_parquet")
-    if not all(key in assets for key in keys):
-        return None
-    uris = {key: http_url_to_s3_uri(assets[key].href) for key in keys}
-    if unmapped := [uri for uri in uris.values() if uri.startswith(("http://", "https://"))]:
-        raise ValueError(f"Dataset bundle files are outside the bucket: {unmapped}")
-    return {key: UPath(uri) for key, uri in uris.items()}
+    return bundle_files(get_dataset(source_ids[0]).assets, keys)
 
 
 def _labelled_bits(tile_ids: list[int], labels: list[UPath]) -> bytes:

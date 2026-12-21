@@ -1,5 +1,9 @@
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 from django.conf import settings
 from fair.stac.inputs import IMAGE_INPUT, SINGLE_CHIPS_ASSET, input_chips_asset
+from fair.utils.data import http_url_to_s3_uri
 from fair.utils.storage import DatasetStoragePaths
 from upath import UPath
 
@@ -10,6 +14,16 @@ def presigned_get_url(key: str) -> str:
         Params={"Bucket": settings.BUCKET_NAME, "Key": key},
         ExpiresIn=settings.PRESIGNED_URL_EXPIRY,
     )
+
+
+def bundle_files(assets: Mapping[str, Any], keys: Sequence[str]) -> dict[str, UPath] | None:
+    """The bucket paths of the STAC assets `keys`, or None when one of them is missing."""
+    if not all(key in assets for key in keys):
+        return None
+    uris = {key: http_url_to_s3_uri(assets[key].href) for key in keys}
+    if unmapped := [uri for uri in uris.values() if uri.startswith(("http://", "https://"))]:
+        raise ValueError(f"Dataset bundle files are outside the bucket: {unmapped}")
+    return {key: UPath(uri) for key, uri in uris.items()}
 
 
 def remove_dir(uri: str) -> None:

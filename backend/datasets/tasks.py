@@ -2,6 +2,7 @@ import asyncio
 import itertools
 import json
 import logging
+import shutil
 import tempfile
 from datetime import timedelta
 from pathlib import Path
@@ -36,9 +37,9 @@ from shared.chips import (
     upload_chips,
     with_tile_size,
 )
-from shared.integrations.stac import DATASETS_COLLECTION, invalidate_stac_cache
+from shared.integrations.stac import DATASETS_COLLECTION, get_dataset, invalidate_stac_cache
 from shared.integrations.zenml import for_user, get_master_client
-from shared.storage import BackendDatasetPaths, StoragePaths
+from shared.storage import BackendDatasetPaths, StoragePaths, bundle_files
 
 from .label_sources import download_labels
 from .models import AOI, Dataset
@@ -55,6 +56,8 @@ from .tile_selection import (
 logger = logging.getLogger(__name__)
 
 OSM_LICENSE = "ODbL-1.0"
+CUSTOM_LABELS_LICENSE = "CC-BY-4.0"
+HF_BUNDLE_ASSETS = ("labels_parquet", "tiles_parquet", "imagery_pmtiles")
 # geomltoolkits starts every tile of a call at once; large calls time out waiting for a connection
 TILE_DOWNLOAD_BATCH = 2000
 # Imagery servers fill places without imagery with nodata, black or white.
@@ -87,6 +90,7 @@ def build_dataset(
     osm_source: Engine = "raw-data",
     labels_url: str | None = None,
     labels_file_uri: str | None = None,
+    labels_license: str | None = None,
     class_property: str = DEFAULT_CLASS_PROPERTY,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
     tile_size: int | None = None,
@@ -136,7 +140,7 @@ def build_dataset(
                     geometry=built.geometry,
                     bbox=built.bbox,
                     geometry_type=cast(Literal["point", "line", "polygon"], geometry_type),
-                    license_id=OSM_LICENSE if osm_tags else None,
+                    license_id=OSM_LICENSE if osm_tags else labels_license or CUSTOM_LABELS_LICENSE,
                     bundle_hrefs={key: str(path) for key, path in bundle.items()},
                     neighbour_rings=neighbour_rings,
                     negative_sample_percent=negative_sample_percent,
@@ -173,6 +177,31 @@ def build_dataset(
     finally:
         if labels_file_uri:
             UPath(labels_file_uri).unlink(missing_ok=True)
+
+
+@task()
+def publish_dataset_to_hf(*, dataset_id: int) -> None:
+    """Publish a built dataset to the Hugging Face Hub as a private repo named after it."""
+    from fair.hf import publish_dataset
+
+    dataset = Dataset.objects.get(id=dataset_id, status=Dataset.Status.BUILT)
+    item = get_dataset(dataset.stac_id)
+    files = bundle_files(item.assets, HF_BUNDLE_ASSETS)
+    if files is None:
+        raise ValueError(f"Dataset {dataset_id} has no {', '.join(HF_BUNDLE_ASSETS)} to publish")
+    with tempfile.TemporaryDirectory(prefix=f"fair-hf-{dataset_id}-") as tmp:
+        bundle = {}
+        for key, source in files.items():
+            bundle[key] = Path(tmp) / key
+            with source.open("rb") as reader, bundle[key].open("wb") as writer:
+                shutil.copyfileobj(reader, writer)
+        url = publish_dataset(
+            item,
+            bundle,
+            f"{settings.HF_DATASET_ORG}/{dataset.stac_id}",
+            token=settings.HF_TOKEN,
+        )
+    logger.info("dataset %s published to %s", dataset_id, url)
 
 
 def _materialize_dataset_assets(

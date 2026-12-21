@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     aws_endpoint_url: AnyHttpUrl | None = None
     presigned_url_expiry: int = 900
 
+    # Hugging Face Hub, where admins can publish built datasets
+    hf_token: SecretStr | None = None
+    hf_dataset_org: str | None = None
+
     # DRF throttles
     user_rate_limit: str = "1000/h"
     anon_rate_limit: str = "100/h"

@@ -79,6 +79,9 @@ AWS_SECRET_ACCESS_KEY = _secret(settings.aws_secret_access_key)
 AWS_ENDPOINT_URL = _str(settings.aws_endpoint_url)
 PRESIGNED_URL_EXPIRY = settings.presigned_url_expiry
 
+HF_TOKEN = _secret(settings.hf_token)
+HF_DATASET_ORG = settings.hf_dataset_org
+
 _S3_CONFIG = Config(signature_version="s3v4")
 if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
     S3_CLIENT = boto3.client(
