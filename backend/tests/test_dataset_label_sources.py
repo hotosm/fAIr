@@ -27,6 +27,20 @@ from shared import public_urls
 AOI_POLYGON = Polygon(
     ((85.5, 27.6), (85.5, 27.61), (85.51, 27.61), (85.51, 27.6), (85.5, 27.6)), srid=4326
 )
+_AOI_BOUNDS = AOI_POLYGON.extent
+
+
+@pytest.fixture(autouse=True)
+def _chips_cover_the_aoi():
+    # The chips here are stand-in paths, so each one is given the AOI's bounds.
+    with patch(
+        "datasets.tasks.chip_bounds", side_effect=lambda chips: {c: _AOI_BOUNDS for c in chips}
+    ):
+        yield
+
+
+def _every_tile(_tms, _zoom, _tile_size, tiles, _local_dir) -> tuple[dict[str, Path], set[str]]:
+    return {f"OAM-{t.x}-{t.y}-{t.z}.tif": Path(f"OAM-{t.x}-{t.y}-{t.z}.tif") for t in tiles}, set()
 
 
 def _square(west: float, south: float, size: float = 0.001) -> dict:
@@ -184,6 +198,9 @@ def test_build_passes_several_class_properties_once_each(mock_task, client, aoi)
         ({"labels_url": None, "osm_tags": {"building": []}}, "osm_tags"),
         ({"labels_url": None, "osm_tags": {" ": ["*"]}}, "osm_tags"),
         ({"labels_url": None, "osm_tags": {"k" * 256: ["*"]}}, "osm_tags"),
+        ({"labels_url": None, "osm_tags": {f"k{n}": ["*"] for n in range(21)}}, "osm_tags"),
+        ({"labels_url": None, "osm_tags": {"building": [f"v{n}" for n in range(51)]}}, "osm_tags"),
+        ({"labels_url": None, "osm_tags": {"building": ["y\u0007es"]}}, "osm_tags"),
         ({"class_property": "geometry"}, "class_property"),
         ({"class_property": "bbox"}, "class_property"),
         ({"class_property": "damage,geometry"}, "class_property"),
@@ -196,6 +213,9 @@ def test_build_passes_several_class_properties_once_each(mock_task, client, aoi)
         "osm-key-without-values",
         "blank-osm-key",
         "long-osm-key",
+        "too-many-osm-keys",
+        "too-many-osm-values",
+        "control-character-in-osm-value",
         "class-property-geometry",
         "class-property-bbox",
         "class-property-list-with-geometry",
@@ -300,9 +320,9 @@ def test_build_rejects_a_geoparquet_upload_over_its_size_cap(
     mock_task.enqueue.assert_not_called()
 
 
-@patch("geomltoolkits.downloader.osm.download_osm_data")
+@patch("datasets.tasks.fetch_osm")
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
 def test_materialize_keeps_the_class_property_of_labels_url_features(
@@ -333,7 +353,7 @@ def test_materialize_keeps_the_class_property_of_labels_url_features(
 
 
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
 def test_materialize_keeps_each_features_own_class_property(
@@ -365,7 +385,7 @@ def test_materialize_keeps_each_features_own_class_property(
 
 
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
 def test_materialize_rejects_labels_without_the_class_property(
@@ -387,7 +407,7 @@ def test_materialize_rejects_labels_without_the_class_property(
 
 
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 def test_materialize_reads_the_uploaded_labels_file(
     mock_upath, mock_download, mock_upload, user, aoi
@@ -407,9 +427,9 @@ def test_materialize_reads_the_uploaded_labels_file(
     assert built.label_classes == [{"name": "class", "classes": ["destroyed"]}]
 
 
-@patch("geomltoolkits.downloader.osm.download_osm_data")
+@patch("datasets.tasks.fetch_osm")
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
     mock_upath, mock_download, mock_upload, mock_osm, user, aoi
@@ -421,22 +441,25 @@ def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
     }
     road = {"osm_id": 2, "osm_type": "way", "tags": {"highway": "residential"}}
 
-    async def osm(**kwargs):
-        return {
-            "features": [
-                _feature(_square(85.502, 27.602), building),
-                _feature(_square(85.504, 27.604), road),
-            ]
-        }
+    def osm(engine, tags, geometry_type, area, target, **kwargs):
+        features = [
+            _feature(_square(85.502, 27.602), building),
+            _feature(_square(85.504, 27.604), road),
+        ]
+        target.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+        return target
 
     mock_osm.side_effect = osm
     labels_file = mock_upath.return_value.__truediv__.return_value
 
     built = _materialize(_dataset_with_aoi(user, aoi), osm_tags={"building": ["*"]})
 
-    assert mock_osm.call_args.kwargs["filters"] == {
-        "tags": {"polygon": {"join_or": {"building": []}}}
-    }
+    engine, tags, geometry_type, area = mock_osm.call_args.args[:4]
+    assert (engine, tags, geometry_type) == ("raw-data", {"building": ["*"]}, "polygon")
+    west, south, east, north = shape(area).bounds
+    tile_width = 360 / 2**19
+    assert west <= 85.5 and east >= 85.51 and south <= 27.6 and north >= 27.61
+    assert east - west < 0.01 + 2 * tile_width and north - south < 0.01 + 2 * tile_width
     written = json.loads(labels_file.write_text.call_args.args[0])
     assert [f["properties"] for f in written["features"]] == [
         {"building": "house", "tags": {"building": "house", "roof:material": "tin"}}
@@ -622,9 +645,9 @@ def test_build_accepts_an_uploaded_geoparquet_labels_file(
 
 
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
-def test_materialize_reads_geoparquet_labels_inside_the_aoi_only(
+def test_materialize_reads_geoparquet_labels_on_the_aoi_tiles_only(
     mock_upath, mock_download, mock_upload, user, aoi, tmp_path
 ):
     frame = gpd.GeoDataFrame(
@@ -641,7 +664,7 @@ def test_materialize_reads_geoparquet_labels_inside_the_aoi_only(
 
 
 @patch("datasets.tasks.upload_chips")
-@patch("datasets.tasks._download_chips", return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")})
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 def test_materialize_writes_a_timestamp_class_as_text(
     mock_upath, mock_download, mock_upload, user, aoi, tmp_path
@@ -662,7 +685,7 @@ def test_materialize_writes_a_timestamp_class_as_text(
 @patch("datasets.tasks.upload_chips")
 @patch(
     "datasets.tasks._download_chips",
-    return_value={"OAM-1-2-19.tif": Path("OAM-1-2-19.tif"), "OAM-1-2-19.tif.aux.xml": Path("x")},
+    side_effect=lambda *args: (_every_tile(*args)[0] | {"OAM-1-2-19.tif.aux.xml": Path("x")}, set()),
 )
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
@@ -692,7 +715,10 @@ def test_materialize_hands_the_downloaded_chips_and_label_properties_to_the_bund
 
     chips_by_input, features, properties, out, quality = write.call_args.args
     assert quality == "lossless"
-    assert chips_by_input == {"image": {"OAM-1-2-19": Path("OAM-1-2-19.tif")}}
+    tiles = mock_download.call_args.args[3]
+    assert chips_by_input == {
+        "image": {f"OAM-{t.x}-{t.y}-{t.z}": Path(f"OAM-{t.x}-{t.y}-{t.z}.tif") for t in tiles}
+    }
     assert (properties, out) == (["damage"], Path("out"))
     assert [f["properties"] for f in features] == [{"damage": "minor"}]
     assert bundle == {"labels_parquet": Path("l")}

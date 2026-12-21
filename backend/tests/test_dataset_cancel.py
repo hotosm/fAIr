@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.gis.geos import Polygon
@@ -138,17 +138,24 @@ def test_a_build_cancelled_while_queued_downloads_nothing(mock_materialize, buil
     assert building.error == "Cancelled"
 
 
+_BUILDING = {
+    "type": "Feature",
+    "properties": {"osm_id": 1, "osm_type": "way", "tags": {"building": "yes"}},
+    "geometry": {"type": "Point", "coordinates": [85.505, 27.605]},
+}
+
+
 @patch("datasets.tasks.UPath", MagicMock())
 @patch("datasets.tasks.upload_chips")
-def test_a_build_cancelled_during_an_aoi_stops_before_its_labels(mock_upload, building):
-    def cancel_while_downloading(*args):
+def test_a_build_cancelled_during_the_download_uploads_nothing(mock_upload, building):
+    def cancel_while_downloading(_tms, _zoom, _tile_size, tiles, _local_dir):
         _cancel(building)
-        return {"OAM-1-2-19.tif": Path("OAM-1-2-19.tif")}
+        return {f"OAM-{t.x}-{t.y}-{t.z}.tif": Path("chip.tif") for t in tiles}, set()
 
-    labels = AsyncMock(return_value={"features": []})
     with (
         patch("datasets.tasks._download_chips", side_effect=cancel_while_downloading),
-        patch("geomltoolkits.downloader.osm.download_osm_data", labels),
+        patch("datasets.tasks._fetch_osm_features", return_value=[_BUILDING]),
+        patch("datasets.tasks.write_bundle") as write,
         pytest.raises(BuildCancelledError),
     ):
         _materialize_dataset_assets(
@@ -164,7 +171,8 @@ def test_a_build_cancelled_during_an_aoi_stops_before_its_labels(mock_upload, bu
             tile_size=None,
         )
 
-    labels.assert_not_called()
+    mock_upload.assert_not_called()
+    write.assert_not_called()
 
 
 @patch("datasets.tasks.for_user")

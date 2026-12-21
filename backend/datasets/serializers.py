@@ -5,6 +5,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from fair.bundle import DEFAULT_IMAGERY_QUALITY, IMAGERY_QUALITIES
 from fair.datasets import DEFAULT_CLASS_PROPERTY
+from fair.osm import ENGINES, check_tags
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
@@ -33,6 +34,7 @@ from .label_sources import (
     labels_max_bytes,
 )
 from .models import AOI, Dataset
+from .tile_selection import DEFAULT_NEGATIVE_SAMPLE_PERCENT, DEFAULT_NEIGHBOUR_RINGS
 
 # https://wiki.openstreetmap.org/wiki/Elements: keys and values are up to 255 characters.
 OSM_TAG_MAX_LENGTH = 255
@@ -91,6 +93,13 @@ class DatasetCreateSerializer(serializers.Serializer):
             "labels_file or labels_url."
         ),
     )
+    osm_source = serializers.ChoiceField(
+        choices=list(ENGINES),
+        required=False,
+        help_text=(
+            "Where osm_tags are read from: raw-data (HOT's Raw Data API, the default) or postpass."
+        ),
+    )
     labels_file = serializers.FileField(
         required=False,
         help_text=(
@@ -138,6 +147,25 @@ class DatasetCreateSerializer(serializers.Serializer):
             "imagery URL already sets tilesize. Without it, chips keep the server's size."
         ),
     )
+    neighbour_rings = serializers.IntegerField(
+        default=DEFAULT_NEIGHBOUR_RINGS,
+        min_value=0,
+        max_value=2,
+        help_text=(
+            "Rings of AOI tiles downloaded around each tile a label intersects "
+            f"(default {DEFAULT_NEIGHBOUR_RINGS})."
+        ),
+    )
+    negative_sample_percent = serializers.IntegerField(
+        default=DEFAULT_NEGATIVE_SAMPLE_PERCENT,
+        min_value=0,
+        max_value=100,
+        help_text=(
+            "Tiles without labels picked at random from the rest of the AOIs, as a percent of the "
+            "number of tiles with labels and their neighbour_rings tiles, rounded up "
+            f"(default {DEFAULT_NEGATIVE_SAMPLE_PERCENT}); 100 downloads every AOI tile."
+        ),
+    )
     keywords = JSONFormListField(child=serializers.CharField(max_length=80), min_length=1)
     label_type = serializers.ChoiceField(choices=["vector", "raster"], default="vector")
     geometry_type = serializers.ChoiceField(
@@ -159,7 +187,11 @@ class DatasetCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 f"OSM keys must be 1 to {OSM_TAG_MAX_LENGTH} characters, got {invalid}"
             )
-        return value
+        try:
+            return check_tags(value)
+        # The worker applies the same check, so a bad tag list is refused here with its reason.
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
 
     def validate_class_property(self, value: str) -> str:
         names = list(dict.fromkeys(name.strip() for name in value.split(",") if name.strip()))
@@ -187,6 +219,10 @@ class DatasetCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"osm_tags": ["Give exactly one of osm_tags, labels_file or labels_url."]}
             )
+        if "osm_source" in attrs and "osm_tags" not in attrs:
+            raise serializers.ValidationError(
+                {"osm_source": ["Give osm_source only with osm_tags."]}
+            )
         if "osm_tags" in attrs and "class_property" in attrs:
             raise serializers.ValidationError(
                 {
@@ -196,6 +232,7 @@ class DatasetCreateSerializer(serializers.Serializer):
                 }
             )
         attrs.setdefault("class_property", DEFAULT_CLASS_PROPERTY)
+        attrs.setdefault("osm_source", "raw-data")
         return imagery_from_shorthand(attrs, "source_imagery")
 
 

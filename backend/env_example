@@ -60,8 +60,10 @@ VALIDATION_ANSWER_RATE_LIMIT=1200/h
 VALIDATION_ANSWER_NETWORK_RATE_LIMIT=12000/h
 VALIDATION_READ_NETWORK_RATE_LIMIT=6000/h
 
-# OSM raw-data API
+# OSM raw-data API and Postpass
 RAW_DATA_API_URL=https://api-prod.raw-data.hotosm.org/v1
+POSTPASS_API_URL=https://postpass.geofabrik.de/api/interpreter
+OSM_FETCH_TIMEOUT=600
 
 # Email (only checked when DEBUG=false)
 EMAIL_HOST=smtp.gmail.com
