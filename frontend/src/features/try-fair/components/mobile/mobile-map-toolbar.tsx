@@ -3,7 +3,6 @@ import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
   CloudDownloadIcon,
-  LoopIcon,
   MapIcon,
 } from "@/components/ui/icons";
 import { HistoryIcon } from "@/components/ui/icons/refresh-icon";
@@ -31,7 +30,6 @@ export const MobileMapToolbar = () => {
     hasPredictions,
     downloadResults,
     mapLargeArea,
-    changeImagery,
     share,
     togglePredictionHistory,
   } = useTryFairActions();
@@ -40,7 +38,6 @@ export const MobileMapToolbar = () => {
 
   const actions: MenuAction[] = [
     { label: "Map an area", Icon: MapIcon, onClick: mapLargeArea },
-    { label: "Change imagery", Icon: LoopIcon, onClick: changeImagery },
     {
       label: "Download result",
       Icon: CloudDownloadIcon,

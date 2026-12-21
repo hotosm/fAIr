@@ -126,6 +126,7 @@ export const TryFairSidebar = ({
   const discardAdvancedSettings = () =>
     setAdvancedSettingsClosings((count) => count + 1);
   const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
+  const modelInputLabel = isAdvancedMode ? "Model input" : "Imagery";
 
   const supportsPolygon = selectedModel
     ? hasPolygonOutput(selectedModel)
@@ -269,11 +270,12 @@ export const TryFairSidebar = ({
         />
       )}
 
-      {isAdvancedMode && modelInput && (
+      {modelInput && (
         <div>
-          <p className="text-dark text-xs mb-2">Model input</p>
+          <p className="text-dark text-xs mb-2">{modelInputLabel}</p>
           <ModelInputRow
             summary={modelInput}
+            label={modelInputLabel}
             onChange={onChangeModelInput}
             disabled={isPredicting}
           />
@@ -394,31 +396,41 @@ export const TryFairSidebar = ({
           >
             {RESOLUTIONS.map(({ value, label, cells }) => {
               const outOfRange = isOutOfRange(value);
+              // aria-disabled, not disabled: a disabled button can't take focus, so keyboard users would never see why.
               return (
-                <button
+                <ToolTip
                   key={value}
-                  type="button"
-                  disabled={isPredicting || outOfRange}
-                  aria-pressed={resolution === value}
-                  onClick={() => onResolutionChange(value)}
-                  className={`flex-1 gap-1 flex text-xs items-center justify-center py-2 rounded-lg ${
+                  content={
                     outOfRange
-                      ? "cursor-not-allowed opacity-40"
-                      : "disabled:cursor-wait"
-                  } ${
-                    resolution === value
-                      ? "bg-secondary border-[#D63F4080] border"
-                      : "bg-off-white border border-transparent"
-                  }`}
+                      ? `Not available: this model reads zoom ${modelZoom.min} to ${modelZoom.max}.`
+                      : null
+                  }
                 >
-                  <GridIcon
-                    cells={cells}
-                    width={16}
-                    height={16}
-                    aria-hidden="true"
-                  />
-                  {label}
-                </button>
+                  <button
+                    type="button"
+                    disabled={isPredicting}
+                    aria-disabled={outOfRange || undefined}
+                    aria-pressed={resolution === value}
+                    onClick={() => {
+                      if (!outOfRange) onResolutionChange(value);
+                    }}
+                    className={`flex-1 gap-1 flex text-xs items-center justify-center py-2 rounded-lg border ${
+                      outOfRange
+                        ? "cursor-not-allowed text-gray-disabled border-gray-border [&_svg]:opacity-40"
+                        : resolution === value
+                          ? "disabled:cursor-wait bg-secondary border-[#D63F4080]"
+                          : "disabled:cursor-wait bg-off-white border-transparent"
+                    }`}
+                  >
+                    <GridIcon
+                      cells={cells}
+                      width={16}
+                      height={16}
+                      aria-hidden="true"
+                    />
+                    {label}
+                  </button>
+                </ToolTip>
               );
             })}
           </div>

@@ -8,7 +8,6 @@ const actions = vi.hoisted(() => ({
   showPredictionHistory: false,
   downloadResults: vi.fn(),
   mapLargeArea: vi.fn(),
-  changeImagery: vi.fn(),
   share: vi.fn(),
   togglePredictionHistory: vi.fn(),
 }));
@@ -35,13 +34,19 @@ describe("MobileMapToolbar", () => {
 
   it.each([
     ["Map an area", "mapLargeArea"],
-    ["Change imagery", "changeImagery"],
     ["Share", "share"],
     ["Prediction history", "togglePredictionHistory"],
   ] as const)("runs %s from the menu", (label, action) => {
     render(<MobileMapToolbar />);
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(actions[action]).toHaveBeenCalledOnce();
+  });
+
+  it("leaves changing the imagery to the sidebar's imagery row", () => {
+    render(<MobileMapToolbar />);
+    expect(
+      screen.queryByRole("button", { name: "Change imagery" }),
+    ).not.toBeInTheDocument();
   });
 
   it("only allows downloading once there are results", () => {

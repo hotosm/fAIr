@@ -33,6 +33,7 @@ import { useImageryMappingModel } from "@/features/try-fair/hooks/use-imagery-ma
 import useScreenSize from "@/hooks/use-screen-size";
 import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
 import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
+import { useOpenPickerOnLanding } from "@/features/try-fair/hooks/use-open-picker-on-landing";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
@@ -719,6 +720,12 @@ export const TryFairPage = ({
           ),
         ].filter((url): url is string => Boolean(url)),
       };
+  useOpenPickerOnLanding(
+    initialProject,
+    mappingMode,
+    openModelPickerDialog,
+    isChooseLocationOpen || isPredicting || isModelPickerDialogOpened,
+  );
   const openModelInput = (aoi: Feature | null = null) => {
     setModelInputArea(aoi);
     setChooseLocation(true);

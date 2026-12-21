@@ -8,14 +8,8 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-actions", () => ({
     hasPredictions: false,
     downloadResults: vi.fn(),
     mapLargeArea: vi.fn(),
-    changeImagery: vi.fn(),
     share: vi.fn(),
   }),
-}));
-
-const params = vi.hoisted(() => ({ mappingMode: "basic" }));
-vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
-  useTryFairParams: () => params,
 }));
 
 describe("StartMappingNavlinks", () => {
@@ -26,18 +20,10 @@ describe("StartMappingNavlinks", () => {
     expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
   });
 
-  it("leaves Change imagery to the Model input row in Advanced", () => {
-    render(<StartMappingNavlinks />);
-    expect(
-      screen.getByRole("button", { name: "Change imagery" }),
-    ).toBeInTheDocument();
-    cleanup();
-
-    params.mappingMode = "advanced";
+  it("leaves changing the imagery to the sidebar's imagery row", () => {
     render(<StartMappingNavlinks />);
     expect(
       screen.queryByRole("button", { name: "Change imagery" }),
     ).not.toBeInTheDocument();
-    params.mappingMode = "basic";
   });
 });

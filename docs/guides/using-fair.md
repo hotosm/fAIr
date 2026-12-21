@@ -20,7 +20,7 @@ Running a model works in the interface today. Creating datasets and training loc
 ## Run a model on your area
 
 1. Open fAIr and select **Start Mapping**.
-2. Pick a model from **Samples**, or choose **Custom setup** to pick your own feature and location. **Change imagery** switches to your imagery.
+2. In **What do you want to map?**, pick a model from **Try samples**, or choose **Setup** to pick your own feature and location. The **Imagery** row in the settings panel switches to your imagery.
 3. Select **Map**. The predictions appear on the map; adjust **Resolution** and **Confidence** to compare results.
 
    Some models also read map data: a damage model grades building footprints. The footprints come from OpenStreetMap by default. To use another source, switch to **Advanced** mode, or open **Map an area**, and select the **Model input** row. It takes one of your finished map requests, a public https link or a GeoJSON file of up to 10 MB.

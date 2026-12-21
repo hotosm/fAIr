@@ -65,14 +65,21 @@ export const ModelInputRow = ({
   summary,
   onChange,
   disabled = false,
+  label,
 }: {
   summary: ModelInputSummary;
   onChange?: () => void;
   disabled?: boolean;
+  /** What the row holds, e.g. "Imagery"; names the button for screen readers. */
+  label?: string;
 }) => (
   <button
     type="button"
     onClick={onChange}
+    aria-label={
+      label &&
+      `Change ${label.toLowerCase()}: ${[summary.title, summary.subtext].filter(Boolean).join(", ")}`
+    }
     disabled={disabled}
     className="w-full flex items-center justify-between gap-3 bg-gray-white border border-gray-border rounded-lg px-3 py-2.5 transition-colors hover:border-grey disabled:cursor-wait"
   >

@@ -170,8 +170,8 @@ describe("Recent imagery", () => {
       screen.getByRole("button", { name: TAB_CHOOSE }),
     ];
     expect(customTabs.map((tab) => tab.textContent)).toEqual([
-      TAB_SAMPLES,
-      TAB_CHOOSE,
+      "Try samples",
+      "Setup",
     ]);
     expect(screen.getByText("Imagery preview")).toBeInTheDocument();
     customView.unmount();
@@ -400,13 +400,14 @@ describe("Sample switching", () => {
     expect(card).not.toHaveTextContent("Imagery Co");
   });
 
-  it("hides Apply only on Samples and ignores the current sample", () => {
-    const { onSelect } = renderSamples();
+  it("hides Apply only on Samples and closes on the current sample without reapplying it", () => {
+    const { onSelect, onClose } = renderSamples();
     expect(
       screen.queryByRole("button", { name: "Apply" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Sample one/ }));
     expect(onSelect).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: TAB_CHOOSE }));
     expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();

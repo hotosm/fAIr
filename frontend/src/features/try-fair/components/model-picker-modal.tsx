@@ -135,8 +135,8 @@ const IMAGERY_KEY = "imagery";
 
 // ─── Tab constants ────────────────────────────────────────────────────────────
 
-export const TAB_SAMPLES = "Samples";
-export const TAB_CHOOSE = "Custom setup";
+export const TAB_SAMPLES = "Try samples";
+export const TAB_CHOOSE = "Setup";
 
 export const ModelPickerContent = ({
   selectedModel,
@@ -308,7 +308,10 @@ export const ModelPickerContent = ({
   };
 
   const handleSelectSample = (model: BaseModelStacItem) => {
-    if (!isImageryModeActive && selectedModel?.id === model.id) return;
+    if (!isImageryModeActive && selectedModel?.id === model.id) {
+      onClose?.();
+      return;
+    }
     if (
       (selectedModel !== null || isImageryModeActive) &&
       shouldShowSwitchWarning()
@@ -536,7 +539,7 @@ export const ModelPickerContent = ({
                     <ChooseImageryIcon />
                   </div>
                   <p className="text-grey max-w-lg text-xs">
-                    Choose an imagery to map{" "}
+                    Choose imagery to map{" "}
                     <span>{activeFeature?.label ?? "buildings"}</span>
                   </p>
                   <Button
