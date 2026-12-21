@@ -278,11 +278,14 @@ class DatasetViewSet(
                     zoom=payload["zoom"],
                     geometry_type=payload["geometry_type"],
                     osm_tags=payload.get("osm_tags"),
+                    osm_source=payload["osm_source"],
                     labels_url=payload.get("labels_url"),
                     labels_file_uri=labels_file_uri,
                     class_property=payload["class_property"],
                     imagery_quality=payload["imagery_quality"],
                     tile_size=payload.get("tile_size"),
+                    neighbour_rings=payload["neighbour_rings"],
+                    negative_sample_percent=payload["negative_sample_percent"],
                 )
         except Exception:
             if labels_file_uri:

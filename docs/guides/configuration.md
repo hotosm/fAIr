@@ -103,11 +103,13 @@ DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool o
 | `DB_POOL_MAX_SIZE`      | no       | `20`     | Pool maximum.                                          |
 | `DB_POOL_TIMEOUT`       | no       | `30`     | Seconds to wait for a free connection.                 |
 
-### OSM raw-data API
+### OSM Raw Data API and Postpass
 
-| Name               | Required | Default                                   | Description            |
-| ------------------ | -------- | ----------------------------------------- | ---------------------- |
-| `RAW_DATA_API_URL` | no       | `https://api-prod.raw-data.hotosm.org/v1` | HOT Raw Data API root. |
+| Name                | Required | Default                                         | Description                                                                         |
+| ------------------- | -------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `RAW_DATA_API_URL`  | no       | `https://api-prod.raw-data.hotosm.org/v1`       | HOT Raw Data API root.                                                              |
+| `POSTPASS_API_URL`  | no       | `https://postpass.geofabrik.de/api/interpreter` | Postpass query endpoint.                                                            |
+| `OSM_FETCH_TIMEOUT` | no       | `600`                                           | Seconds a dataset build waits for the OSM query, retries included, before it fails. |
 
 ### Email
 

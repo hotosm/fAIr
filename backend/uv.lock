@@ -1020,9 +1020,9 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.8.0" },
+    { name = "fair-py-ops", extras = ["bundle", "k8s"], specifier = "==0.8.1" },
     { name = "fsspec", specifier = ">=2026.4.0" },
-    { name = "geomltoolkits", specifier = ">=2.1.0" },
+    { name = "geomltoolkits", specifier = ">=2.1.4" },
     { name = "geopandas", specifier = ">=1.2" },
     { name = "gpxpy", specifier = ">=1.6" },
     { name = "gunicorn", specifier = ">=23.0" },
@@ -1056,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.8.0"
+version = "0.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1069,9 +1069,9 @@ dependencies = [
     { name = "typer" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e4/d4/b0a9faf0900281d12816d434becf44cef5d10c18c1f2b886d3365bcd047a/fair_py_ops-0.8.0.tar.gz", hash = "sha256:73466daaad34f41b3dbcd13b13eb39ac181760c892663efc7954867d7b322d2d", size = 14380069, upload-time = "2026-12-20T14:37:28.677Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/65/dc/be8914b82fefa55a767207dfac33f5f308374bbcb442c61e6b06129abc21/fair_py_ops-0.8.1.tar.gz", hash = "sha256:555a19bb39db2aaccbe6a14286f8d3d5a06070a0d802a813bc85016cd7bfd937", size = 14393407, upload-time = "2026-12-21T14:37:15.758Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/25/f1e4ff9f72587be2bcb2419ed1dd4bcb6e1ab1f711b840f8fd9f65580fb4/fair_py_ops-0.8.0-py3-none-any.whl", hash = "sha256:c5f18b5a1143efb498adfd1c33ab2cbfce5167189e3833706a74d02741040931", size = 126718, upload-time = "2026-12-20T14:37:27.343Z" },
+    { url = "https://files.pythonhosted.org/packages/42/94/c9228b5b4bfe681b27f159f1a51994619529be31d0bc6a0794f153d6feca/fair_py_ops-0.8.1-py3-none-any.whl", hash = "sha256:5a56b8a65028566ed42f9d06cb967bf575db198f230b8b2e6a553f4229b23b43", size = 132910, upload-time = "2026-12-21T14:37:13.732Z" },
 ]
 
 [package.optional-dependencies]
@@ -1321,7 +1321,7 @@ wheels = [
 
 [[package]]
 name = "geomltoolkits"
-version = "2.1.0"
+version = "2.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1332,14 +1332,16 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rasterio" },
     { name = "rich" },
+    { name = "rio-cogeo" },
     { name = "rtree" },
     { name = "scipy" },
     { name = "shapely" },
+    { name = "tenacity" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8e/b2/9af2ca1ad4b8dc90cddfe3a4770b079b550f7bd52f2eae22a69ec16017f0/geomltoolkits-2.1.0.tar.gz", hash = "sha256:a8b52106aa92a991c8eafaca9e6694004fe0191dfaf67de422fcd86a9767afe9", size = 20991, upload-time = "2026-05-05T21:54:49.781Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/9e/97bbe792e093e747c357f018f082ab4a488704d2d6462f4bab1d918a9c2a/geomltoolkits-2.1.4.tar.gz", hash = "sha256:f4b997b041c6a44bc32cd6f0f6dbd396680da0c9fdaa6e7ee6903127d18bed7c", size = 28104, upload-time = "2026-12-21T13:14:18.241Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/a9/d86b9ab5a4312986cd1f177ba448e543110e230a42369426b6cb410aea93/geomltoolkits-2.1.0-py3-none-any.whl", hash = "sha256:a5c78ce4a39693604aaeb828c877a55ac1d3938cd9ecdbc71d3852b2f248e95f", size = 30157, upload-time = "2026-05-05T21:54:48.559Z" },
+    { url = "https://files.pythonhosted.org/packages/55/a6/41e4cfa9e3c3eb489dafd794b84a6ecfb8adaf8c4eeae5fd830cbeebf8e3/geomltoolkits-2.1.4-py3-none-any.whl", hash = "sha256:45ba2a80e1accd2a401c7c60bc7a88962d6a6a59d6d106b28eb8f712ea3d1f67", size = 37885, upload-time = "2026-12-21T13:14:17.438Z" },
 ]
 
 [[package]]
@@ -2140,6 +2142,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/af/81/bf76610e755643d454fe1eb52fd6aae99d2e7d472a4a4cd119fa11a7a653/mlflow_tracing-3.17.2.tar.gz", hash = "sha256:35da9f6cc450feae7173941d0d119391f6fe3a41973c0a28ae4a021e6e285c99", size = 1688723, upload-time = "2026-10-21T02:07:48.333Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/db/6b/ebac062a2c6619c16feaafba349b07c1f03ce6b0b0f6d3af79d936a17380/mlflow_tracing-3.17.2-py3-none-any.whl", hash = "sha256:1502aa892144cbe93b0c2a706b9564011be92903bbb343d19038dcd322ae5e7c", size = 1981686, upload-time = "2026-10-21T02:07:46.027Z" },
+]
+
+[[package]]
+name = "morecantile"
+version = "7.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "attrs" },
+    { name = "click" },
+    { name = "pydantic" },
+    { name = "pyproj" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ef/46/20ec1fad75ed4fc4b20c86550507f868366154040e6db1d5dd9ca6538b6f/morecantile-7.1.0.tar.gz", hash = "sha256:7faf41f8b3c364a322fe96d44f43b6ba55dc0ba7454222cebc3b695ffec4bc97", size = 43148, upload-time = "2026-09-16T15:47:55.806Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a7/01/90cb898ee87d0a5c89c60a6a95978c70bceab4180abc8855de9771df09e1/morecantile-7.1.0-py3-none-any.whl", hash = "sha256:1a6fd28a22467a6ec3fef1dfc4659d892a48a3c7e5e4acdceff68c6cc7956b0b", size = 50901, upload-time = "2026-09-16T15:47:54.369Z" },
 ]
 
 [[package]]
@@ -3520,6 +3537,21 @@ wheels = [
 ]
 
 [[package]]
+name = "rio-cogeo"
+version = "7.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "morecantile" },
+    { name = "pydantic" },
+    { name = "rasterio" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/41/f6/01e89bf4b661e6daf364da012c7d525ac73566c62b3fa81328e178ca0d82/rio_cogeo-7.0.4.tar.gz", hash = "sha256:af59e7c85a4d3db608e18fec1e3d881817ca85b262dd34fee63183db83c318be", size = 19302, upload-time = "2026-10-09T15:24:19.578Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/80/8e/339bdd8865bcbbdb1a25a3c05255ba6d05dd10c8963bb706e40baf4d6b95/rio_cogeo-7.0.4-py3-none-any.whl", hash = "sha256:ea23c1a1aedb9a98b18f9efebaefc21d89eb6bbc4457179c14352007e1c8cae9", size = 21855, upload-time = "2026-10-09T15:24:18.383Z" },
+]
+
+[[package]]
 name = "rpds-py"
 version = "0.30.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4003,11 +4035,11 @@ wheels = [
 
 [[package]]
 name = "tenacity"
-version = "9.1.4"
+version = "9.2.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/47/c6/ee486fd809e357697ee8a44d3d69222b344920433d3b6666ccd9b374630c/tenacity-9.1.4.tar.gz", hash = "sha256:adb31d4c263f2bd041081ab33b498309a57c77f9acf2db65aadf0898179cf93a", size = 49413, upload-time = "2026-02-07T10:45:33.841Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/9e/497c1c8ebe5a5b5d1d4a7511aea22c0bb1a97e3170d98abdef0e1b34265a/tenacity-9.2.1.tar.gz", hash = "sha256:a606b5c808d0cded4a359d5b9932d867ff2a6a6b64d37350260fd01bbdf83839", size = 58261, upload-time = "2026-10-07T12:13:01.633Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl", hash = "sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55", size = 28926, upload-time = "2026-02-07T10:45:32.24Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/26/1ff2b0721ac66a3ec5b1402b333110b352ab0a8724052ac279a7b82d40c4/tenacity-9.2.1-py3-none-any.whl", hash = "sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e", size = 32310, upload-time = "2026-10-07T12:13:00.102Z" },
 ]
 
 [[package]]

@@ -35,6 +35,8 @@ API_BASE_URL = str(settings.api_base_url).rstrip("/")
 HOSTNAME = settings.hostname
 
 RAW_DATA_API_URL = str(settings.raw_data_api_url)
+POSTPASS_API_URL = str(settings.postpass_api_url)
+OSM_FETCH_TIMEOUT = settings.osm_fetch_timeout
 
 AUTH_PROVIDER = settings.auth_provider.value
 
