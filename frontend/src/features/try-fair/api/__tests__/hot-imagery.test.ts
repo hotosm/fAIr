@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getImageryEvents,
   getImageryPredictionTileUrl,
+  getImageryTileJSONUrl,
+  getImageryTileUrl,
+  transformImageryRequest,
   imageryItemKey,
   parseImageryItemKey,
   searchImageryByEvent,
@@ -46,7 +49,81 @@ describe("imagery item keys", () => {
   });
 });
 
+describe("tile addresses", () => {
+  const cdn = (url: string) => transformImageryRequest(url).url;
+
+  it("sends the map's tiles to the cached host the dialog preview uses", () => {
+    // The tile URL the catalog's TileJSON lists for a dialog-picked image.
+    const fromTileJSON =
+      "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6a9f/tiles/WebMercatorQuad/19/154171/255395?assets=visual&tilesize=256";
+    const preview = getImageryTileUrl("6a9f", "visual", "openaerialmap")
+      .replace("{z}", "19")
+      .replace("{x}", "154171")
+      .replace("{y}", "255395");
+    expect(cdn(fromTileJSON)).toBe(preview);
+    expect(preview).toMatch(/^https:\/\/tiles\.imagery\.hotosm\.org\//);
+  });
+
+  it("makes the black border transparent on a sample's pinned imagery", () => {
+    expect(
+      cdn(
+        "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6a9f/WebMercatorQuad/tilejson.json?assets=visual&tilesize=256",
+      ),
+    ).toBe(
+      "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/6a9f/WebMercatorQuad/tilejson.json?assets=visual&tilesize=256&nodata=0",
+    );
+  });
+
+  it("keeps the imagery that Map an area sends to the model unchanged", () => {
+    expect(
+      getImageryTileJSONUrl("6a9f", "visual", "openaerialmap"),
+    ).not.toContain("nodata");
+  });
+
+  it("keeps the other query parameters exactly as written", () => {
+    expect(
+      cdn(
+        "https://api.imagery.hotosm.org/raster/collections/c/items/i/tiles/WebMercatorQuad/1/2/3?assets=visual&rescale=0,255",
+      ),
+    ).toBe(
+      "https://tiles.imagery.hotosm.org/raster/collections/c/items/i/tiles/WebMercatorQuad/1/2/3?assets=visual&rescale=0,255&nodata=0",
+    );
+  });
+
+  it("leaves other servers and an explicit nodata alone", () => {
+    const other = "https://tiles.example.org/19/1/2.png";
+    expect(cdn(other)).toBe(other);
+    expect(
+      cdn(
+        "https://api.imagery.hotosm.org/raster/collections/c/items/i/tiles/WebMercatorQuad/1/2/3?assets=visual&nodata=255",
+      ),
+    ).toBe(
+      "https://tiles.imagery.hotosm.org/raster/collections/c/items/i/tiles/WebMercatorQuad/1/2/3?assets=visual&nodata=255",
+    );
+  });
+});
+
 describe("toImageryItem", () => {
+  it("takes the bbox from the footprint, not a catalog bbox with swapped latitudes", () => {
+    const item = toImageryItem({
+      ...vantorFeature,
+      bbox: [-13.2991565, 8.5004312, -13.1252206, 8.3971738],
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-13.2996, 8.3972],
+            [-13.1247, 8.3972],
+            [-13.1247, 8.5004],
+            [-13.2996, 8.5004],
+            [-13.2996, 8.3972],
+          ],
+        ],
+      },
+    });
+    expect(item.bbox).toEqual([-13.2996, 8.3972, -13.1247, 8.5004]);
+  });
+
   it("reads NOAA's event and dates it by its datetime", () => {
     const item = toImageryItem({
       ...vantorFeature,

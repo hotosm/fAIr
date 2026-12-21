@@ -12,7 +12,10 @@ import { TryFairSidebar } from "@/features/try-fair/components/try-fair-sidebar"
 import { ModelPickerContent } from "@/features/try-fair/components/model-picker-modal";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
+import {
+  useDefaultSampleInLink,
+  useTryFairParams,
+} from "@/features/try-fair/hooks/use-try-fair-params";
 import {
   useStacBaseModels,
   useStacLocalModels,
@@ -245,7 +248,16 @@ export const TryFairPage = ({
     categoriesFailed,
     area,
     setArea,
+    isDefaultModel,
   } = useTryFairParams();
+
+  useDefaultSampleInLink({
+    isDefaultModel,
+    mode,
+    loading: linkedModelLoading,
+    sampleId: selectedModel?.id ?? null,
+    setModelId,
+  });
 
   useEffect(() => {
     if (categoriesFailed) {
@@ -881,7 +893,12 @@ export const TryFairPage = ({
           !modelForMapping &&
           models.length === 0
         ? "no-samples"
-        : null;
+        : !modelForMapping &&
+            modelsReady &&
+            !modelsLoading &&
+            !localModelLoading
+          ? "no-model-chosen"
+          : null;
 
   const isMapButtonDisabled =
     nothingChosen ||
@@ -1223,6 +1240,7 @@ export const TryFairPage = ({
           }}
           recentImageries={recentImageries}
           onClearRecentImageries={clearRecentImageries}
+          hasProgress={Boolean(predictions)}
           onApplyRecentImagery={(entry) => {
             setStagedImagery(null);
             handleApplyRecentImagery(entry);

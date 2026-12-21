@@ -185,6 +185,32 @@ describe("Recent imagery", () => {
     expect(screen.getByText("No samples available")).toBeInTheDocument();
   });
 
+  it("offers recent imagery in Setup before any imagery is chosen", () => {
+    tryFairParams.mode = ModelType.DEMO;
+    useStartMappingStore.setState({
+      currentModelType: ModelType.DEMO,
+      selectedImagery: null,
+    });
+    const onApplyRecentImagery = vi.fn();
+    render(
+      <ModelPickerContent
+        selectedModel={sample}
+        models={[sample]}
+        onSelect={vi.fn()}
+        recentImageries={[entry]}
+        onApplyRecentImagery={onApplyRecentImagery}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: TAB_CHOOSE }));
+    expect(screen.getByText(/Choose imagery to map/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recent" }));
+    fireEvent.click(screen.getByRole("button", { name: /Test imagery/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onApplyRecentImagery).toHaveBeenCalledWith(entry);
+  });
+
   it("replaces an unapplied recent choice with the newer browser selection", () => {
     const onApplyRecentImagery = vi.fn();
     const onApplyStagedImagery = vi.fn();
@@ -353,7 +379,10 @@ describe("Recent imagery", () => {
 });
 
 describe("Sample switching", () => {
-  function renderSamples(selectedModel: BaseModelStacItem | null = sample) {
+  function renderSamples(
+    selectedModel: BaseModelStacItem | null = sample,
+    { hasProgress = true } = {},
+  ) {
     tryFairParams.mode = ModelType.DEMO;
     useStartMappingStore.setState({
       currentModelType: ModelType.DEMO,
@@ -368,6 +397,7 @@ describe("Sample switching", () => {
         onSelect={onSelect}
         onClose={onClose}
         onClearRecentImageries={vi.fn()}
+        hasProgress={hasProgress}
       />,
     );
     return { ...view, onSelect, onClose };
@@ -450,6 +480,13 @@ describe("Sample switching", () => {
     const second = renderSamples();
     fireEvent.click(screen.getByRole("button", { name: /Sample two/ }));
     expect(second.onSelect).toHaveBeenCalledWith(otherSample);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("switches without warning when there are no predictions to clear", () => {
+    const { onSelect } = renderSamples(sample, { hasProgress: false });
+    fireEvent.click(screen.getByRole("button", { name: /Sample two/ }));
+    expect(onSelect).toHaveBeenCalledWith(otherSample);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

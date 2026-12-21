@@ -15,7 +15,7 @@ import {
   useStacBaseModels,
   useStacLocalModels,
 } from "@/features/try-fair/hooks/use-base-models";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   useGetAPIBaseModelById,
   useGetAPILocalModelById,
@@ -41,7 +41,6 @@ const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
 
 /** Default values for all Try fAIr parameters. */
 export const TRY_FAIR_PARAM_DEFAULTS = {
-  model: "dinov3s-buildings",
   output: TryFairMapOutputType.POLYGON,
   resolution: TryFairResolution.MID,
   confidence: 0.7,
@@ -228,11 +227,12 @@ export const useTryFairParams = () => {
   const categoryDefault = categories.data?.results.find(
     (category) => category.slug === TRY_FAIR_PARAM_DEFAULTS.feature,
   )?.default_model;
-  const defaultModelId = categoriesPending
-    ? null
-    : categoryDefault && models.some((model) => model.id === categoryDefault)
+  const defaultModelId =
+    !categoriesPending &&
+    categoryDefault &&
+    models.some((model) => model.id === categoryDefault)
       ? categoryDefault
-      : TRY_FAIR_PARAM_DEFAULTS.model;
+      : null;
   const modelId = params.model ?? defaultModelId;
 
   const pinnedModel = getSelectedModel(models, modelId);
@@ -263,8 +263,7 @@ export const useTryFairParams = () => {
       (stacBaseLoading || stacLocalLoading)) ||
     (!params.model && categoriesPending);
   const linkedModelProblem = () => {
-    // A default model id that isn't on this server isn't the link's fault.
-    if (!needsSelectedModel || !params.model) return null;
+    if (!needsSelectedModel) return null;
     if (baseLookup.isLoadingError || localLookup.isLoadingError) {
       return "failed";
     }
@@ -386,6 +385,8 @@ export const useTryFairParams = () => {
       mappingMode,
     },
     modelId,
+    /** The link names no model, so the page shows the default sample. */
+    isDefaultModel: !params.model,
     selectedModelId:
       params.selectedModelId ??
       (mappingMode === "advanced" ? params.model : null),
@@ -486,4 +487,25 @@ export const useTryFairParams = () => {
       categories.errorUpdateCount > 0 && categories.data === undefined,
     resetParameters,
   };
+};
+
+/** Writes the default sample into the link, so a copied link keeps showing it. */
+export const useDefaultSampleInLink = ({
+  isDefaultModel,
+  mode,
+  loading,
+  sampleId,
+  setModelId,
+}: {
+  isDefaultModel: boolean;
+  mode: ModelType;
+  loading: boolean;
+  sampleId: string | null;
+  setModelId: (id: string) => void;
+}) => {
+  const id =
+    isDefaultModel && mode === ModelType.DEMO && !loading ? sampleId : null;
+  useEffect(() => {
+    if (id) setModelId(id);
+  }, [id, setModelId]);
 };

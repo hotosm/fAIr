@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { TryFairSidebar } from "@/features/try-fair/components/try-fair-sidebar";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
@@ -69,9 +70,11 @@ vi.mock("@/components/ui/dialog", () => ({
 const renderSidebar = ({
   selectedModel = null,
   paramValues = {},
+  mapUnavailableReason = null,
 }: {
   selectedModel?: BaseModelStacItem | null;
   paramValues?: Record<string, number>;
+  mapUnavailableReason?: MapUnavailableReason | null;
 } = {}) => {
   const onApplyAdvancedSettings = vi.fn();
   const onParamChange = vi.fn();
@@ -125,6 +128,7 @@ const renderSidebar = ({
         thumbnails: [],
       }}
       onChangeModelInput={onChangeModelInput}
+      mapUnavailableReason={mapUnavailableReason}
     />
   );
   const { rerender } = render(sidebar(false));
@@ -142,6 +146,13 @@ const typeZoom = (zoom: string) =>
 
 describe("TryFairSidebar Advanced Settings", () => {
   afterEach(cleanup);
+
+  it("asks for a model when none is chosen", () => {
+    renderSidebar({ mapUnavailableReason: "no-model-chosen" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Choose a model to start mapping.",
+    );
+  });
 
   it("lists the try-now stages only while mapping", () => {
     const { setPredicting } = renderSidebar();

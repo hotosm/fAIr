@@ -23,7 +23,18 @@ describe("useOAMItem", () => {
     const mockRawStacItem = {
       id: "oam-123",
       bbox: [10, 20, 30, 40],
-      geometry: { type: "Polygon", coordinates: [] },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [10, 20],
+            [30, 20],
+            [30, 40],
+            [10, 40],
+            [10, 20],
+          ],
+        ],
+      },
       assets: {
         visual: { href: "https://example.com/visual.tif" },
         thumbnail: { href: "https://example.com/thumb.png" },
@@ -50,7 +61,18 @@ describe("useOAMItem", () => {
     expect(result.current.item).toEqual({
       id: "oam-123",
       bbox: [10, 20, 30, 40],
-      geometry: { type: "Polygon", coordinates: [] },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [10, 20],
+            [30, 20],
+            [30, 40],
+            [10, 40],
+            [10, 20],
+          ],
+        ],
+      },
       title: "Test Imagery",
       provider: "HOT OSM",
       gsd: 0.3,

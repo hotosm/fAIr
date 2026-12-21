@@ -417,7 +417,7 @@ class LocalModelViewSet(StacExpandMixin, ModelMetadataMixin, viewsets.ReadOnlyMo
         "stac_item_id",
     ]
     search_fields = ["name"]
-    ordering_fields = ["created_at", "last_modified", "star_count"]
+    ordering_fields = ["created_at", "last_modified", "star_count", "total_runs"]
 
     def get_queryset(self):
         qs = LocalModel.objects.select_related("base_model").all().annotate(run_count=Count("runs"))
@@ -549,7 +549,7 @@ class BaseModelViewSet(
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["status", "visibility", "category", "is_pinned", "user", "stac_item_id"]
     search_fields = ["name"]
-    ordering_fields = ["created_at", "last_modified", "star_count"]
+    ordering_fields = ["created_at", "last_modified", "star_count", "total_runs"]
 
     def get_queryset(self):
         qs = BaseModel.objects.all()
@@ -608,7 +608,6 @@ class BaseModelViewSet(
             model.status = BaseModel.Status.ARCHIVED
             model.is_pinned = False
             model.save(update_fields=["status", "is_pinned", "last_modified"])
-            Category.objects.filter(default_model=model).update(default_model=None)
             if model.stac_item_id:
                 # Unvalidated: an item registered under older validator rules must still retire.
                 patch_item(
@@ -753,7 +752,17 @@ class ArtifactPresignView(APIView):
     retrieve=extend_schema(description="Retrieve one category by slug."),
     create=extend_schema(description="Create a category (admin only)."),
     update=extend_schema(description="Update a category (admin only)."),
-    partial_update=extend_schema(description="Partially update a category (admin only)."),
+    partial_update=extend_schema(
+        description="Partially update a category (admin only). `default_model` takes the STAC "
+        "item id of an active public sample in this category, or null to clear it.",
+        examples=[
+            OpenApiExample(
+                "Set the default model",
+                value={"default_model": "dinov3s-buildings"},
+                request_only=True,
+            )
+        ],
+    ),
     destroy=extend_schema(description="Delete a category (admin); blocked if a model uses it."),
 )
 class CategoryViewSet(viewsets.ModelViewSet):

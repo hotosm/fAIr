@@ -17,7 +17,14 @@ import {
   Map as MapLibreMap,
   PointLike,
 } from "maplibre-gl";
-import { FetchSource, PMTiles, Protocol } from "pmtiles";
+import {
+  EtagMismatch,
+  FetchSource,
+  PMTiles,
+  Protocol,
+  type RangeResponse,
+  type Source,
+} from "pmtiles";
 import { BBOX } from "@/types";
 import {
   HOT_IMAGERY_DENSITY_PMTILES_URL,
@@ -38,6 +45,8 @@ const SOURCES = {
   cell: "modal-selected-cell",
   imagery: "modal-oam-selected",
 } as const;
+
+export const COVERAGE_SOURCE_ID = SOURCES.density;
 
 const LAYERS = {
   basemap: "modal-basemap-layer",
@@ -95,6 +104,37 @@ type DensityCellProps = {
 
 // ── Map creation ──────────────────────────────────────────────────────────────
 
+/** Reads each byte range of the coverage archive once per page session. */
+export class SessionCachedSource implements Source {
+  private readonly ranges = new Map<string, Promise<RangeResponse>>();
+
+  constructor(private readonly source: Source) {}
+
+  getKey = () => this.source.getKey();
+
+  getBytes = (
+    offset: number,
+    length: number,
+    _signal?: AbortSignal,
+    etag?: string,
+  ) => {
+    const key = `${offset}:${length}:${etag ?? ""}`;
+    let range = this.ranges.get(key);
+    if (!range) {
+      // Not cancelled with the tile that asked first, so a later tile can still use it.
+      range = this.source.getBytes(offset, length, undefined, etag);
+      this.ranges.set(key, range);
+      // A failed read is forgotten so the next tile reads it again; a re-uploaded file (EtagMismatch) drops every range.
+      range.catch((error) =>
+        error instanceof EtagMismatch
+          ? this.ranges.clear()
+          : this.ranges.delete(key),
+      );
+    }
+    return range;
+  };
+}
+
 // Register the pmtiles:// scheme handler exactly once for the app lifetime.
 // A single Protocol.tile serves the archive; it is pre-added only to pin
 // no-cache so a re-uploaded file doesn't error on a stale If-Range
@@ -107,7 +147,7 @@ const registerPmtilesProtocol = () => {
   const protocol = new Protocol();
   const src = new FetchSource(HOT_IMAGERY_DENSITY_PMTILES_URL);
   src.chromeWindowsNoCache = true;
-  protocol.add(new PMTiles(src));
+  protocol.add(new PMTiles(new SessionCachedSource(src)));
   addProtocol("pmtiles", protocol.tile);
   pmtilesProtocolRegistered = true;
 };

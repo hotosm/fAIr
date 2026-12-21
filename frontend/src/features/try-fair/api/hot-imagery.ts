@@ -1,3 +1,4 @@
+import bbox from "@turf/bbox";
 import axios from "axios";
 import { BBOX } from "@/types";
 import {
@@ -87,7 +88,8 @@ export const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
       : (Object.keys(assets)[0] ?? "visual");
   return {
     id: feature.id,
-    bbox: feature.bbox,
+    // A catalog bbox can be invalid (south above north), which /search rejects with a 400.
+    bbox: bbox(feature.geometry) as BBOX,
     geometry: feature.geometry,
     title: properties.title ?? "Untitled Image",
     provider:
@@ -142,7 +144,18 @@ export const getImageryTileUrl = (
 ): string =>
   // Note: no `@1x` scale suffix — this titiler rejects it with a 422
   // (it parses `{y}@1x` as the y coordinate). Plain {z}/{x}/{y} is correct.
-  `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&nodata=0`;
+  `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&tilesize=256&nodata=0`;
+
+// A TileJSON lists its tiles on this host, which has no CDN in front of it.
+const UNCACHED_RASTER_API_URL = "https://api.imagery.hotosm.org/raster/";
+
+/** MapLibre `transformRequest`: HOT imagery goes through the CDN host, with nodata=0 for transparent borders. */
+export const transformImageryRequest = (url: string): { url: string } => {
+  if (!url.startsWith(UNCACHED_RASTER_API_URL)) return { url };
+  const cached = `${HOT_IMAGERY_RASTER_API_URL}/${url.slice(UNCACHED_RASTER_API_URL.length)}`;
+  if (new URL(cached).searchParams.has("nodata")) return { url: cached };
+  return { url: `${cached}${cached.includes("?") ? "&" : "?"}nodata=0` };
+};
 
 export const getImageryPredictionTileUrl = (
   itemId: string,

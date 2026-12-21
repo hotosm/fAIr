@@ -97,6 +97,52 @@ describe("useImageryMappingModel", () => {
     expect(result.current.mappingModelId).toBe("bogota-trees");
   });
 
+  it("in Advanced mode, selects no model, and reports none missing, when the default isn't a sample", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: { results: [{ slug: "trees", default_model: "bogota-trees" }] },
+      isPending: false,
+      errorUpdateCount: 0,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+        allowUnpinned: true,
+      }),
+    );
+    expect(result.current.mappingModelId).toBeNull();
+    expect(result.current.hasNoModelsForFeature).toBe(false);
+  });
+
+  it("in Advanced mode, selects no model while failed categories refetch", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    (useGetFeaturesToMap as any).mockReturnValue({
+      data: undefined,
+      isPending: true,
+      errorUpdateCount: 1,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+        allowUnpinned: true,
+      }),
+    );
+    expect(result.current.mappingModelId).toBeNull();
+    expect(result.current.modelsReady).toBe(true);
+  });
+
   it("falls back to the first pinned model when the default isn't pinned", () => {
     useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
     (useGetAPIBaseModels as any).mockReturnValue({
@@ -138,6 +184,25 @@ describe("useImageryMappingModel", () => {
     );
     expect(result.current.mappingModelId).toBe("freetown-trees");
     expect(result.current.modelsReady).toBe(true);
+  });
+
+  it("reports a missing model when the picked one is nowhere to be found", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+        selectedModelId: "gone-trees",
+        allowUnpinned: true,
+      }),
+    );
+    expect(result.current.mappingModelId).toBeNull();
+    expect(result.current.hasNoModelsForFeature).toBe(true);
   });
 
   it("waits for the categories before choosing a model", () => {

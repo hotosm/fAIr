@@ -120,10 +120,14 @@ export const TryFairMap = ({
     }
 
     map.resize();
+    // A flight to another place takes seconds and passes through a world view; jump there.
+    const isInView = map
+      .getBounds()
+      .contains([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
     map.fitBounds([bbox[0], bbox[1], bbox[2], bbox[3]], {
       padding: mapFitPadding(isSmallViewport),
       essential: true,
-      ...FLY_TO_OPTIONS,
+      ...(isInView ? FLY_TO_OPTIONS : { duration: 0 }),
     });
   }, [map, canFitToBounds, isSmallViewport]);
 
@@ -309,16 +313,19 @@ export const TryFairMap = ({
               hasActivePrediction={hasPredictions}
               hasTileServiceLayer={tileServiceValid}
               predictionLayerIds={PREDICTION_LAYER_IDS}
-              className="border-b border-[#E4E4E4] border-t-0 border-x-0 rounded-t-[4px] rounded-b-none"
+              className="border-[#E4E4E4] md:border-b md:rounded-b-none lg:border-b-0 lg:rounded-b-[4px]"
             />
 
-            <TryFairDownloadButton
-              predictions={predictions}
-              outputType={outputType}
-              predictionBBox={predictionBBox}
-              predictionGridZoom={predictionGridZoom}
-              className="border-0 rounded-b-[4px] rounded-t-none"
-            />
+            {/* Phones download from the map menu, and from lg the header has the button. */}
+            <div className="hidden md:block lg:hidden">
+              <TryFairDownloadButton
+                predictions={predictions}
+                outputType={outputType}
+                predictionBBox={predictionBBox}
+                predictionGridZoom={predictionGridZoom}
+                className="border-0 rounded-b-[4px] rounded-t-none"
+              />
+            </div>
           </div>
 
           {onHelp && (

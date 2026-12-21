@@ -168,8 +168,8 @@ class CategoryForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.fields["default_model"].queryset = BaseModel.objects.filter(
-            category_id=self.instance.slug
+        self.fields["default_model"].queryset = Category.default_model_candidates(
+            self.instance.slug
         )
 
 

@@ -27,7 +27,8 @@ type UseImageryMappingModelOptions = {
  *
  * Imagery mode: if the user has explicitly selected a model via the advanced
  * picker (selectedModelId), that model is used; otherwise the category's
- * default model when pinned, else the first compatible pinned model.
+ * default model when it is a sample. Basic mode, which has no model picker,
+ * then falls back to the first sample; Advanced mode leaves the choice to the user.
  * Demo mode: uses the model selected from the STAC catalogue.
  */
 export const useImageryMappingModel = ({
@@ -56,7 +57,7 @@ export const useImageryMappingModel = ({
   const firstPinned = categoriesPending
     ? undefined
     : (pinnedModels.find((model) => model.stac_item_id === defaultModelId) ??
-      pinnedModels[0]);
+      (allowUnpinned ? undefined : pinnedModels[0]));
   const pinnedModel =
     (selectedModelId
       ? pinnedModels.find((model) => model.stac_item_id === selectedModelId)
@@ -92,7 +93,12 @@ export const useImageryMappingModel = ({
   const mappingModelId = isImageryMode
     ? (imageryModel?.stac_item_id ?? null)
     : (selectedModel?.id ?? null);
-  const hasNoModelsForFeature = isImageryMode && modelsReady && !imageryModel;
+  // Advanced with samples but no pick is not a missing model: the user picks one.
+  const hasNoModelsForFeature =
+    isImageryMode &&
+    modelsReady &&
+    !imageryModel &&
+    (Boolean(selectedModelId) || pinnedModels.length === 0);
   const inferenceParams = useMemo(
     () => (modelForMapping ? getInferenceParams(modelForMapping) : []),
     [modelForMapping],

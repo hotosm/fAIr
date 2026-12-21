@@ -253,6 +253,12 @@ export const TryFairSidebar = ({
         </ol>
       )}
 
+      {mapUnavailableReason === "no-model-chosen" && (
+        <p role="status" className="text-xs text-grey">
+          Choose a model to start mapping.
+        </p>
+      )}
+
       {mapUnavailableReason === "no-model-for-feature" && (
         <MapUnavailableNotice
           featureLabel={featureLabel}

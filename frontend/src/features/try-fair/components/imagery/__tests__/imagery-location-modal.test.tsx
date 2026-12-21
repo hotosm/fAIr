@@ -5,6 +5,8 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  renderHook,
+  act,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +17,7 @@ import {
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import { TileServiceType } from "@/enums";
 import { showErrorToast } from "@/utils";
+import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import {
   searchImagery,
   getImageryEvents,
@@ -232,6 +235,9 @@ describe.each([false, true])(
 
     afterEach(() => {
       cleanup();
+      const recent = renderHook(() => useRecentImageries());
+      act(() => recent.result.current.clearRecentImageries());
+      recent.unmount();
     });
 
     it("should not render content when isOpened is false", () => {
@@ -515,7 +521,7 @@ describe.each([false, true])(
       expect(getImageryEvents).not.toHaveBeenCalled();
     });
 
-    it("says so when an event's images fail to load", async () => {
+    it("says so in the list when an event's images fail to load", async () => {
       const failure = new Error("catalog down");
       vi.mocked(searchImageryByEvent).mockRejectedValue(failure);
       render(
@@ -528,15 +534,13 @@ describe.each([false, true])(
       fireEvent.click(
         await screen.findByRole("button", { name: nepalEvent.title }),
       );
-      await waitFor(() =>
-        expect(showErrorToast).toHaveBeenCalledWith(
-          failure,
-          "Couldn't load this event's images. Select the event again.",
-        ),
-      );
+      expect(
+        await screen.findByText("Couldn't load the imagery for this event."),
+      ).toBeInTheDocument();
+      expect(showErrorToast).not.toHaveBeenCalled();
     });
 
-    it("says so when an area's images fail to load", async () => {
+    it("says so in the list when an area's images fail to load, and retries", async () => {
       const failure = new Error("catalog down");
       vi.mocked(searchImagery).mockRejectedValue(failure);
       render(
@@ -547,12 +551,22 @@ describe.each([false, true])(
         />,
       );
       fireEvent.click(screen.getByText("Select Cell"));
-      await waitFor(() =>
-        expect(showErrorToast).toHaveBeenCalledWith(
-          failure,
-          "Couldn't load this area's images. Select the area again.",
-        ),
-      );
+      expect(
+        await screen.findByText("Couldn't load the imagery in this area."),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("No imagery available in this area."),
+      ).toBeNull();
+      expect(showErrorToast).not.toHaveBeenCalled();
+
+      vi.mocked(searchImagery).mockResolvedValue([]);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(
+        await screen.findByText("No imagery available in this area."),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Couldn't load the imagery in this area."),
+      ).toBeNull();
     });
 
     describe("walking the input tabs", () => {
@@ -1002,6 +1016,9 @@ describe.each([false, true])(
       ).not.toBeInTheDocument();
       expect(screen.getByText("building=*")).toBeInTheDocument();
       expect(screen.getByText("Preview")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("radiogroup", { name: "Imagery source" }),
+      ).toBeNull();
 
       fireEvent.click(screen.getByRole("radio", { name: "File or link" }));
       fireEvent.change(screen.getByPlaceholderText("https://"), {
@@ -1174,6 +1191,100 @@ describe.each([false, true])(
         );
       },
     );
+
+    it("applies imagery picked from Recent", () => {
+      const used: ImagerySelection = {
+        source: ImagerySource.CUSTOM,
+        tileUrl: "https://example.org/used/{z}/{x}/{y}.png",
+        tileServiceType: TileServiceType.XYZ,
+        bounds: null,
+      };
+      const recent = renderHook(() => useRecentImageries());
+      act(() =>
+        recent.result.current.addRecentImagery({
+          id: "used",
+          title: "Used before",
+          sourceLabel: "Custom",
+          country: "",
+          countryCode: "",
+          tileUrl: used.tileUrl,
+          bounds: null,
+          selection: used,
+          thumbnailUrl: null,
+          addedAt: "2026-12-01T00:00:00Z",
+        }),
+      );
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+      fireEvent.click(screen.getByRole("radio", { name: "Recent" }));
+      fireEvent.click(screen.getByRole("button", { name: /Used before/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Apply/ }));
+      expect(mockOnApply).toHaveBeenCalledWith(used, undefined);
+    });
+
+    it("offers Recent in basic mode, without custom imagery", () => {
+      const recent = renderHook(() => useRecentImageries());
+      const entry = (id: string, selection: ImagerySelection) => ({
+        id,
+        title: id,
+        sourceLabel: "",
+        country: "",
+        countryCode: "",
+        tileUrl: selection.tileUrl,
+        bounds: null,
+        selection,
+        thumbnailUrl: null,
+        addedAt: "2026-12-01T00:00:00Z",
+      });
+      act(() => {
+        recent.result.current.addRecentImagery(
+          entry("Custom one", {
+            source: ImagerySource.CUSTOM,
+            tileUrl: "https://example.org/{z}/{x}/{y}.png",
+            tileServiceType: TileServiceType.XYZ,
+            bounds: null,
+          }),
+        );
+        recent.result.current.addRecentImagery(
+          entry("Catalog one", appliedAfter),
+        );
+      });
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+          isCustomImageryEnabled={false}
+        />,
+      );
+      expect(
+        screen.queryByRole("radio", { name: "Custom Imagery" }),
+      ).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: "Recent" }));
+      expect(
+        screen.getByRole("button", { name: /Catalog one/ }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Custom one/ })).toBeNull();
+      expect(
+        document.querySelector(".imagery-selector__header--single-source"),
+      ).toBeNull();
+    });
+
+    it("shows no Recent option before any imagery was used", () => {
+      render(
+        <ImageryLocationDialog
+          isOpened={true}
+          closeDialog={mockCloseDialog}
+          onApply={mockOnApply}
+        />,
+      );
+      expect(screen.queryByRole("radio", { name: "Recent" })).toBeNull();
+    });
 
     it("reopens on applied custom imagery", () => {
       const applied: ImagerySelection = {

@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { apiClient } from "@/services/api-client";
 import { authService } from "@/services";
@@ -169,7 +170,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     } catch (error) {
       if (AUTH_PROVIDER !== "hanko") {
-        showErrorToast(error);
+        showErrorToast(
+          error,
+          isAxiosError(error) && error.response?.status === 401
+            ? TOAST_NOTIFICATIONS.sessionExpired
+            : undefined,
+        );
       }
       setUser(undefined);
     } finally {
@@ -340,10 +346,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         retryDelay = pollInterval;
       } catch (error) {
         if (cancelled) return;
+        if (isAxiosError(error) && error.response?.status === 401) {
+          cancelled = true;
+          setUser(undefined);
+          setToken(undefined);
+          showErrorToast(error, TOAST_NOTIFICATIONS.sessionExpired);
+          return;
+        }
         // Network errors and throttling do not mean the session has expired.
         retryDelay = Math.min(retryDelay * 2, 5 * pollInterval);
         nextDelay = Math.max(nextDelay, retryDelay);
-        if (AUTH_PROVIDER !== "hanko") showErrorToast(error);
       } finally {
         if (!cancelled) {
           timeoutId = setTimeout(refreshProfile, nextDelay);

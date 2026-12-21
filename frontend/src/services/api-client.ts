@@ -4,7 +4,6 @@ import {
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY,
   STAC_CATALOG_API_URL,
 } from "@/config";
-import { showErrorToast } from "@/utils";
 
 /**
  * The global axios API client.
@@ -34,7 +33,6 @@ apiClient.interceptors.response.use(
   },
   (error) => {
     if (error.response?.status === 401) {
-      showErrorToast(undefined, "Unauthorized, logging out...");
       localStorage.removeItem(HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY);
     }
     return Promise.reject(error);

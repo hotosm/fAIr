@@ -33,9 +33,22 @@ class Category(models.Model):
     def __str__(self) -> str:
         return self.slug
 
+    @staticmethod
+    def default_model_candidates(slug: str) -> "models.QuerySet[BaseModel]":
+        """Base models that can be this category's default: its active public samples."""
+        return BaseModel.objects.filter(
+            category_id=slug,
+            status=BaseModelStatus.ACTIVE,
+            visibility=Visibility.PUBLIC,
+            is_pinned=True,
+        )
+
     def clean(self) -> None:
-        if self.default_model and self.default_model.category_id != self.slug:
-            raise ValidationError({"default_model": "Choose a model from this category."})
+        candidates = Category.default_model_candidates(self.slug)
+        if self.default_model and not candidates.filter(pk=self.default_model.pk).exists():
+            raise ValidationError(
+                {"default_model": "Choose an active public sample from this category."}
+            )
 
 
 class Pinnable(models.Model):
@@ -163,7 +176,18 @@ class BaseModel(Pinnable):
     def save(self, *args, **kwargs) -> None:
         super().save(*args, **kwargs)
         update_fields = kwargs.get("update_fields")
-        if update_fields is None or "category" in update_fields:
-            Category.objects.filter(default_model=self).exclude(slug=self.category_id).update(
-                default_model=None
-            )
+        if update_fields is None or {"category", "status", "visibility", "is_pinned"} & set(
+            update_fields
+        ):
+            # A default stays one only while it is an active public sample; re-registering keeps it.
+            stale = Category.objects.filter(default_model=self)
+            still_default = BaseModel.objects.filter(
+                pk=self.pk,
+                category_id=self.category_id,
+                visibility=Visibility.PUBLIC,
+                is_pinned=True,
+                status__in=[BaseModelStatus.ACTIVE, BaseModelStatus.REGISTERING],
+            ).exists()
+            if still_default:
+                stale = stale.exclude(slug=self.category_id)
+            stale.update(default_model=None)

@@ -27,6 +27,7 @@ export const StartMappingNavlinks: React.FC = () => {
       >
         <button
           disabled={!hasPredictions}
+          id={APP_TOUR_IDS.TRY_FAIR_DOWNLOAD_PREDICTIONS_BUTTON}
           aria-label="Download results"
           type="button"
           onClick={downloadResults}

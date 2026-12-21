@@ -9,7 +9,6 @@ import {
   buildChoropleth,
   toPointCollection,
 } from "@/features/try-fair/utils/helpers";
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 
 type TryFairDownloadButtonProps = {
   predictions: GeoJSON.FeatureCollection | null;
@@ -70,7 +69,6 @@ export const TryFairDownloadButton = ({
     >
       <button
         type="button"
-        id={APP_TOUR_IDS.TRY_FAIR_DOWNLOAD_PREDICTIONS_BUTTON}
         onClick={handleDownload}
         disabled={!hasPredictions}
         aria-label={

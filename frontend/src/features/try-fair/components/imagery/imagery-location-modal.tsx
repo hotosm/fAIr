@@ -40,6 +40,11 @@ import type {
   GeoJSONSource,
 } from "@/features/try-fair/utils/model-inputs";
 import useScreenSize from "@/hooks/use-screen-size";
+import {
+  useRecentImageries,
+  type RecentImageryEntry,
+} from "@/features/try-fair/hooks/use-recent-imageries";
+import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
 
 export enum ImagerySource {
   OPEN_AERIAL_MAP = "openAerialMap",
@@ -143,6 +148,18 @@ export const ImageryLocationDialog = ({
   const { isSmallViewport } = useScreenSize();
   const [cellImages, setCellImages] = useState<OAMImageryItem[]>([]);
   const [cellLoading, setCellLoading] = useState<boolean>(false);
+  const { recentImageries: allRecent, clearRecentImageries } =
+    useRecentImageries();
+  // Basic mode doesn't allow custom imagery, so Recent leaves it out there too.
+  const recentImageries = isCustomImageryEnabled
+    ? allRecent
+    : allRecent.filter(
+        (entry) => entry.selection.source !== ImagerySource.CUSTOM,
+      );
+  const [showRecent, setShowRecent] = useState(false);
+  const [recentPick, setRecentPick] = useState<RecentImageryEntry | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [selectedItem, setSelectedItem] = useState<OAMImageryItem | null>(null);
   const [appliedCustomImagery, setAppliedCustomImagery] =
     useState<AppliedCustomImagery | null>(null);
@@ -184,6 +201,8 @@ export const ImageryLocationDialog = ({
         : null,
     );
     setEvent(undefined);
+    setShowRecent(false);
+    setRecentPick(null);
     setSelectedCell(
       applied?.source === ImagerySource.OPEN_AERIAL_MAP
         ? {
@@ -214,6 +233,7 @@ export const ImageryLocationDialog = ({
   useEffect(() => {
     searchAbortRef.current?.abort();
     setSelectedItem(null);
+    setSearchError(null);
     if (!selectedCell && !event) {
       setCellImages([]);
       return;
@@ -253,13 +273,12 @@ export const ImageryLocationDialog = ({
         ]);
         setSelectedItem(picked);
       })
-      .catch((error) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
-        showErrorToast(
-          error,
+        setSearchError(
           event
-            ? "Couldn't load this event's images. Select the event again."
-            : "Couldn't load this area's images. Select the area again.",
+            ? "Couldn't load the imagery for this event."
+            : "Couldn't load the imagery in this area.",
         );
         // A failed search still keeps an image picked by name, such as the applied one.
         const picked = selectedCell?.picked;
@@ -270,7 +289,7 @@ export const ImageryLocationDialog = ({
         if (!controller.signal.aborted) setCellLoading(false);
       });
     return () => controller.abort();
-  }, [selectedCell, event]);
+  }, [selectedCell, event, searchAttempt]);
 
   const oamSelection = (item: OAMImageryItem): ImagerySelection => ({
     source: ImagerySource.OPEN_AERIAL_MAP,
@@ -354,18 +373,22 @@ export const ImageryLocationDialog = ({
   // The selected image or the custom form's imagery is the open tab's choice, unless it is already applied there.
   const pending: ImagerySelection | null = geoJSONTab
     ? null
-    : isOAM
-      ? selectedItem &&
-        !(
-          applied?.source === ImagerySource.OPEN_AERIAL_MAP &&
-          applied.item.id === selectedItem.id &&
-          applied.item.collection === selectedItem.collection
-        )
-        ? oamSelection(selectedItem)
+    : showRecent
+      ? recentPick && recentPick.tileUrl !== applied?.tileUrl
+        ? recentPick.selection
         : null
-      : customDraft && customDraft.tileUrl !== appliedCustomImagery?.tileUrl
-        ? { source: ImagerySource.CUSTOM, ...customDraft }
-        : null;
+      : isOAM
+        ? selectedItem &&
+          !(
+            applied?.source === ImagerySource.OPEN_AERIAL_MAP &&
+            applied.item.id === selectedItem.id &&
+            applied.item.collection === selectedItem.collection
+          )
+          ? oamSelection(selectedItem)
+          : null
+        : customDraft && customDraft.tileUrl !== appliedCustomImagery?.tileUrl
+          ? { source: ImagerySource.CUSTOM, ...customDraft }
+          : null;
   const isChosen = (tab: ImageryInputTab) =>
     tab.optional ||
     Boolean(tab.geoJSON) ||
@@ -375,7 +398,7 @@ export const ImageryLocationDialog = ({
   // Custom imagery needs a valid URL in its form; a required tab needs a choice.
   const canAdvance =
     tabsReady &&
-    (isOAM || customDraft !== null) &&
+    (showRecent || isOAM || customDraft !== null) &&
     (activeTab ? isChosen(activeTab) : Boolean(pending || applied));
   const submitContent = isLastTab ? (
     <>
@@ -431,6 +454,25 @@ export const ImageryLocationDialog = ({
       )}
     </div>
   );
+  const recentOption =
+    recentImageries.length > 0
+      ? { selected: showRecent, onSelect: () => setShowRecent(true) }
+      : undefined;
+  // The expanded header also lays out one column fewer without the toggle.
+  const showSourceToggle =
+    (isCustomImageryEnabled || Boolean(recentOption)) && !geoJSONTab;
+  const recentList = (
+    <RecentImageriesList
+      recentImageries={recentImageries}
+      currentTileUrl={recentPick?.tileUrl ?? applied?.tileUrl ?? null}
+      onSelectRecent={setRecentPick}
+      onBack={() => setShowRecent(false)}
+      onClear={() => {
+        clearRecentImageries();
+        setShowRecent(false);
+      }}
+    />
+  );
   // On phones the image list covers the map with its own Back (to the map),
   // so the Back to the model picker is hidden meanwhile.
   const showBackToModelPicker =
@@ -476,11 +518,14 @@ export const ImageryLocationDialog = ({
               )}
             >
               {geoJSONPanel}
-              {isCustomImageryEnabled && !geoJSONTab && (
+              {showSourceToggle && (
                 <div className={cn("shrink-0", !inputTabs && "sm:-mt-4")}>
                   <ImagerySourceToggle
                     value={source}
+                    isCustomImageryEnabled={isCustomImageryEnabled}
+                    recent={recentOption}
                     onChange={(next) => {
+                      setShowRecent(false);
                       setSource(next);
                       // Custom imagery unmounts the search box and its text, so the filter goes too.
                       setListFilter("");
@@ -540,6 +585,8 @@ export const ImageryLocationDialog = ({
                       cellSelected={listOpen}
                       images={cellImages}
                       loading={cellLoading}
+                      searchError={searchError}
+                      onRetrySearch={() => setSearchAttempt((n) => n + 1)}
                       selectedItem={selectedItem}
                       onSelect={setSelectedItem}
                       onClose={() => selectCell(null)}
@@ -555,6 +602,11 @@ export const ImageryLocationDialog = ({
                       area={area}
                       onChange={setCustomDraft}
                     />
+                  </div>
+                )}
+                {showRecent && (
+                  <div className="absolute inset-0 z-50 bg-white p-3">
+                    {recentList}
                   </div>
                 )}
               </div>
@@ -584,8 +636,7 @@ export const ImageryLocationDialog = ({
           <header
             className={cn(
               "imagery-selector__header",
-              !isCustomImageryEnabled &&
-                "imagery-selector__header--single-source",
+              !showSourceToggle && "imagery-selector__header--single-source",
             )}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -605,12 +656,17 @@ export const ImageryLocationDialog = ({
                 </h2>
               </div>
             </div>
-            {isCustomImageryEnabled && (
+            {showSourceToggle && (
               <div className="imagery-selector__tabs">
                 <ImagerySourceToggle
                   expanded
                   value={source}
-                  onChange={setSource}
+                  isCustomImageryEnabled={isCustomImageryEnabled}
+                  recent={recentOption}
+                  onChange={(next) => {
+                    setShowRecent(false);
+                    setSource(next);
+                  }}
                 />
               </div>
             )}
@@ -644,7 +700,17 @@ export const ImageryLocationDialog = ({
               geoJSONTab && "hidden",
             )}
           >
-            <div className={cn("imagery-selector__oam", !isOAM && "hidden")}>
+            {showRecent && (
+              <div className="flex min-h-0 flex-1 flex-col p-4">
+                {recentList}
+              </div>
+            )}
+            <div
+              className={cn(
+                "imagery-selector__oam",
+                (!isOAM || showRecent) && "hidden",
+              )}
+            >
               <div className="imagery-selector__map">
                 <OamImageryMap
                   highlightGeometry={
@@ -675,13 +741,15 @@ export const ImageryLocationDialog = ({
                 cellSelected={listOpen}
                 images={cellImages}
                 loading={cellLoading}
+                searchError={searchError}
+                onRetrySearch={() => setSearchAttempt((n) => n + 1)}
                 selectedItem={selectedItem}
                 onSelect={setSelectedItem}
                 onClose={() => selectCell(null)}
                 nameFilter={listFilter}
               />
             </div>
-            {!isOAM && (
+            {!isOAM && !showRecent && (
               <CustomImageryForm
                 key={`${inputName}-${appliedCustomImagery?.tileUrl}`}
                 expanded

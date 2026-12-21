@@ -256,6 +256,8 @@ export const OAMImageryPanel = ({
   cellSelected,
   images,
   loading,
+  searchError = null,
+  onRetrySearch,
   selectedItem,
   onSelect,
   onClose,
@@ -266,6 +268,9 @@ export const OAMImageryPanel = ({
   cellSelected: boolean;
   images: OAMImageryItem[];
   loading: boolean;
+  /** Why the search failed; the list keeps any image already picked. */
+  searchError?: string | null;
+  onRetrySearch?: () => void;
   selectedItem: OAMImageryItem | null;
   onSelect: (item: OAMImageryItem | null) => void;
   /** Where the enlarged image preview is centred (the imagery dialog). */
@@ -426,7 +431,20 @@ export const OAMImageryPanel = ({
             isPhone ? "px-0" : "px-3",
           )}
         >
-          {!loading && filtered.length === 0 ? (
+          {searchError && (
+            <p role="alert" className="mb-2 text-xs text-dark">
+              {searchError}{" "}
+              <button
+                type="button"
+                onClick={onRetrySearch}
+                className="font-semibold text-primary underline"
+              >
+                Try again
+              </button>
+            </p>
+          )}
+          {searchError && filtered.length === 0 ? null : !loading &&
+            filtered.length === 0 ? (
             <ImageriesEmptyState
               content={
                 images.length === 0

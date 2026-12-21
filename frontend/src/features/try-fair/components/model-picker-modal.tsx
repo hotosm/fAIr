@@ -151,6 +151,7 @@ export const ModelPickerContent = ({
   recentImageries = [],
   onApplyRecentImagery,
   onClearRecentImageries,
+  hasProgress = true,
 }: {
   selectedModel: BaseModelStacItem | null;
   onSelect: (model: BaseModelStacItem) => void;
@@ -164,6 +165,8 @@ export const ModelPickerContent = ({
   recentImageries?: RecentImageryEntry[];
   onApplyRecentImagery?: (entry: RecentImageryEntry) => void;
   onClearRecentImageries: () => void;
+  /** Whether a switch would clear predictions; only then is it confirmed. */
+  hasProgress?: boolean;
 }) => {
   const { setChooseLocation, mode } = useTryFairParams();
   const { currentModelType, selectedImagery } = useStartMappingStore();
@@ -298,6 +301,7 @@ export const ModelPickerContent = ({
   const handleApply = () => {
     if (!hasUnappliedChanges) return;
     if (
+      hasProgress &&
       (selectedModel !== null || isImageryModeActive) &&
       shouldShowSwitchWarning()
     ) {
@@ -313,6 +317,7 @@ export const ModelPickerContent = ({
       return;
     }
     if (
+      hasProgress &&
       (selectedModel !== null || isImageryModeActive) &&
       shouldShowSwitchWarning()
     ) {
@@ -490,26 +495,49 @@ export const ModelPickerContent = ({
               to its header, tabs, feature dropdown and Apply). Wider screens:
               fill the row. */}
           <div className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1">
-            {activeImagerySelection ? (
-              imageryPanelView === "recent" ? (
-                /* Recent imageries list sub-view */
-                <RecentImageriesList
-                  recentImageries={recentImageries}
-                  currentTileUrl={activeImagerySelection.tileUrl}
-                  onSelectRecent={(entry) => {
-                    setStagedRecentImagery(entry);
-                    // Phones stay on the list (the check shows the choice)
-                    // and confirm with Apply below it.
-                    if (!isSmallViewport) setImageryPanelView("preview");
-                  }}
-                  onBack={() => setImageryPanelView("preview")}
-                  onClear={onClearRecentImageries}
-                />
-              ) : (
-                /* Imagery preview with map — default sub-view */
-                <>
-                  <div className="flex items-center justify-between  pb-2">
-                    <p className="text-sm  text-dark">Imagery</p>
+            {imageryPanelView === "recent" ? (
+              /* Recent imageries list sub-view */
+              <RecentImageriesList
+                recentImageries={recentImageries}
+                currentTileUrl={activeImagerySelection?.tileUrl ?? null}
+                onSelectRecent={(entry) => {
+                  setStagedRecentImagery(entry);
+                  // Phones stay on the list (the check shows the choice)
+                  // and confirm with Apply below it.
+                  if (!isSmallViewport) setImageryPanelView("preview");
+                }}
+                onBack={() => setImageryPanelView("preview")}
+                onClear={onClearRecentImageries}
+              />
+            ) : activeImagerySelection ? (
+              /* Imagery preview with map — default sub-view */
+              <>
+                <div className="flex items-center justify-between  pb-2">
+                  <p className="text-sm  text-dark">Imagery</p>
+                  <button
+                    type="button"
+                    onClick={() => setImageryPanelView("recent")}
+                    className="text-primary flex items-center gap-1 text-xs font-medium"
+                  >
+                    Recent <ChevronDownIcon className="size-3 -rotate-90" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
+                  <ImageryPreviewCard
+                    selectedImagery={activeImagerySelection}
+                    imageryTitle={activeImageryTitle}
+                    imagerySourceLabel={activeImagerySourceLabel}
+                    imageryCountry={imageryCountry}
+                    onChangeImagery={handleChooseOwnImagery}
+                  />
+                </div>
+              </>
+            ) : (
+              /* Empty state — centered */
+              <div className="flex h-full flex-col">
+                <div className="flex items-center justify-between pb-2">
+                  <p className="text-sm text-dark">Imagery</p>
+                  {recentImageries.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setImageryPanelView("recent")}
@@ -517,22 +545,8 @@ export const ModelPickerContent = ({
                     >
                       Recent <ChevronDownIcon className="size-3 -rotate-90" />
                     </button>
-                  </div>
-                  <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
-                    <ImageryPreviewCard
-                      selectedImagery={activeImagerySelection}
-                      imageryTitle={activeImageryTitle}
-                      imagerySourceLabel={activeImagerySourceLabel}
-                      imageryCountry={imageryCountry}
-                      onChangeImagery={handleChooseOwnImagery}
-                    />
-                  </div>
-                </>
-              )
-            ) : (
-              /* Empty state — centered */
-              <div className="flex h-full flex-col">
-                <p className="text-sm pb-2 text-dark">Imagery</p>
+                  )}
+                </div>
 
                 <div className="flex-1 min-h-0 sm:min-h-[360px] flex border border-gray-border rounded-lg flex-col items-center justify-center p-4 text-center gap-3 sm:p-6 sm:gap-4">
                   <div>

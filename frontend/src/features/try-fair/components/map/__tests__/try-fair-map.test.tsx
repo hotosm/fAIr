@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { Map } from "maplibre-gl";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -7,8 +7,16 @@ import { TryFairMap } from "@/features/try-fair/components/map/try-fair-map";
 import { TRY_FAIR_INITIAL_MAP_ZOOM } from "@/features/try-fair/utils/common";
 
 vi.mock("@/components/map", () => ({ MapComponent: () => null }));
+const grid = vi.hoisted(() => ({
+  onBBoxChange: undefined as
+    | ((bbox: [number, number, number, number], zoom: number) => void)
+    | undefined,
+}));
 vi.mock("@/features/try-fair/components/map/draggable-grid", () => ({
-  TryFairDraggableGrid: () => <div data-testid="grid" />,
+  TryFairDraggableGrid: (props: { onBBoxChange: typeof grid.onBBoxChange }) => {
+    grid.onBBoxChange = props.onBBoxChange;
+    return <div data-testid="grid" />;
+  },
 }));
 vi.mock("@/features/try-fair/components/map/try-fair-swipe", () => ({
   SWIPE_LABEL_INSET: { phone: 0, desktop: 0 },
@@ -35,6 +43,12 @@ const renderMap = (props: Partial<ComponentProps<typeof TryFairMap>>) => {
   const handler = { enable: vi.fn(), disable: vi.fn() };
   const map = {
     jumpTo: vi.fn(),
+    resize: vi.fn(),
+    fitBounds: vi.fn(),
+    getBounds: () => ({
+      contains: ([lng, lat]: [number, number]) =>
+        lng > -13.4 && lng < -13.1 && lat > 8.3 && lat < 8.6,
+    }),
     ...Object.fromEntries(
       [
         "dragPan",
@@ -48,7 +62,7 @@ const renderMap = (props: Partial<ComponentProps<typeof TryFairMap>>) => {
       ].map((name) => [name, handler]),
     ),
   };
-  render(
+  const element = (extra: Partial<ComponentProps<typeof TryFairMap>> = {}) => (
     <TryFairMap
       map={map as unknown as Map}
       mapContainerRef={{ current: null }}
@@ -61,9 +75,14 @@ const renderMap = (props: Partial<ComponentProps<typeof TryFairMap>>) => {
       predictionBBox={null}
       canFitToBounds
       {...props}
-    />,
+      {...extra}
+    />
   );
-  return map;
+  const view = render(element());
+  return Object.assign(map, {
+    rerender: (extra: Partial<ComponentProps<typeof TryFairMap>>) =>
+      view.rerender(element(extra)),
+  });
 };
 
 describe("TryFairMap without imagery", () => {
@@ -92,5 +111,29 @@ describe("TryFairMap without imagery", () => {
     const map = renderMap({ imageryCenter: [85.52, 27.63] });
     expect(screen.getByTestId("grid")).toBeInTheDocument();
     expect(map.jumpTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("TryFairMap moving to new imagery", () => {
+  const moveTo = (
+    center: [number, number],
+    gridBBox: [number, number, number, number],
+  ) => {
+    const map = renderMap({ imageryCenter: [-13.24, 8.48] });
+    map.rerender({ imageryCenter: center });
+    act(() => grid.onBBoxChange?.(gridBBox, 20));
+    return map.fitBounds.mock.lastCall?.[1];
+  };
+
+  it("jumps to imagery in another place instead of flying across the world", () => {
+    expect(
+      moveTo([-74.14, 4.63], [-74.141, 4.628, -74.137, 4.63]),
+    ).toMatchObject({ duration: 0 });
+  });
+
+  it("animates a move within the current view", () => {
+    expect(
+      moveTo([-13.25, 8.47], [-13.251, 8.469, -13.249, 8.471]),
+    ).not.toMatchObject({ duration: 0 });
   });
 });

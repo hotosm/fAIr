@@ -1,6 +1,5 @@
 import { API_ENDPOINTS } from "@/services/api-routes";
 import { apiClient } from "@/services/api-client";
-import { showErrorToast } from "@/utils";
 import { TAuthenticate, TLogin, TUser } from "@/types/api";
 
 /**
@@ -31,14 +30,9 @@ class AuthService {
    * @returns
    */
   private async getOAuthURL(): Promise<TLogin> {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.LOGIN);
-      const oauthUrl: TLogin = await response.data;
-      return oauthUrl;
-    } catch (error) {
-      showErrorToast(undefined, "Failed to get OAuth URL");
-      throw new Error("Unable to retrieve login URL.");
-    }
+    const response = await apiClient.get(API_ENDPOINTS.LOGIN);
+    const oauthUrl: TLogin = await response.data;
+    return oauthUrl;
   }
   /**
    * Initialize the oauth flow after the user clicks the login button.
@@ -46,15 +40,10 @@ class AuthService {
    * @returns
    */
   async initializeOAuthFlow(): Promise<void> {
-    try {
-      const oauthUrl = await this.getOAuthURL();
-      const popup = await this.createPopUp(oauthUrl.login_url);
-      if (!popup) {
-        throw new Error("Popup blocked or not created.");
-      }
-    } catch (error) {
-      showErrorToast(undefined, "OAuth flow initialization failed");
-      throw error;
+    const oauthUrl = await this.getOAuthURL();
+    const popup = await this.createPopUp(oauthUrl.login_url);
+    if (!popup) {
+      throw new Error("Popup blocked or not created.");
     }
   }
 
@@ -63,13 +52,8 @@ class AuthService {
    * @returns The user object.
    */
   async getUser(): Promise<TUser> {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.USER);
-      return response.data;
-    } catch (error) {
-      showErrorToast(undefined, "Failed to fetch user data");
-      throw new Error("Unable to retrieve user data.");
-    }
+    const response = await apiClient.get(API_ENDPOINTS.USER);
+    return response.data;
   }
 
   /**
@@ -78,15 +62,10 @@ class AuthService {
    * @returns The access token from the backend.
    */
   async authenticate(state: string, code: string): Promise<TAuthenticate> {
-    try {
-      const response = await apiClient.get(
-        `${API_ENDPOINTS.AUTH_CALLBACK}?code=${code}&state=${state}`,
-      );
-      return response.data;
-    } catch (error) {
-      showErrorToast(undefined, "Authentication failed");
-      throw new Error("Failed to authenticate user.");
-    }
+    const response = await apiClient.get(
+      `${API_ENDPOINTS.AUTH_CALLBACK}?code=${code}&state=${state}`,
+    );
+    return response.data;
   }
 
   /**
@@ -96,17 +75,13 @@ class AuthService {
    * @returns The email verification status from the backend.
    */
   async verifyEmail(uid: string, token: string): Promise<any> {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.VERIFY_EMAIL, {
-        params: {
-          uid,
-          token,
-        },
-      });
-      return response.data;
-    } catch (error) {
-      showErrorToast(error);
-    }
+    const response = await apiClient.get(API_ENDPOINTS.VERIFY_EMAIL, {
+      params: {
+        uid,
+        token,
+      },
+    });
+    return response.data;
   }
 }
 

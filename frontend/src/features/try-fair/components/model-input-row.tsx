@@ -2,6 +2,7 @@ import { ChevronDownIcon } from "@/components/ui/icons";
 import { PictureIcon } from "@/components/ui/icons/picture-icon";
 import { lngLatToTileCoords } from "@/features/try-fair/utils/tile-math";
 import type { BBOX } from "@/types";
+import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
 
 export type ModelInputSummary = {
   title: string;
@@ -21,10 +22,12 @@ export const tileThumbnailUrl = (
     (bbox[0] + bbox[2]) / 2,
     zoom,
   );
-  return template
-    .replace("{z}", String(zoom))
-    .replace("{x}", String(Math.floor(tileX)))
-    .replace("{y}", String(Math.floor(tileY)));
+  return transformImageryRequest(
+    template
+      .replace("{z}", String(zoom))
+      .replace("{x}", String(Math.floor(tileX)))
+      .replace("{y}", String(Math.floor(tileY))),
+  ).url;
 };
 
 const Thumbnails = ({ urls }: { urls: string[] }) => {

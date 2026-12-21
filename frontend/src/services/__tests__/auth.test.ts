@@ -26,16 +26,12 @@ describe("AuthService", () => {
       expect(apiClient.get).toHaveBeenCalledWith(API_ENDPOINTS.LOGIN);
     });
 
-    it("should show error toast and throw error on failure", async () => {
-      apiClient.get.mockRejectedValue(new Error("Network Error"));
+    it("passes the request error on without a toast of its own", async () => {
+      const failure = new Error("Network Error");
+      apiClient.get.mockRejectedValue(failure);
 
-      await expect(authService.getOAuthURL()).rejects.toThrow(
-        "Unable to retrieve login URL.",
-      );
-      expect(showErrorToast).toHaveBeenCalledWith(
-        undefined,
-        "Failed to get OAuth URL",
-      );
+      await expect(authService.getOAuthURL()).rejects.toBe(failure);
+      expect(showErrorToast).not.toHaveBeenCalled();
     });
   });
 
@@ -55,7 +51,7 @@ describe("AuthService", () => {
       );
     });
 
-    it("should show error toast and throw error if popup is blocked", async () => {
+    it("throws without a toast of its own if the popup is blocked", async () => {
       const mockOAuthURL = { login_url: "http://example.com" };
       authService.getOAuthURL = vi.fn().mockResolvedValue(mockOAuthURL);
       window.open = vi.fn().mockReturnValue(null);
@@ -63,10 +59,7 @@ describe("AuthService", () => {
       await expect(authService.initializeOAuthFlow()).rejects.toThrow(
         "Popup blocked or not created.",
       );
-      expect(showErrorToast).toHaveBeenCalledWith(
-        undefined,
-        "OAuth flow initialization failed",
-      );
+      expect(showErrorToast).not.toHaveBeenCalled();
     });
   });
 
@@ -81,16 +74,12 @@ describe("AuthService", () => {
       expect(apiClient.get).toHaveBeenCalledWith(API_ENDPOINTS.USER);
     });
 
-    it("should show error toast and throw error on failure", async () => {
-      apiClient.get.mockRejectedValue(new Error("Network Error"));
+    it("passes the request error on, so the caller can tell an expired session", async () => {
+      const expired = { response: { status: 401 } };
+      apiClient.get.mockRejectedValue(expired);
 
-      await expect(authService.getUser()).rejects.toThrow(
-        "Unable to retrieve user data.",
-      );
-      expect(showErrorToast).toHaveBeenCalledWith(
-        undefined,
-        "Failed to fetch user data",
-      );
+      await expect(authService.getUser()).rejects.toBe(expired);
+      expect(showErrorToast).not.toHaveBeenCalled();
     });
   });
 
@@ -107,16 +96,13 @@ describe("AuthService", () => {
       );
     });
 
-    it("should show error toast and throw error on failure", async () => {
-      apiClient.get.mockRejectedValue(new Error("Network Error"));
+    it("passes the request error on without a toast of its own", async () => {
+      const failure = new Error("Network Error");
+      apiClient.get.mockRejectedValue(failure);
 
-      await expect(authService.authenticate("state", "code")).rejects.toThrow(
-        "Failed to authenticate user.",
-      );
-      expect(showErrorToast).toHaveBeenCalledWith(
-        undefined,
-        "Authentication failed",
-      );
+      const authenticating = authService.authenticate("state", "code"); // betterleaks:allow
+      await expect(authenticating).rejects.toBe(failure);
+      expect(showErrorToast).not.toHaveBeenCalled();
     });
   });
 });

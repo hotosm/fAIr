@@ -141,10 +141,10 @@ export const API_ENDPOINTS = {
 
   GET_CATEGORIES: "/categories/",
   GET_API_BASE_MODELS: (category: string) =>
-    `/base-models/?category=${category}&ordering=-star_count,-created_at&expand=stac&is_pinned=true`,
+    `/base-models/?category=${category}&ordering=-total_runs,-star_count,-created_at&expand=stac&is_pinned=true`,
 
   GET_API_LOCAL_MODELS: (category: string) =>
-    `/local-models/?category=${category}&ordering=-star_count,-created_at&expand=stac&is_pinned=true`,
+    `/local-models/?category=${category}&ordering=-total_runs,-star_count,-created_at&expand=stac&is_pinned=true`,
   GET_ALL_API_BASE_MODELS: (category: string) =>
     `/base-models/?category=${category}&ordering=-star_count,-created_at&expand=stac`,
   GET_ALL_API_LOCAL_MODELS: (category: string) =>

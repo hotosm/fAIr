@@ -1,7 +1,10 @@
 import { InfoIcon } from "@/components/ui/icons";
 
 /** Why the Map button is turned off for lack of a model. */
-export type MapUnavailableReason = "no-samples" | "no-model-for-feature";
+export type MapUnavailableReason =
+  | "no-samples"
+  | "no-model-for-feature"
+  | "no-model-chosen";
 
 /**
  * Tells the user why Map is disabled when the chosen feature has no model,

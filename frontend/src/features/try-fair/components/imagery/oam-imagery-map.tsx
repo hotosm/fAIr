@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
+import {
+  Map as MapLibreMap,
+  MapMouseEvent,
+  MapSourceDataEvent,
+} from "maplibre-gl";
 import { MapComponent } from "@/components/map";
 import { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
 import { useImageryModalMap } from "@/features/try-fair/hooks/use-imagery-modal-map";
 import {
   addImageryLayers,
   clearImageryPreview,
+  COVERAGE_SOURCE_ID,
   highlightCell,
   readCellAt,
   showImageryPreview,
@@ -63,14 +68,12 @@ export const OamImageryMap = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
 
-  // Track density tile loading via MapLibre's sourcedata / idle events.
+  // Track the coverage grid's tiles only; the basemap and image preview show up as they load.
   useEffect(() => {
     if (!map) return;
 
-    const handleSourceData = () => {
-      if (typeof map.areTilesLoaded === "function" && !map.areTilesLoaded()) {
-        setTilesLoading(true);
-      }
+    const handleSourceData = (e: MapSourceDataEvent) => {
+      if (e.sourceId === COVERAGE_SOURCE_ID) setTilesLoading(!e.isSourceLoaded);
     };
     const handleIdle = () => {
       setTilesLoading(false);

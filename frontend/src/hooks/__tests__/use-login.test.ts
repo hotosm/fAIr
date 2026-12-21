@@ -64,9 +64,8 @@ describe("useLogin", () => {
   });
 
   it("should show error toast if authService.initializeOAuthFlow throws an error", async () => {
-    (authService.initializeOAuthFlow as vi.Mock).mockRejectedValue(
-      new Error("OAuth error"),
-    );
+    const failure = new Error("OAuth error");
+    (authService.initializeOAuthFlow as vi.Mock).mockRejectedValue(failure);
 
     const { result } = renderHook(() => useLogin());
 
@@ -76,7 +75,7 @@ describe("useLogin", () => {
 
     expect(result.current.loading).toBe(false);
     expect(showErrorToast).toHaveBeenCalledWith(
-      undefined,
+      failure,
       TOAST_NOTIFICATIONS.authenticationFailed,
     );
   });
