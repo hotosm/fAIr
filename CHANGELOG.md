@@ -1,3 +1,17 @@
+## v3.3.0 (2026-12-21)
+
+### Feat
+
+- **advanced**: add feature to have pre post and footprints
+
+### Fix
+
+- **hl**: fix horizontal line and filter only on advanced mode in model input
+- **chore**: housekeeping , remove hl
+- **release-basemodel**: releases basemodel with prune knative services for admin
+- deprecate base models whose STAC item predates newer validator rules
+- **chart**: bump chart to 3.2.0
+
 ## v3.2.0 (2026-12-16)
 
 ### Feat
