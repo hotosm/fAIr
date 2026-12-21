@@ -46,7 +46,7 @@ export type ModelOutput = {
 /** Datacube extension Variable Object, as referenced by an MLM output's `variables`. */
 export type CubeVariable = {
   description?: string;
-  values?: (number | string)[];
+  values?: (number | string | boolean)[];
   extent?: [number | null, number | null];
   nodata?: number | string;
 };

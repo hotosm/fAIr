@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useAuth } from "@/app/providers/auth-provider";
 import { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { useImageryCountry } from "@/features/try-fair/hooks/use-imagery-country";
 import { Button } from "@/components/ui/button";
@@ -12,8 +14,13 @@ import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-st
 import { ImagerySource } from "@/features/try-fair/components/imagery/imagery-location-modal";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
-import { useGetFeaturesToMap } from "@/features/try-fair/api/features-to-map";
-import { cn } from "@/utils";
+import {
+  useGetAPIBaseModelById,
+  useGetAPILocalModelById,
+  useGetFeaturesToMap,
+} from "@/features/try-fair/api/features-to-map";
+import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import { cn, showErrorToast } from "@/utils";
 import { ChooseImageryIcon } from "@/components/ui/icons/choose-imagery-icon";
 import { DoubleArrowIcon } from "@/components/ui/icons/double-arrow-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
@@ -168,7 +175,37 @@ export const ModelPickerContent = ({
   /** Whether a switch would clear predictions; only then is it confirmed. */
   hasProgress?: boolean;
 }) => {
-  const { setChooseLocation, mode } = useTryFairParams();
+  const { setChooseLocation, mode, mappingMode } = useTryFairParams();
+  const { isAuthenticated } = useAuth();
+  // Advanced mode needs a signed-in user, as in the sidebar.
+  const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
+  // Samples are pinned base or local models; the details dialog needs their API row.
+  const [detailsSample, setDetailsSample] = useState<BaseModelStacItem | null>(
+    null,
+  );
+  const detailsId = detailsSample?.id ?? null;
+  const baseLookup = useGetAPIBaseModelById(detailsId, isAdvancedMode);
+  const localLookup = useGetAPILocalModelById(detailsId, isAdvancedMode);
+  const baseDetails = baseLookup.data?.results[0];
+  const detailsModel = baseDetails ?? localLookup.data?.results[0] ?? null;
+  const detailsSettled = !baseLookup.isPending && !localLookup.isPending;
+  useEffect(() => {
+    if (!detailsSample || detailsModel || !detailsSettled) return;
+    const error = baseLookup.error ?? localLookup.error;
+    showErrorToast(
+      error ?? undefined,
+      error
+        ? "Unable to load the model details. Please try again."
+        : "Details are not available for this model.",
+    );
+    setDetailsSample(null);
+  }, [
+    detailsSample,
+    detailsModel,
+    detailsSettled,
+    baseLookup.error,
+    localLookup.error,
+  ]);
   const { currentModelType, selectedImagery } = useStartMappingStore();
   const { isSmallViewport } = useScreenSize();
 
@@ -329,6 +366,22 @@ export const ModelPickerContent = ({
 
   return (
     <div className="flex  flex-col">
+      {/* Portalled so it isn't trapped in the picker dialog or the phone sheet. */}
+      {detailsSample &&
+        detailsModel &&
+        createPortal(
+          <ModelDetailsDialog
+            model={detailsModel}
+            source={baseDetails ? "base" : "local"}
+            isSelected={appliedSelectionKey === detailsSample.id}
+            onClose={() => setDetailsSample(null)}
+            onUseModel={() => {
+              setDetailsSample(null);
+              handleSelectSample(detailsSample);
+            }}
+          />,
+          document.body,
+        )}
       {pendingSwitch && (
         <SwitchSampleDialog
           selectionType={pendingSwitch === "custom" ? "imagery" : "sample"}
@@ -406,41 +459,63 @@ export const ModelPickerContent = ({
                   .map((producer) => producer.name)
                   .join(", ");
                 return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    onClick={() => handleSelectSample(model)}
-                    className={cn(
-                      "flex flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
-                      isApplied ? "border-primary border-2" : "",
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <p className="text-dark text-sm font-bold leading-tight flex-1 min-w-0 break-words">
-                        {model?.properties?.title ?? ""}
-                      </p>
-                      {isApplied ? (
-                        <SelectedModelBadge selected={isApplied} />
-                      ) : (
-                        <RadioDot darkBorder={true} selected={false} />
+                  // "Details" is a sibling, since a button can't contain another button.
+                  <div key={model.id} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSample(model)}
+                      className={cn(
+                        "flex h-full w-full flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
+                        isApplied ? "border-primary border-2" : "",
                       )}
-                    </div>
-                    {producers && (
-                      <p className="text-grey text-xs mb-2">By: {producers}</p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <FeatureBadge
-                        label={
-                          model.properties["fair:category"] ??
-                          model.properties.keywords[0] ??
-                          ""
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <p className="text-dark text-sm font-bold leading-tight flex-1 min-w-0 break-words">
+                          {model?.properties?.title ?? ""}
+                        </p>
+                        {isApplied ? (
+                          <SelectedModelBadge selected={isApplied} />
+                        ) : (
+                          <RadioDot darkBorder={true} selected={false} />
+                        )}
+                      </div>
+                      {producers && (
+                        <p className="text-grey text-xs mb-2">
+                          By: {producers}
+                        </p>
+                      )}
+                      <div
+                        className={cn(
+                          "mt-auto flex flex-wrap items-center gap-2",
+                          isAdvancedMode && "pr-20",
+                        )}
+                      >
+                        <FeatureBadge
+                          label={
+                            model.properties["fair:category"] ??
+                            model.properties.keywords[0] ??
+                            ""
+                          }
+                        />
+                        <ExperimentalModelBadge
+                          category={model.properties["fair:category"]}
+                        />
+                      </div>
+                    </button>
+                    {isAdvancedMode && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailsSample(model)}
+                        disabled={
+                          detailsSample?.id === model.id && !detailsModel
                         }
-                      />
-                      <ExperimentalModelBadge
-                        category={model.properties["fair:category"]}
-                      />
-                    </div>
-                  </button>
+                        aria-label={`View details of ${model.properties.title}`}
+                        className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait"
+                      >
+                        Details
+                      </button>
+                    )}
+                  </div>
                 );
               })
             ) : (

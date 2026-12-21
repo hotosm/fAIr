@@ -92,4 +92,16 @@ describe("model details header", () => {
     );
     expect(screen.getByText("Archived")).toBeInTheDocument();
   });
+
+  it("leaves out the use action when the model can't be used", () => {
+    render(
+      <ModelDetailsDialog
+        model={model}
+        source="base"
+        isSelected={false}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
+  });
 });

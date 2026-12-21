@@ -1,0 +1,107 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResultFiltersPanel } from "@/features/user-profile/components/map-requests/result-filters-panel";
+import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-requests/result-filters";
+
+const OPTIONS = {
+  thresholds: [{ name: "confidence", label: "confidence" }],
+  choices: [
+    {
+      name: "class",
+      label: "class",
+      options: [
+        { value: 1, label: "Tree" },
+        { value: 2, label: "Tree group" },
+      ],
+    },
+  ],
+};
+
+afterEach(cleanup);
+
+describe("ResultFiltersPanel", () => {
+  it("reports how many features are shown", () => {
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={vi.fn()}
+        shown={120}
+        total={320}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 120 of 320");
+    expect(
+      screen.getByRole("group", { name: "Filter results" }),
+    ).not.toHaveAttribute("open");
+  });
+
+  it("sets a minimum from the slider", () => {
+    const onChange = vi.fn();
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Minimum confidence"), {
+      target: { value: "0.6" },
+    });
+    expect(onChange).toHaveBeenCalledWith({
+      minimums: { confidence: 0.6 },
+      hidden: {},
+    });
+  });
+
+  it("hides and shows a class from its checkbox", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tree group" }));
+    expect(onChange).toHaveBeenLastCalledWith({
+      minimums: {},
+      hidden: { class: [2] },
+    });
+
+    rerender(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ minimums: {}, hidden: { class: [2] } }}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Tree group" }),
+    ).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Tree group" }));
+    expect(onChange).toHaveBeenLastCalledWith({
+      minimums: {},
+      hidden: { class: [] },
+    });
+  });
+
+  it("renders nothing when the model declares nothing to filter", () => {
+    const { container } = render(
+      <ResultFiltersPanel
+        options={{ thresholds: [], choices: [] }}
+        filter={NO_RESULT_FILTER}
+        onChange={vi.fn()}
+        shown={1}
+        total={1}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});

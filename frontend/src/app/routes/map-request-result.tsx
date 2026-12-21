@@ -1,11 +1,9 @@
 import { Head } from "@/components/seo";
 import { useAuth } from "@/app/providers/auth-provider";
 import { DownloadResultButton } from "@/features/user-profile/components/map-requests/download-result-button";
-import { Button } from "@/components/ui/button";
-import { MapPlayIcon } from "@/components/ui/icons/map-play-icon";
-import { ChevronDownIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, ClipboardIcon } from "@/components/ui/icons";
 import { APPLICATION_ROUTES } from "@/constants/routes";
-import { ButtonVariant, TryFairMapOutputType } from "@/enums";
+import { TryFairMapOutputType } from "@/enums";
 import {
   getImageryTileJSONUrl,
   imageryItemKey,
@@ -17,7 +15,23 @@ import {
   outputTypesFor,
 } from "@/features/try-fair/utils/common";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
-import { MapRequestResultMap } from "@/features/user-profile/components/map-requests/map-request-result-map";
+import {
+  MapRequestResultMap,
+  useResultFeatures,
+} from "@/features/user-profile/components/map-requests/map-request-result-map";
+import {
+  applyResultFilter,
+  NO_RESULT_FILTER,
+  resultFilterOptions,
+  type ResultFilter,
+} from "@/features/user-profile/components/map-requests/result-filters";
+import { ResultFiltersPanel } from "@/features/user-profile/components/map-requests/result-filters-panel";
+import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import {
+  useGetAPIBaseModelById,
+  useGetAPILocalModelById,
+} from "@/features/try-fair/api/features-to-map";
+import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
 import { useGetSinglePrediction } from "@/features/user-profile/hooks/use-predictions";
 import {
   getModelUsed,
@@ -33,13 +47,12 @@ import {
   showErrorToast,
   showSuccessToast,
 } from "@/utils";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ImageIcon } from "@/components/ui/icons/image-icon";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
 
 /** Info card shown over the map, styled like the Try fAIr sidebar. */
-const ResultInfoCard = ({
+export const ResultInfoCard = ({
   imageryName,
   imageryLink,
   featureMapped,
@@ -50,6 +63,9 @@ const ResultInfoCard = ({
   zoom,
   params,
   showDownloadResult,
+  geojsonUrl,
+  filter,
+  onFilterChange,
   className,
 }: {
   imageryName: string;
@@ -62,10 +78,32 @@ const ResultInfoCard = ({
   zoom: TOfflinePrediction["zoom"];
   params: TOfflinePrediction["params"];
   showDownloadResult: boolean;
+  geojsonUrl?: string;
+  filter: ResultFilter;
+  onFilterChange: (filter: ResultFilter) => void;
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
   const { data: modelItem } = useStacModelItem(modelStacId);
+  const { data: predictions } = useResultFeatures(geojsonUrl);
+  const filterOptions = useMemo(
+    () => resultFilterOptions(getPredictionClassStyle(modelItem)),
+    [modelItem],
+  );
+  const shownCount = useMemo(
+    () =>
+      predictions ? applyResultFilter(predictions, filter).features.length : 0,
+    [predictions, filter],
+  );
+  const { isAuthenticated } = useAuth();
+  // Advanced mode needs a signed-in user, as on Start Mapping.
+  const isAdvanced = isAuthenticated && mappingMode === "advanced";
+  // The prediction records one STAC id, for a base or a local model.
+  const baseLookup = useGetAPIBaseModelById(modelStacId, isAdvanced);
+  const localLookup = useGetAPILocalModelById(modelStacId, isAdvanced);
+  const baseModel = baseLookup.data?.results[0];
+  const detailsModel = baseModel ?? localLookup.data?.results[0] ?? null;
+  const [showDetails, setShowDetails] = useState(false);
   const outputTypes = outputTypesFor(modelItem).filter(
     ({ type }) => type !== TryFairMapOutputType.CLUSTER,
   );
@@ -98,19 +136,18 @@ const ResultInfoCard = ({
 
         <div className="my-2 w-px shrink-0 bg-gray-border" />
 
-        <div className="flex items-center gap-2 p-2.5">
-          <Button
+        <div className="flex items-center p-2">
+          <button
             type="button"
-            size="medium"
-            rounded
-            variant={ButtonVariant.TERTIARY}
-            disabled
-            className="flex items-center opacity-50 gap-2"
-            fontSize="12px"
+            onClick={copyImageryLink}
+            disabled={!imageryLink}
+            aria-label="Copy link to imagery"
+            title="Copy the imagery link (TMS) to use it in other tools"
+            className="flex items-center gap-1.5 rounded-lg bg-[#F0EFEF] px-3 py-2 text-xs text-dark disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <MapPlayIcon className="size-4" />
-            Map
-          </Button>
+            <ClipboardIcon className="size-4" aria-hidden="true" />
+            Copy link
+          </button>
         </div>
       </div>
 
@@ -123,24 +160,31 @@ const ResultInfoCard = ({
 
       <div>
         <p className="text-dark text-xs mb-2">Model</p>
-        <div className="break-words rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs text-dark">
-          {modelName}
-        </div>
+        {isAdvanced && detailsModel ? (
+          <button
+            type="button"
+            onClick={() => setShowDetails(true)}
+            className="w-full break-words rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-left text-xs text-dark"
+          >
+            {modelName}
+          </button>
+        ) : (
+          <div className="break-words rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs text-dark">
+            {modelName}
+          </div>
+        )}
       </div>
+      {isAdvanced && (
+        <ModelDetailsDialog
+          model={showDetails ? detailsModel : null}
+          source={baseModel ? "base" : "local"}
+          isSelected={false}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
 
       {showDownloadResult && (
         <DownloadResultButton className="!h-9 !w-full justify-center" />
-      )}
-      {mappingMode === "advanced" && (
-        <button
-          type="button"
-          onClick={copyImageryLink}
-          disabled={!imageryLink}
-          className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#F0EFEF] text-xs text-[#2C3038]  "
-        >
-          <ImageIcon className="size-4" aria-hidden="true" />
-          Copy Imagery Link
-        </button>
       )}
 
       <div className="border-t border-gray-border pt-4">
@@ -166,7 +210,17 @@ const ResultInfoCard = ({
         </div>
       </div>
 
-      {mappingMode === "advanced" && (
+      {predictions && (
+        <ResultFiltersPanel
+          options={filterOptions}
+          filter={filter}
+          onChange={onFilterChange}
+          shown={shownCount}
+          total={predictions.features.length}
+        />
+      )}
+
+      {isAdvanced && (
         <details
           aria-label="Prediction configuration"
           className="group border-t border-gray-border pt-4"
@@ -229,6 +283,7 @@ export const MapRequestResultPage = () => {
   const [outputType, setOutputType] = useState<TryFairMapOutputType>(
     TryFairMapOutputType.POLYGON,
   );
+  const [filter, setFilter] = useState<ResultFilter>(NO_RESULT_FILTER);
 
   // Fetch the OpenAerialMap item title for the sidebar name. The item id is
   // embedded in the imagery URL (…/items/{id}/tiles/…). Runs unconditionally.
@@ -311,6 +366,7 @@ export const MapRequestResultPage = () => {
               gridZoom={prediction.zoom}
               modelStacId={prediction.local_model_stac_id}
               inputImagery={prediction.imagery}
+              filter={filter}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
@@ -331,6 +387,9 @@ export const MapRequestResultPage = () => {
                 zoom={prediction.zoom}
                 params={prediction.params}
                 showDownloadResult={isAuthenticated}
+                geojsonUrl={geojsonUrl}
+                filter={filter}
+                onFilterChange={setFilter}
                 className="max-h-[calc(92vh-2rem)] overflow-y-auto"
               />
             </div>
@@ -350,6 +409,9 @@ export const MapRequestResultPage = () => {
                   zoom={prediction.zoom}
                   params={prediction.params}
                   showDownloadResult={isAuthenticated}
+                  geojsonUrl={geojsonUrl}
+                  filter={filter}
+                  onFilterChange={setFilter}
                   className="w-full shadow-none"
                 />
               </MapBottomSheet>

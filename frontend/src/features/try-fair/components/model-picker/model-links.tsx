@@ -52,7 +52,7 @@ export const ModelLinks = ({
             href={link.href}
             target="_blank"
             rel="noreferrer"
-            className="break-words underline hover:text-primary"
+            className="break-words underline"
           >
             {link.label}
           </a>

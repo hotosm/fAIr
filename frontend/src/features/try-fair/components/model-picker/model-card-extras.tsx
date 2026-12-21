@@ -348,7 +348,7 @@ export const TrainingAreaMap = ({
               href="https://www.openstreetmap.org/copyright"
               target="_blank"
               rel="noreferrer"
-              className="underline hover:text-primary"
+              className="underline"
             >
               OpenStreetMap
             </a>{" "}
@@ -548,7 +548,7 @@ export const TrainingDataset = ({
           <a
             href={download}
             title="Download dataset (zip)"
-            className="inline-block max-w-full rounded underline hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-block max-w-full rounded underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {name}
           </a>

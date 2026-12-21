@@ -31,8 +31,13 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
 vi.mock("@/features/try-fair/hooks/use-imagery-country", () => ({
   useImageryCountry: () => null,
 }));
+vi.mock("@/app/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: false }),
+}));
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetFeaturesToMap: () => ({ data: { results: [] } }),
+  useGetAPIBaseModelById: () => ({ data: undefined }),
+  useGetAPILocalModelById: () => ({ data: undefined }),
 }));
 vi.mock(
   "@/features/try-fair/components/model-picker/imagery-preview-card",
