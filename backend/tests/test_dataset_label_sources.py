@@ -176,6 +176,15 @@ def test_build_passes_the_labels_url_and_default_class_property_to_the_task(mock
     assert kwargs["labels_url"] == "https://example.org/labels.geojson"
     assert kwargs["class_property"] == "class"
     assert kwargs["osm_tags"] is None
+    assert kwargs["labels_license"] is None
+
+
+@patch("datasets.views.build_dataset")
+def test_build_passes_the_labels_license_to_the_task(mock_task, client, aoi):
+    payload = {**_build_payload(aoi), "labels_license": "CC0-1.0"}
+    response = client.post("/api/v1/datasets/build/", data=payload, format="json")
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["labels_license"] == "CC0-1.0"
 
 
 @patch("datasets.views.build_dataset")
@@ -195,6 +204,10 @@ def test_build_passes_several_class_properties_once_each(mock_task, client, aoi)
             {"labels_url": None, "osm_tags": {"building": ["*"]}, "class_property": "kind"},
             "class_property",
         ),
+        (
+            {"labels_url": None, "osm_tags": {"building": ["*"]}, "labels_license": "CC0-1.0"},
+            "labels_license",
+        ),
         ({"labels_url": None, "osm_tags": {"building": []}}, "osm_tags"),
         ({"labels_url": None, "osm_tags": {" ": ["*"]}}, "osm_tags"),
         ({"labels_url": None, "osm_tags": {"k" * 256: ["*"]}}, "osm_tags"),
@@ -210,6 +223,7 @@ def test_build_passes_several_class_properties_once_each(mock_task, client, aoi)
         "two-sources",
         "no-source",
         "class-property-with-osm",
+        "labels-license-with-osm",
         "osm-key-without-values",
         "blank-osm-key",
         "long-osm-key",

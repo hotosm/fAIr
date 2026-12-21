@@ -120,6 +120,13 @@ class DatasetCreateSerializer(serializers.Serializer):
             f"to {LABELS_URL_MAX_REDIRECTS} redirects to other public https URLs."
         ),
     )
+    labels_license = serializers.CharField(
+        required=False,
+        max_length=64,
+        help_text=(
+            "SPDX id of the license of labels_file or labels_url, e.g. CC-BY-4.0 (the default)."
+        ),
+    )
     class_property = serializers.CharField(
         required=False,
         max_length=200,
@@ -228,6 +235,14 @@ class DatasetCreateSerializer(serializers.Serializer):
                 {
                     "class_property": [
                         "class_property names a property of labels_file or labels_url."
+                    ]
+                }
+            )
+        if "osm_tags" in attrs and "labels_license" in attrs:
+            raise serializers.ValidationError(
+                {
+                    "labels_license": [
+                        "OSM labels are ODbL-1.0; labels_license is for your own labels."
                     ]
                 }
             )

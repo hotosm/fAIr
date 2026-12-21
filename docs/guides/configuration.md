@@ -85,6 +85,13 @@ same server.
 | `AWS_ENDPOINT_URL`      | no               | `null`      | Set for non-AWS S3 (MinIO, Cloudflare R2, etc.). |
 | `PRESIGNED_URL_EXPIRY`  | no               | `900`       | Presigned-URL TTL in seconds.                    |
 
+### Hugging Face Hub
+
+| Name             | Required   | Default | Description                                                                                                     |
+| ---------------- | ---------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `HF_TOKEN`       | to publish | `null`  | Access token with write access to `HF_DATASET_ORG`.                                                   |
+| `HF_DATASET_ORG` | to publish | `null`  | User or organisation that owns the published dataset repos. See `POST /datasets/{id}/publish-hf/` in [API](../architecture/api.md). |
+
 ### Rate limits and database pool
 
 DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool or PgBouncer, not both.
