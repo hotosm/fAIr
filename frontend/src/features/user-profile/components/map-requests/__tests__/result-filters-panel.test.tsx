@@ -104,4 +104,46 @@ describe("ResultFiltersPanel", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("resets every filter, and stays off until one is set", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
+    ).toBeDisabled();
+
+    // A slider back at 0 and a box ticked again change nothing.
+    rerender(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ minimums: { confidence: 0 }, hidden: { class: [] } }}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Reset filters" }),
+    ).toBeDisabled();
+
+    rerender(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ minimums: { confidence: 0.6 }, hidden: { class: [2] } }}
+        onChange={onChange}
+        shown={1}
+        total={1}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(onChange).toHaveBeenCalledWith(NO_RESULT_FILTER);
+  });
 });

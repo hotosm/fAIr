@@ -48,6 +48,7 @@ import {
   showSuccessToast,
 } from "@/utils";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
 
@@ -174,20 +175,23 @@ export const ResultInfoCard = ({
           </div>
         )}
       </div>
-      {isAdvanced && (
-        <ModelDetailsDialog
-          model={showDetails ? detailsModel : null}
-          source={baseModel ? "base" : "local"}
-          isSelected={false}
-          onClose={() => setShowDetails(false)}
-        />
-      )}
+      {isAdvanced &&
+        // Portalled so the page header doesn't stack above the dialog.
+        createPortal(
+          <ModelDetailsDialog
+            model={showDetails ? detailsModel : null}
+            source={baseModel ? "base" : "local"}
+            isSelected={false}
+            onClose={() => setShowDetails(false)}
+          />,
+          document.body,
+        )}
 
       {showDownloadResult && (
         <DownloadResultButton className="!h-9 !w-full justify-center" />
       )}
 
-      <div className="border-t border-gray-border pt-4">
+      <div>
         <p className="text-dark text-xs mb-2">Map Output</p>
         <div className="flex items-center gap-2">
           {outputTypes.map(({ type, label, icon }) => (
@@ -221,10 +225,7 @@ export const ResultInfoCard = ({
       )}
 
       {isAdvanced && (
-        <details
-          aria-label="Prediction configuration"
-          className="group border-t border-gray-border pt-4"
-        >
+        <details aria-label="Prediction configuration" className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-dark [&::-webkit-details-marker]:hidden">
             <span className="flex gap-2 items-center">
               <ParametersIcon />
