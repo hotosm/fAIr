@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { CloseIcon } from "@/components/ui/icons";
 import {
   type TourPath,
+  tourStepId,
   useTourStore,
 } from "@/features/try-fair/utils/tour-store";
 import { cn } from "@/utils";
@@ -19,7 +20,7 @@ type TourStep = {
   action?: string;
   /** The action is already done, e.g. a model picked before the tour: offer Next. */
   done?: boolean;
-  target: () => Rect | null;
+  target: () => Element | Rect | null;
   /** Sides to try first, e.g. above a feature so its valid or invalid buttons stay clear. */
   sides?: () => Side[];
 };
@@ -54,17 +55,38 @@ const SPOTLIGHT_SHADOW =
   "0 0 0 9999px color-mix(in srgb, var(--hot-fair-color-dark) 50%, transparent)";
 
 /** The first matching element on screen, from selectors in order of preference. */
-const rectOf = (...selectors: string[]): Rect | null => {
+const elementOf = (...selectors: string[]): Element | null => {
   for (const selector of selectors) {
-    const rect = document.querySelector(selector)?.getBoundingClientRect();
-    if (rect && rect.width > 0 && rect.height > 0) return rect;
+    const element = document.querySelector(selector);
+    const rect = element?.getBoundingClientRect();
+    if (element && rect && rect.width > 0 && rect.height > 0) return element;
   }
   return null;
 };
 
 /** The first matching control on screen, from `data-tour` names in order of preference. */
-const elementRect = (...names: string[]): Rect | null =>
-  rectOf(...names.map((name) => `[data-tour="${name}"]`));
+const tourElement = (...names: string[]): Element | null =>
+  elementOf(...names.map((name) => `[data-tour="${name}"]`));
+
+/** The dialog on top, where the card must live to be reachable inside its focus trap. */
+const topDialog = (): Element | null => {
+  const open = document.querySelectorAll("sl-dialog[open]");
+  return open[open.length - 1] ?? null;
+};
+
+/** The step's control is under a dialog or an open list, so the card would cover what the user is doing there. */
+const isCovered = (found: Element | Rect | null, rect: Rect | null) => {
+  if (document.querySelector("sl-dropdown[open]")) return true;
+  if (!topDialog()) return false;
+  if (!(found instanceof Element) || !rect) return true;
+  const hit = document.elementFromPoint(
+    rect.x + rect.width / 2,
+    rect.y + rect.height / 2,
+  );
+  return (
+    hit !== null && !found.contains(hit) && !hit.closest("[data-tour-card]")
+  );
+};
 
 /** The valid and invalid buttons of a selected feature. */
 const FEEDBACK_POPUP = "[data-feature-feedback-popup]";
@@ -178,21 +200,21 @@ const firstSteps = (
       {
         title: "Choose what to map",
         body: "Select the feature you want fAIr to find.",
-        target: () => elementRect("setup-feature"),
+        target: () => tourElement("setup-feature"),
       },
       {
         title: "Choose imagery",
         body: "fAIr looks for features in this imagery.",
         action: "Select imagery",
         done: setupImageryChosen,
-        target: () => elementRect("setup-imagery"),
+        target: () => tourElement("setup-imagery"),
       },
       {
         title: "Apply your setup",
         body: "fAIr picks its model for this feature.",
         action: "Select Apply",
         done: setupApplied,
-        target: () => elementRect("setup-apply"),
+        target: () => tourElement("setup-apply"),
       },
     ];
   }
@@ -203,14 +225,14 @@ const firstSteps = (
         body: "Choose the model that finds what you want to map.",
         action: "Select a model",
         done: modelSelected,
-        target: () => elementRect("model"),
+        target: () => tourElement("sample", "model"),
       },
       {
         title: "Choose imagery",
         body: "fAIr looks for features in this imagery.",
         action: "Select imagery",
         done: hasImagery,
-        target: () => elementRect("imagery"),
+        target: () => tourElement("imagery"),
       },
     ];
   }
@@ -220,7 +242,7 @@ const firstSteps = (
       body: "Each sample is a model with imagery of one place.",
       action: "Select a sample",
       done: modelSelected,
-      target: () => elementRect("sample", "model"),
+      target: () => tourElement("sample", "model"),
     },
   ];
 };
@@ -247,7 +269,7 @@ const tourSteps = (
       body: "fAIr looks for features inside the outlined box and shows them on the map. This can take some time.",
       action: isPredicting ? "Running the model" : "Select the Map button",
       done: hasResults,
-      target: () => rectOf('[data-tour="map"] sl-button'),
+      target: () => elementOf('[data-tour="map"] sl-button'),
     },
     predictions?.features.length === 0
       ? {
@@ -263,7 +285,7 @@ const tourSteps = (
             done: hasMarks,
             // Once a feature is selected, point at its valid and invalid buttons.
             target: () =>
-              rectOf(FEEDBACK_POPUP) ?? featureRect(map, predictions),
+              elementOf(FEEDBACK_POPUP) ?? featureRect(map, predictions),
             sides: () =>
               document.querySelector(FEEDBACK_POPUP)
                 ? ["bottom", "right", "left"]
@@ -274,14 +296,14 @@ const tourSteps = (
             body: `${openMenu} Download results to save them.${
               isAuthenticated ? "" : " Sign in to rate features."
             }`,
-            target: () => elementRect(isSmallViewport ? "menu" : "download"),
+            target: () => tourElement(isSmallViewport ? "menu" : "download"),
           },
     {
       title: "Map a larger area",
       body: isAuthenticated
         ? `${openMenu} Request larger area and send a request. fAIr maps the area in the background. Find the results in Map Requests, under Dashboard.`
         : `Sign in, then ${isSmallViewport ? "open Menu and select" : "select"} Request larger area. fAIr maps the area in the background.`,
-      target: () => elementRect(isSmallViewport ? "menu" : "larger-area"),
+      target: () => tourElement(isSmallViewport ? "menu" : "larger-area"),
     },
   ];
 };
@@ -317,6 +339,8 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const welcomeRef = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<Rect | null>(null);
+  const [covered, setCovered] = useState(false);
+  const [container, setContainer] = useState<Element>(document.body);
   const [cardSize, setCardSize] = useState({ width: 300, height: 160 });
   const showWelcome = props.ready && !welcomed && step === null;
 
@@ -325,8 +349,12 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     if (step === null) return;
     let frame = 0;
     const follow = () => {
-      const rect = stepsRef.current[step].target();
+      const found = stepsRef.current[step].target();
+      const rect =
+        found instanceof Element ? found.getBoundingClientRect() : found;
       setTarget((previous) => (sameRect(previous, rect) ? previous : rect));
+      setCovered(isCovered(found, rect));
+      setContainer(topDialog() ?? document.body);
       frame = requestAnimationFrame(follow);
     };
     follow();
@@ -337,10 +365,15 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     if (showWelcome) welcomeRef.current?.focus();
   }, [showWelcome]);
 
-  // Screen reader and keyboard users land on each new step.
+  // Screen reader and keyboard users land on each new step that is on screen.
   useEffect(() => {
     if (step !== null) cardRef.current?.focus();
   }, [step]);
+
+  // The card remounts when it moves into a dialog, which drops its focus.
+  useEffect(() => {
+    if (container !== document.body) cardRef.current?.focus();
+  }, [container, covered]);
 
   useEffect(() => {
     const card = cardRef.current;
@@ -350,7 +383,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     );
     observer.observe(card);
     return () => observer.disconnect();
-  }, [step]);
+  }, [step, covered, container]);
 
   useEffect(() => {
     if (step === null && !showWelcome) return;
@@ -446,7 +479,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     );
   }
 
-  if (step === null) return null;
+  if (step === null || covered) return null;
   const current = steps[step];
   const isLast = step === steps.length - 1;
   const sides: Side[] = (
@@ -498,6 +531,16 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
         tabIndex={-1}
         role="dialog"
         aria-labelledby="start-mapping-tour-title"
+        onKeyDown={(event) => {
+          // The card is not tabbable, so Shoelace's dialog focus trap would send Tab from it to the dialog's first control.
+          if (event.key !== "Tab" || event.target !== event.currentTarget) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const buttons = event.currentTarget.querySelectorAll("button");
+          buttons[event.shiftKey ? buttons.length - 1 : 0]?.focus();
+        }}
         className="fixed z-[1001] w-[min(300px,calc(100vw-24px))] rounded-xl bg-white p-4 shadow-xl outline-none"
         style={{ left: x, top: y }}
       >
@@ -547,7 +590,8 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
             ))}
           </div>
           <div className="flex items-center gap-3">
-            {step > 0 && (
+            {/* Apply closed the picker, so going back would point at nothing. */}
+            {step > 0 && tourStepId(path, step - 1) !== "apply" && (
               <button
                 type="button"
                 onClick={back}
@@ -567,6 +611,6 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
         </div>
       </div>
     </>,
-    document.body,
+    container,
   );
 };

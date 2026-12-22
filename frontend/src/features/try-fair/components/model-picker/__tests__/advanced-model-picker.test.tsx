@@ -138,6 +138,13 @@ describe("advanced model picker", () => {
     }
   });
 
+  it("marks the first model card for the tour to point at", () => {
+    setup();
+    const marked = document.querySelectorAll('[data-tour="sample"]');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContainElement(card("buildings-1"));
+  });
+
   it("opens on the current model and applies nothing by itself", () => {
     const { onSelect, onClose } = setup();
     expect(card("buildings-1")).toHaveAttribute("aria-pressed", "true");

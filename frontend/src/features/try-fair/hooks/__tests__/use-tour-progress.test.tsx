@@ -1,5 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useTourProgress } from "@/features/try-fair/hooks/use-tour-progress";
 import {
   type TourPath,
@@ -33,6 +33,8 @@ beforeEach(() => {
   useTourStore.setState({ welcomed: true, step: null, path: "samples" });
 });
 
+afterEach(cleanup);
+
 describe("useTourProgress", () => {
   it("moves on as the user picks a model, finishes a run and saves a mark", () => {
     const { rerender } = at(0, nothing);
@@ -55,11 +57,24 @@ describe("useTourProgress", () => {
     expect(step()).toBe(1);
   });
 
-  it("on the Setup path, stays on Apply when the picker is closed without it", () => {
+  it("on the Setup path, ends the tour when the picker is closed without Apply", () => {
     const { rerender } = at(2, { ...nothing, isPickerOpen: true }, "setup");
     rerender({ ...nothing, isPickerOpen: true, modelId: "buildings" });
-    rerender({ ...nothing, modelId: "buildings" });
     expect(step()).toBe(2);
+    rerender({ ...nothing, modelId: "buildings" });
+    expect(step()).toBeNull();
+  });
+
+  it("keeps the Advanced tour on its imagery step, which is outside the picker", () => {
+    const { rerender } = at(1, { ...nothing, isPickerOpen: true }, "advanced");
+    rerender(nothing);
+    expect(step()).toBe(1);
+  });
+
+  it("keeps the Samples tour going when the picker closes", () => {
+    const { rerender } = at(1, { ...nothing, isPickerOpen: true });
+    rerender(nothing);
+    expect(step()).toBe(1);
   });
 
   it("doesn't count marks saved before, loaded once the results are back", () => {

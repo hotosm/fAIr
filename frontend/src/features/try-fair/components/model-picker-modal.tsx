@@ -417,9 +417,20 @@ export const ModelPickerContent = ({
               {tab}
             </button>
           ))}
-          <span className="ml-auto flex items-center pb-3 px-3">
+          <span
+            className={cn(
+              "ml-auto flex items-center pb-3 pl-3",
+              activeTab === TAB_CHOOSE && !isSmallViewport && "pr-3",
+            )}
+          >
             <StartTourButton
-              path={activeTab === TAB_CHOOSE ? "setup" : "samples"}
+              path={
+                activeTab === TAB_CHOOSE
+                  ? "setup"
+                  : isAdvancedMode
+                    ? "advanced"
+                    : "samples"
+              }
             />
           </span>
         </div>

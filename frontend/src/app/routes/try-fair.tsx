@@ -30,7 +30,7 @@ import { useTryFairImagery } from "@/features/try-fair/hooks/use-try-fair-imager
 import { useImageryCountry } from "@/features/try-fair/hooks/use-imagery-country";
 import { StartMappingTour } from "@/features/try-fair/components/start-mapping-tour";
 import { useTourProgress } from "@/features/try-fair/hooks/use-tour-progress";
-import { useTourStore } from "@/features/try-fair/utils/tour-store";
+import { tourStepId, useTourStore } from "@/features/try-fair/utils/tour-store";
 import {
   BaseModelStacItem,
   getInferenceParams,
@@ -236,6 +236,11 @@ export const TryFairPage = ({
   const startTour = useTourStore((state) => state.start);
   // The samples picker waits for the tour offer's answer, so the offer has the keyboard first.
   const tourOfferAnswered = useTourStore((state) => state.welcomed);
+  const isTourOnSidebarImagery = useTourStore(
+    (state) =>
+      state.path === "advanced" &&
+      tourStepId(state.path, state.step) === "imagery",
+  );
 
   const {
     urlState,
@@ -1225,7 +1230,9 @@ export const TryFairPage = ({
   useTourProgress({
     modelId: modelForMapping?.id ?? null,
     isPickerOpen:
-      isModelPickerDialogOpened || isAdvancedModelPickerDialogOpened,
+      isModelPickerDialogOpened ||
+      isAdvancedModelPickerDialogOpened ||
+      (isChooseLocationOpen && isChoosingImageryFromModelPicker),
     results: isPredicting ? null : predictions,
     marks,
     isSavingMarks: featureFeedback.isSaving,
@@ -1645,7 +1652,10 @@ export const TryFairPage = ({
 
           {isSmallViewport && (
             <div className="relative">
-              <MapBottomSheet label="Map settings">
+              <MapBottomSheet
+                label="Map settings"
+                expand={isTourOnSidebarImagery}
+              >
                 <div className="flex flex-col gap-3">
                   <TryFairSidebar
                     selectedModel={modelForMapping}

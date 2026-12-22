@@ -134,6 +134,23 @@ describe("sample card badge", () => {
     expect(useTourStore.getState()).toMatchObject({ step: 0, path: "setup" });
   });
 
+  it("starts the Advanced tour from How it works in Advanced mode", () => {
+    params.mappingMode = "advanced";
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        onSelect={vi.fn()}
+        models={[sample("nepal-flood", ["nepal"], "building-damage")]}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    expect(useTourStore.getState()).toMatchObject({
+      step: 0,
+      path: "advanced",
+    });
+  });
+
   it("falls back to the first keyword when the model has no category", () => {
     render(
       <ModelPickerContent

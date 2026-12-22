@@ -393,13 +393,17 @@ export const AdvancedModelPickerContent = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {pageModels.map((model) => {
+              {pageModels.map((model, index) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
                 const madeBy = formatMadeBy(model);
                 return (
                   // "Details" sits over the card's corner as a sibling:
                   // a button can't contain another button.
-                  <div key={model.id} className="relative">
+                  <div
+                    key={model.id}
+                    className="relative"
+                    data-tour={index === 0 ? "sample" : undefined}
+                  >
                     <button
                       type="button"
                       aria-pressed={isSelected}

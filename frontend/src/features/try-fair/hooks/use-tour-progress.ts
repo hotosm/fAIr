@@ -22,6 +22,8 @@ export const useTourProgress = ({
   const step = useTourStore((state) => state.step);
   const stepId = useTourStore((state) => tourStepId(state.path, state.step));
   const next = useTourStore((state) => state.next);
+  const close = useTourStore((state) => state.close);
+  const isSetup = useTourStore((state) => state.path === "setup");
   // What the page showed when the step opened; only a change from it counts.
   const atStepOpen = useRef({ modelId, isPickerOpen, results });
   useEffect(() => {
@@ -54,4 +56,14 @@ export const useTourProgress = ({
       next();
     }
   }, [stepId, modelId, isPickerOpen, results, next]);
+  // The Setup steps point inside the picker; closed without Apply, they have nothing left to show.
+  useEffect(() => {
+    if (
+      isSetup &&
+      !isPickerOpen &&
+      (stepId === "feature" || stepId === "imagery" || stepId === "apply")
+    ) {
+      close();
+    }
+  }, [isSetup, stepId, isPickerOpen, close]);
 };

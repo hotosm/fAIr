@@ -38,6 +38,8 @@ fi
 
 echo "$(date -Is) change detected, redeploying"
 docker compose up -d
+# WhiteNoise lists the frontend files at startup, so a new frontend build needs a fresh api.
+docker compose restart api
 # Only the superseded app images; model images carry the fAIr-models source label and stay cached.
 docker image prune -f --filter "label=org.opencontainers.image.source=https://github.com/hotosm/fAIr"
 mkdir -p "$(dirname "$STATE_FILE")"

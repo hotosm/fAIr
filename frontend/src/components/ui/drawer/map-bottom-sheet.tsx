@@ -20,6 +20,8 @@ type MapBottomSheetProps = {
   collapsedFraction?: number;
   /** Visible height when expanded, as a fraction of the screen height. */
   expandedFraction?: number;
+  /** Expands the sheet when it turns true, e.g. for a tour step whose control is below the fold. */
+  expand?: boolean;
   className?: string;
 };
 
@@ -37,11 +39,15 @@ export const MapBottomSheet = ({
   label,
   collapsedFraction = MAP_BOTTOM_SHEET_COLLAPSED_FRACTION,
   expandedFraction = 0.7,
+  expand = false,
   className,
 }: MapBottomSheetProps) => {
   const sheetRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  useEffect(() => {
+    if (expand) setIsExpanded(true);
+  }, [expand]);
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const [viewportHeight, setViewportHeight] = useState(() =>
     typeof window === "undefined" ? 800 : window.innerHeight,

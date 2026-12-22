@@ -46,11 +46,27 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.querySelector('[data-tour="map"]')?.remove();
+  document.querySelector("sl-dialog")?.remove();
+  document.querySelector("sl-dropdown")?.remove();
+  Reflect.deleteProperty(document, "elementFromPoint");
   vi.unstubAllGlobals();
 });
 
 const openStep = (step: number, path: TourPath = "samples") =>
   act(() => useTourStore.setState({ welcomed: true, step, path }));
+
+const openPickerWithSample = () => {
+  const dialog = document.createElement("sl-dialog");
+  dialog.setAttribute("open", "");
+  const sample = document.createElement("div");
+  sample.dataset.tour = "sample";
+  sample.getBoundingClientRect = () =>
+    ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
+  dialog.append(sample);
+  document.body.append(dialog);
+  document.elementFromPoint = () => sample;
+  return dialog;
+};
 
 describe("StartMappingTour", () => {
   it("offers the tour once the models are loaded", () => {
@@ -127,6 +143,123 @@ describe("StartMappingTour", () => {
     expect(welcome()).toMatch(/finds\. You don't need your own imagery\.$/);
     rerender(<StartMappingTour {...props} isAdvanced />);
     expect(welcome()).toMatch(/see what it finds\.$/);
+  });
+
+  it("puts the card inside the open picker, where keyboard users can reach it", () => {
+    const dialog = openPickerWithSample();
+    render(<StartMappingTour {...props} modelSelected />);
+    openStep(0);
+    const card = screen.getByRole("dialog", { name: "Start with a sample" });
+    expect(dialog.contains(card)).toBe(true);
+    expect(card).toHaveFocus();
+    const trap = vi.fn();
+    document.addEventListener("keydown", trap);
+    fireEvent.keyDown(card, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Close tour" })).toHaveFocus();
+    card.focus();
+    fireEvent.keyDown(card, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+    document.removeEventListener("keydown", trap);
+    expect(trap).not.toHaveBeenCalled();
+  });
+
+  it("focuses the card when it shows inside a dialog after its control appears", async () => {
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    render(<StartMappingTour {...props} />);
+    openStep(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const sample = document.createElement("div");
+    sample.dataset.tour = "sample";
+    sample.getBoundingClientRect = () =>
+      ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
+    dialog.append(sample);
+    document.elementFromPoint = () => sample;
+    expect(
+      await screen.findByRole("dialog", { name: "Start with a sample" }),
+    ).toHaveFocus();
+  });
+
+  it("leaves focus alone when a dialog closes and the card returns to the page", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    render(<StartMappingTour {...props} />);
+    openStep(1);
+    outside.focus();
+    dialog.removeAttribute("open");
+    await screen.findByRole("dialog", { name: "Run the model" });
+    expect(outside).toHaveFocus();
+    outside.remove();
+  });
+
+  it("points the Advanced tour at the first model card while the picker is open", () => {
+    const dialog = openPickerWithSample();
+    render(<StartMappingTour {...props} isAdvanced />);
+    openStep(0, "advanced");
+    const card = screen.getByRole("dialog", { name: "Start with a model" });
+    expect(dialog.contains(card)).toBe(true);
+  });
+
+  it("offers no Back from running the model on the Setup path, since Apply closed the picker", () => {
+    render(<StartMappingTour {...props} />);
+    openStep(3, "setup");
+    expect(
+      screen.getByRole("dialog", { name: "Run the model" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    openStep(1, "samples");
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
+  });
+
+  it("hides the card while another dialog is over its control", async () => {
+    const map = document.createElement("div");
+    map.dataset.tour = "map";
+    const button = document.createElement("sl-button");
+    button.getBoundingClientRect = () =>
+      ({ x: 20, y: 20, width: 80, height: 40 }) as DOMRect;
+    map.append(button);
+    document.body.append(map);
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    document.elementFromPoint = () => dialog;
+    render(<StartMappingTour {...props} />);
+    openStep(1);
+    expect(screen.queryByRole("dialog", { name: "Run the model" })).toBeNull();
+    document.elementFromPoint = () => button;
+    expect(
+      await screen.findByRole("dialog", { name: "Run the model" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the card while a list is open, so it doesn't cover the choices", async () => {
+    const dropdown = document.createElement("sl-dropdown");
+    dropdown.setAttribute("open", "");
+    document.body.append(dropdown);
+    render(<StartMappingTour {...props} />);
+    openStep(1);
+    expect(screen.queryByRole("dialog", { name: "Run the model" })).toBeNull();
+    dropdown.removeAttribute("open");
+    expect(
+      await screen.findByRole("dialog", { name: "Run the model" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the card while a dialog covers its control, and shows it again after", async () => {
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    render(<StartMappingTour {...props} />);
+    openStep(1);
+    expect(screen.queryByRole("dialog", { name: "Run the model" })).toBeNull();
+    dialog.removeAttribute("open");
+    expect(
+      await screen.findByRole("dialog", { name: "Run the model" }),
+    ).toBeInTheDocument();
   });
 
   it("starts on choosing what to map and asks the user to do it", () => {

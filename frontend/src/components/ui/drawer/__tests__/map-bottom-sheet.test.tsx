@@ -53,6 +53,20 @@ const isExpanded = (sheet: HTMLElement) =>
   sheet.getAttribute("data-state") === "expanded";
 
 describe("MapBottomSheet", () => {
+  it("expands when asked, e.g. for a tour step below the fold", () => {
+    const { rerender } = render(
+      <MapBottomSheet label="Sheet">x</MapBottomSheet>,
+    );
+    const sheet = screen.getByRole("region", { name: "Sheet" });
+    expect(isExpanded(sheet)).toBe(false);
+    rerender(
+      <MapBottomSheet label="Sheet" expand>
+        x
+      </MapBottomSheet>,
+    );
+    expect(isExpanded(sheet)).toBe(true);
+  });
+
   it("starts collapsed and toggles with the handle", () => {
     const { sheet } = renderSheet();
     expect(isExpanded(sheet)).toBe(false);
