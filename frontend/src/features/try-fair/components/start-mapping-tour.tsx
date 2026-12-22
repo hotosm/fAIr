@@ -370,9 +370,15 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     if (step !== null) cardRef.current?.focus();
   }, [step]);
 
-  // The card remounts when it moves into a dialog, which drops its focus.
+  // Take focus only when it was dropped: on body, or on the dialog host, where Shoelace's shadow panel reports it.
   useEffect(() => {
-    if (container !== document.body) cardRef.current?.focus();
+    const active = document.activeElement;
+    if (
+      container !== document.body &&
+      (active === document.body || active === container)
+    ) {
+      cardRef.current?.focus();
+    }
   }, [container, covered]);
 
   useEffect(() => {

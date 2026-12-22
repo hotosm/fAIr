@@ -181,6 +181,25 @@ describe("StartMappingTour", () => {
     ).toHaveFocus();
   });
 
+  it("focuses the card when it shows inside a dialog that holds focus itself", async () => {
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    dialog.tabIndex = -1;
+    document.body.append(dialog);
+    render(<StartMappingTour {...props} />);
+    openStep(0);
+    dialog.focus();
+    const sample = document.createElement("div");
+    sample.dataset.tour = "sample";
+    sample.getBoundingClientRect = () =>
+      ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
+    dialog.append(sample);
+    document.elementFromPoint = () => sample;
+    expect(
+      await screen.findByRole("dialog", { name: "Start with a sample" }),
+    ).toHaveFocus();
+  });
+
   it("leaves focus alone when a dialog closes and the card returns to the page", async () => {
     const outside = document.createElement("button");
     document.body.append(outside);
@@ -247,6 +266,21 @@ describe("StartMappingTour", () => {
     expect(
       await screen.findByRole("dialog", { name: "Run the model" }),
     ).toBeInTheDocument();
+  });
+
+  it("leaves focus on a list's button in the picker when the list closes", async () => {
+    const dialog = openPickerWithSample();
+    const trigger = document.createElement("button");
+    dialog.append(trigger);
+    const dropdown = document.createElement("sl-dropdown");
+    dropdown.setAttribute("open", "");
+    dialog.append(dropdown);
+    render(<StartMappingTour {...props} />);
+    openStep(0);
+    trigger.focus();
+    dropdown.removeAttribute("open");
+    await screen.findByRole("dialog", { name: "Start with a sample" });
+    expect(trigger).toHaveFocus();
   });
 
   it("hides the card while a dialog covers its control, and shows it again after", async () => {
