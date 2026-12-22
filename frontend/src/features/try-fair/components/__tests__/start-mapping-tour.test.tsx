@@ -20,6 +20,7 @@ const props = {
   modelSelected: false,
   hasResults: false,
   hasMarks: false,
+  isPredicting: false,
 };
 
 beforeEach(() => {
@@ -70,7 +71,15 @@ describe("StartMappingTour", () => {
     expect(show).toHaveFocus();
   });
 
-  it("keeps focus on the offer's buttons when its text is clicked", () => {
+  it("focuses the offer itself on open, then Tab reaches its buttons", () => {
+    render(<StartMappingTour {...props} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Show me how" })).toHaveFocus();
+  });
+
+  it("keeps focus inside the offer when its text is clicked", () => {
     render(<StartMappingTour {...props} />);
     expect(
       fireEvent.mouseDown(screen.getByText("Map your first area with fAIr")),
@@ -127,7 +136,14 @@ describe("StartMappingTour", () => {
     ).toBeInTheDocument();
   });
 
-  it("rings the control the step points at", () => {
+  it("says the model is running instead of asking for the Map button again", () => {
+    openStep(1);
+    render(<StartMappingTour {...props} isPredicting />);
+    expect(screen.getByText("Running the model")).toBeInTheDocument();
+    expect(screen.queryByText("Select the Map button")).toBeNull();
+  });
+
+  it("highlights the control the step points at", () => {
     const map = document.createElement("div");
     map.dataset.tour = "map";
     const button = document.createElement("sl-button");
@@ -174,7 +190,7 @@ describe("StartMappingTour", () => {
     );
     expect(
       screen.getByText(
-        "Select Download results to save them. Sign in to mark features correct or wrong.",
+        "Select Download results to save them. Sign in to rate features.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();

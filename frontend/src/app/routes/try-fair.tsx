@@ -1577,6 +1577,7 @@ export const TryFairPage = ({
             modelSelected={Boolean(modelForMapping)}
             hasResults={hasResults}
             hasMarks={!featureFeedback.isSaving && marks > 0}
+            isPredicting={isPredicting}
           />
 
           {isSmallViewport && <MobileMapToolbar />}

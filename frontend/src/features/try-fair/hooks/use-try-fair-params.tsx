@@ -224,15 +224,15 @@ export const useTryFairParams = () => {
   const categories = useGetFeaturesToMap();
   const categoriesPending =
     categories.isPending && categories.errorUpdateCount === 0;
-  const categoryDefault = categories.data?.results.find(
-    (category) => category.slug === TRY_FAIR_PARAM_DEFAULTS.feature,
-  )?.default_model;
-  const defaultModelId =
-    !categoriesPending &&
-    categoryDefault &&
-    models.some((model) => model.id === categoryDefault)
-      ? categoryDefault
+  const categoryDefault = (slug: string) => {
+    const id = categories.data?.results.find(
+      (category) => category.slug === slug,
+    )?.default_model;
+    return !categoriesPending && id && models.some((model) => model.id === id)
+      ? id
       : null;
+  };
+  const defaultModelId = categoryDefault(TRY_FAIR_PARAM_DEFAULTS.feature);
   const modelId = params.model ?? defaultModelId;
 
   const pinnedModel = getSelectedModel(models, modelId);
@@ -269,7 +269,10 @@ export const useTryFairParams = () => {
     pinnedModel ??
     linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
     (mappingMode === "basic" && linkedModelProblem() === "not-found"
-      ? getSelectedModel(models, defaultModelId)
+      ? getSelectedModel(
+          models,
+          categoryDefault(params.feature ?? TRY_FAIR_PARAM_DEFAULTS.feature),
+        )
       : null);
   const feature =
     params.feature ??

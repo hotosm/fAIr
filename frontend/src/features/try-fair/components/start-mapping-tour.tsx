@@ -37,14 +37,15 @@ type StartMappingTourProps = {
   modelSelected: boolean;
   hasResults: boolean;
   hasMarks: boolean;
+  isPredicting: boolean;
 };
 
 const GAP = 14;
 const MARGIN = 12;
-/** Small features still get a ring big enough to see. */
+/** Small features still get a highlight big enough to see. */
 const MIN_RING = 28;
 const SPOTLIGHT_SHADOW =
-  "0 0 0 9999px color-mix(in srgb, var(--hot-fair-color-dark) 35%, transparent)";
+  "0 0 0 9999px color-mix(in srgb, var(--hot-fair-color-dark) 50%, transparent)";
 
 /** The first matching element on screen, from selectors in order of preference. */
 const rectOf = (...selectors: string[]): Rect | null => {
@@ -167,6 +168,7 @@ const tourSteps = ({
   modelSelected,
   hasResults,
   hasMarks,
+  isPredicting,
 }: StartMappingTourProps): TourStep[] => {
   const openMenu = isSmallViewport ? "Open Menu, then select" : "Select";
   return [
@@ -182,7 +184,7 @@ const tourSteps = ({
     {
       title: "Run the model",
       body: "fAIr looks for features inside the outlined box and shows them on the map. This can take some time.",
-      action: "Select the Map button",
+      action: isPredicting ? "Running the model" : "Select the Map button",
       done: hasResults,
       target: () => rectOf('[data-tour="map"] sl-button'),
     },
@@ -195,8 +197,8 @@ const tourSteps = ({
       : canMark
         ? {
             title: "Check what it found",
-            body: "Select a feature on the map, then thumbs up if it is correct or thumbs down if it is wrong.",
-            action: "Select thumbs up or thumbs down",
+            body: "Select a feature on the map, then rate it.",
+            action: "Rate a feature",
             done: hasMarks,
             // Once a feature is selected, point at its valid and invalid buttons.
             target: () =>
@@ -209,9 +211,7 @@ const tourSteps = ({
         : {
             title: "Download the results",
             body: `${openMenu} Download results to save them.${
-              isAuthenticated
-                ? ""
-                : " Sign in to mark features correct or wrong."
+              isAuthenticated ? "" : " Sign in to rate features."
             }`,
             target: () => elementRect(isSmallViewport ? "menu" : "download"),
           },
@@ -225,8 +225,10 @@ const tourSteps = ({
   ];
 };
 
-const primaryButton =
-  "rounded-lg bg-primary px-3.5 py-1.5 text-sm font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const tourButton =
+  "h-10 rounded-lg px-4 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const primaryButton = `${tourButton} bg-primary text-white hover:brightness-90`;
+const defaultButton = `${tourButton} border border-gray-border bg-white text-dark hover:bg-off-white`;
 
 /**
  * The Start Mapping tour: a welcome offer on the first visit, then cards that
@@ -238,6 +240,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
   const cardRef = useRef<HTMLDivElement>(null);
+  const welcomeRef = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<Rect | null>(null);
   const [cardSize, setCardSize] = useState({ width: 300, height: 160 });
   const showWelcome = props.ready && !welcomed && step === null;
@@ -254,6 +257,10 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     follow();
     return () => cancelAnimationFrame(frame);
   }, [step]);
+
+  useEffect(() => {
+    if (showWelcome) welcomeRef.current?.focus();
+  }, [showWelcome]);
 
   // Screen reader and keyboard users land on each new step.
   useEffect(() => {
@@ -291,7 +298,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
     return createPortal(
       <div
         className="fixed inset-0 z-[1000] flex items-center justify-center p-4"
-        // Keeps focus on the offer's buttons, where its Tab and Escape handling lives.
+        // Keeps focus inside the offer, where its Tab and Escape handling lives.
         onMouseDown={(event) => {
           if (!(event.target as Element).closest("button")) {
             event.preventDefault();
@@ -303,9 +310,12 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
         }}
       >
         <div
+          ref={welcomeRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-labelledby="start-mapping-tour-welcome"
+          aria-describedby="start-mapping-tour-welcome-body"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               // Cancelled so the picker that opens next doesn't close on the same key.
@@ -314,19 +324,17 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
               close();
             } else if (event.key === "Tab") {
               const buttons = event.currentTarget.querySelectorAll("button");
-              const edge = event.shiftKey
-                ? buttons[0]
-                : buttons[buttons.length - 1];
-              if (document.activeElement === edge) {
+              const first = buttons[0];
+              const last = buttons[buttons.length - 1];
+              const edge = event.shiftKey ? first : last;
+              const active = document.activeElement;
+              if (active === edge || active === event.currentTarget) {
                 event.preventDefault();
-                (event.shiftKey
-                  ? buttons[buttons.length - 1]
-                  : buttons[0]
-                ).focus();
+                (event.shiftKey ? last : first).focus();
               }
             }
           }}
-          className="w-full max-w-[360px] rounded-xl bg-white p-5 shadow-xl"
+          className="w-full max-w-[360px] rounded-xl bg-white p-5 shadow-xl outline-none"
         >
           <span className="mb-3 inline-block rounded-full bg-off-white px-2 py-0.5 text-xs text-grey">
             New here?
@@ -337,25 +345,19 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
           >
             Map your first area with fAIr
           </h2>
-          <p className="mt-1 text-sm text-grey">
+          <p
+            id="start-mapping-tour-welcome-body"
+            className="mt-1 text-sm text-grey"
+          >
             In four short steps, you&apos;ll run an AI model on imagery of a
             real place and see what it finds. You don&apos;t need your own
             imagery.
           </p>
           <div className="mt-5 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={close}
-              className="text-sm text-dark hover:underline"
-            >
+            <button type="button" onClick={close} className={defaultButton}>
               Explore on my own
             </button>
-            <button
-              type="button"
-              onClick={start}
-              autoFocus
-              className={primaryButton}
-            >
+            <button type="button" onClick={start} className={primaryButton}>
               Show me how
             </button>
           </div>
@@ -476,7 +478,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
               </button>
             )}
             {current.action && !current.done ? (
-              <span className="text-xs text-grey">{current.action}</span>
+              <span className="text-xs text-dark">{current.action}</span>
             ) : (
               <button type="button" onClick={next} className={primaryButton}>
                 {isLast ? "Done" : "Next"}

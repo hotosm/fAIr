@@ -31,6 +31,7 @@ const catalogue = vi.hoisted(() => ({
   categoriesLoading: false,
   categoriesFailed: false,
   buildingsDefault: null as string | null,
+  treesDefault: null as string | null,
   localRows: [] as {
     stac_item_id: string;
     category: string;
@@ -69,6 +70,7 @@ beforeEach(() => {
   catalogue.categoriesLoading = false;
   catalogue.categoriesFailed = false;
   catalogue.buildingsDefault = null;
+  catalogue.treesDefault = null;
 });
 
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
@@ -92,6 +94,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
         : {
             results: [
               { slug: "buildings", default_model: catalogue.buildingsDefault },
+              { slug: "trees", default_model: catalogue.treesDefault },
             ],
           },
   }),
@@ -574,6 +577,22 @@ describe("useTryFairParams", () => {
     });
     expect(result.current.linkedModelProblem).toBe("not-found");
     expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("in basic mode, falls back to the default of the link's own category", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    const trees = { ...stacModel(), id: "trees-sample" };
+    catalogue.base = [building, trees];
+    catalogue.buildingsDefault = BUILDINGS;
+    catalogue.treesDefault = "trees-sample";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        feature: "trees",
+        mappingMode: "basic",
+      }),
+    });
+    expect(result.current.selectedModel).toBe(trees);
   });
 
   it("in basic mode, keeps the link's model when its lookup failed, so a reload retries it", () => {

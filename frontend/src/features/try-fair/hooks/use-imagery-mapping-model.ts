@@ -25,10 +25,12 @@ type UseImageryMappingModelOptions = {
 /**
  * Resolves the model used for a mapping run.
  *
- * Imagery mode: the model named by the link or the Advanced picker (selectedModelId)
- * is used when it is a sample; Advanced also accepts any existing model.
- * Otherwise the category's default model when it is a sample. Basic mode, which has no model picker,
- * then falls back to the first sample; Advanced mode leaves the choice to the user.
+ * Imagery mode: the model named by the link or the Advanced picker
+ * (selectedModelId) is used when it is a sample; Advanced also accepts any
+ * model of that feature. With no model named, the category's default when it
+ * is a sample. Basic mode, which has no model picker, also falls back to the
+ * default and then the first sample when the named model is not a sample;
+ * Advanced leaves the choice to the user.
  * Demo mode: uses the model selected from the STAC catalogue.
  */
 export const useImageryMappingModel = ({
