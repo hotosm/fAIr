@@ -277,7 +277,7 @@ export const TryFairSidebar = ({
       )}
 
       {modelInput && (
-        <div>
+        <div data-tour="imagery">
           <p className="text-dark text-xs mb-2">{modelInputLabel}</p>
           <ModelInputRow
             summary={modelInput}

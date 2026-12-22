@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "@/components/ui/icons";
 import {
-  TOUR_STEP_COUNT,
+  type TourPath,
   useTourStore,
 } from "@/features/try-fair/utils/tour-store";
 import { cn } from "@/utils";
@@ -35,6 +35,12 @@ type StartMappingTourProps = {
   map: Map | null;
   predictions: GeoJSON.FeatureCollection | null;
   modelSelected: boolean;
+  /** The sidebar has imagery for the model, for the Advanced path. */
+  hasImagery: boolean;
+  /** The Setup tab has imagery chosen, applied or not. */
+  setupImageryChosen: boolean;
+  /** The Setup tab's imagery is applied and nothing new is staged. */
+  setupApplied: boolean;
   hasResults: boolean;
   hasMarks: boolean;
   isPredicting: boolean;
@@ -158,29 +164,84 @@ const sameRect = (a: Rect | null, b: Rect | null) =>
     Math.round(a.width) === Math.round(b.width) &&
     Math.round(a.height) === Math.round(b.height));
 
-const tourSteps = ({
-  isAdvanced,
-  isAuthenticated,
-  isSmallViewport,
-  canMark,
-  map,
-  predictions,
-  modelSelected,
-  hasResults,
-  hasMarks,
-  isPredicting,
-}: StartMappingTourProps): TourStep[] => {
-  const openMenu = isSmallViewport ? "Open Menu, then select" : "Select";
+const firstSteps = (
+  path: TourPath,
+  {
+    modelSelected,
+    hasImagery,
+    setupImageryChosen,
+    setupApplied,
+  }: StartMappingTourProps,
+): TourStep[] => {
+  if (path === "setup") {
+    return [
+      {
+        title: "Choose what to map",
+        body: "Select the feature you want fAIr to find.",
+        target: () => elementRect("setup-feature"),
+      },
+      {
+        title: "Choose imagery",
+        body: "fAIr looks for features in this imagery.",
+        action: "Select imagery",
+        done: setupImageryChosen,
+        target: () => elementRect("setup-imagery"),
+      },
+      {
+        title: "Apply your setup",
+        body: "fAIr picks its model for this feature.",
+        action: "Select Apply",
+        done: setupApplied,
+        target: () => elementRect("setup-apply"),
+      },
+    ];
+  }
+  if (path === "advanced") {
+    return [
+      {
+        title: "Start with a model",
+        body: "Choose the model that finds what you want to map.",
+        action: "Select a model",
+        done: modelSelected,
+        target: () => elementRect("model"),
+      },
+      {
+        title: "Choose imagery",
+        body: "fAIr looks for features in this imagery.",
+        action: "Select imagery",
+        done: hasImagery,
+        target: () => elementRect("imagery"),
+      },
+    ];
+  }
   return [
     {
-      title: isAdvanced ? "Start with a model" : "Start with a sample",
-      body: isAdvanced
-        ? "Choose a model, then the imagery you want it to look at."
-        : "Each sample is a model with imagery of one place.",
-      action: isAdvanced ? "Select a model" : "Select a sample",
+      title: "Start with a sample",
+      body: "Each sample is a model with imagery of one place.",
+      action: "Select a sample",
       done: modelSelected,
       target: () => elementRect("sample", "model"),
     },
+  ];
+};
+
+const tourSteps = (
+  path: TourPath,
+  props: StartMappingTourProps,
+): TourStep[] => {
+  const {
+    isAuthenticated,
+    isSmallViewport,
+    canMark,
+    map,
+    predictions,
+    hasResults,
+    hasMarks,
+    isPredicting,
+  } = props;
+  const openMenu = isSmallViewport ? "Open Menu, then select" : "Select";
+  return [
+    ...firstSteps(path, props),
     {
       title: "Run the model",
       body: "fAIr looks for features inside the outlined box and shows them on the map. This can take some time.",
@@ -191,7 +252,7 @@ const tourSteps = ({
     predictions?.features.length === 0
       ? {
           title: "Nothing found this time",
-          body: `fAIr didn't find any features in this area. Move the map and select Map again, or select another ${isAdvanced ? "model" : "sample"}.`,
+          body: `fAIr didn't find any features in this area. Move the map and select Map again, or select another ${path === "samples" ? "sample" : "model"}.`,
           target: () => null,
         }
       : canMark
@@ -230,13 +291,27 @@ const tourButton =
 const primaryButton = `${tourButton} bg-primary text-white hover:brightness-90`;
 const defaultButton = `${tourButton} border border-gray-border bg-white text-dark hover:bg-off-white`;
 
+/** Starts the tour from where the user is, for anyone who skipped the welcome offer. */
+export const StartTourButton = ({ path }: { path: TourPath }) => {
+  const start = useTourStore((state) => state.start);
+  return (
+    <button
+      type="button"
+      onClick={() => start(path)}
+      className="rounded text-xs font-medium text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    >
+      How it works
+    </button>
+  );
+};
+
 /**
  * The Start Mapping tour: a welcome offer on the first visit, then cards that
  * point at the real controls. Steps with an action move on when the user does it.
  */
 export const StartMappingTour = (props: StartMappingTourProps) => {
-  const { welcomed, step, start, close, next, back } = useTourStore();
-  const steps = tourSteps(props);
+  const { welcomed, step, path, start, close, next, back } = useTourStore();
+  const steps = tourSteps(path, props);
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
   const cardRef = useRef<HTMLDivElement>(null);
@@ -349,15 +424,19 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
             id="start-mapping-tour-welcome-body"
             className="mt-1 text-sm text-grey"
           >
-            In four short steps, you&apos;ll run an AI model on imagery of a
-            real place and see what it finds. You don&apos;t need your own
-            imagery.
+            In a few short steps, you&apos;ll run an AI model on imagery of a
+            real place and see what it finds.
+            {!props.isAdvanced && " You don't need your own imagery."}
           </p>
           <div className="mt-5 flex items-center justify-between gap-3">
             <button type="button" onClick={close} className={defaultButton}>
               Explore on my own
             </button>
-            <button type="button" onClick={start} className={primaryButton}>
+            <button
+              type="button"
+              onClick={() => start(props.isAdvanced ? "advanced" : "samples")}
+              className={primaryButton}
+            >
               Show me how
             </button>
           </div>
@@ -369,7 +448,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
 
   if (step === null) return null;
   const current = steps[step];
-  const isLast = step === TOUR_STEP_COUNT - 1;
+  const isLast = step === steps.length - 1;
   const sides: Side[] = (
     current.sides?.() ?? ["right", "bottom", "top", "left"]
   ).filter(
@@ -435,7 +514,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
         )}
         <div className="mb-1 flex items-center justify-between text-xs text-grey">
           <span>
-            {step + 1} of {TOUR_STEP_COUNT}
+            {step + 1} of {steps.length}
           </span>
           <button
             type="button"

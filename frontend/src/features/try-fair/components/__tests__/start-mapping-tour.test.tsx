@@ -6,8 +6,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StartMappingTour } from "@/features/try-fair/components/start-mapping-tour";
-import { useTourStore } from "@/features/try-fair/utils/tour-store";
+import {
+  StartMappingTour,
+  StartTourButton,
+} from "@/features/try-fair/components/start-mapping-tour";
+import {
+  type TourPath,
+  useTourStore,
+} from "@/features/try-fair/utils/tour-store";
 
 const props = {
   ready: true,
@@ -18,6 +24,9 @@ const props = {
   map: null,
   predictions: null,
   modelSelected: false,
+  hasImagery: false,
+  setupImageryChosen: false,
+  setupApplied: false,
   hasResults: false,
   hasMarks: false,
   isPredicting: false,
@@ -25,7 +34,7 @@ const props = {
 
 beforeEach(() => {
   localStorage.clear();
-  useTourStore.setState({ welcomed: false, step: null });
+  useTourStore.setState({ welcomed: false, step: null, path: "samples" });
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -40,8 +49,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const openStep = (step: number) =>
-  act(() => useTourStore.setState({ welcomed: true, step }));
+const openStep = (step: number, path: TourPath = "samples") =>
+  act(() => useTourStore.setState({ welcomed: true, step, path }));
 
 describe("StartMappingTour", () => {
   it("offers the tour once the models are loaded", () => {
@@ -111,6 +120,15 @@ describe("StartMappingTour", () => {
     expect(onWindowEscape).not.toHaveBeenCalled();
   });
 
+  it("tells only Basic users they don't need their own imagery", () => {
+    const { rerender } = render(<StartMappingTour {...props} />);
+    const welcome = () =>
+      document.getElementById("start-mapping-tour-welcome-body")?.textContent;
+    expect(welcome()).toMatch(/finds\. You don't need your own imagery\.$/);
+    rerender(<StartMappingTour {...props} isAdvanced />);
+    expect(welcome()).toMatch(/see what it finds\.$/);
+  });
+
   it("starts on choosing what to map and asks the user to do it", () => {
     render(<StartMappingTour {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
@@ -134,6 +152,46 @@ describe("StartMappingTour", () => {
         "fAIr looks for features inside the outlined box and shows them on the map. This can take some time.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("starts the tour from How it works, even after the offer was declined", () => {
+    useTourStore.setState({ welcomed: true, step: null });
+    render(<StartTourButton path="samples" />);
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    expect(useTourStore.getState().step).toBe(0);
+  });
+
+  it("walks the Setup tab: feature, imagery, Apply, then the map", () => {
+    render(<StartTourButton path="setup" />);
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    const { rerender } = render(<StartMappingTour {...props} />);
+    expect(screen.getByText("1 of 6")).toBeInTheDocument();
+    expect(screen.getByText("Choose what to map")).toBeInTheDocument();
+    openStep(1, "setup");
+    rerender(<StartMappingTour {...props} />);
+    expect(screen.getByText("Choose imagery")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    rerender(<StartMappingTour {...props} setupImageryChosen />);
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    openStep(2, "setup");
+    rerender(<StartMappingTour {...props} />);
+    expect(screen.getByText("Select Apply")).toBeInTheDocument();
+    // Own imagery already applied: Apply is disabled, so Next moves on.
+    rerender(<StartMappingTour {...props} setupApplied />);
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    openStep(3, "setup");
+    rerender(<StartMappingTour {...props} />);
+    expect(screen.getByText("Run the model")).toBeInTheDocument();
+  });
+
+  it("asks for imagery after the model on the Advanced path", () => {
+    openStep(1, "advanced");
+    const { rerender } = render(<StartMappingTour {...props} modelSelected />);
+    expect(screen.getByText("2 of 5")).toBeInTheDocument();
+    expect(screen.getByText("Choose imagery")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    rerender(<StartMappingTour {...props} modelSelected hasImagery />);
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
   it("says the model is running instead of asking for the Map button again", () => {

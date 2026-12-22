@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useTourProgress } from "@/features/try-fair/hooks/use-tour-progress";
-import { useTourStore } from "@/features/try-fair/utils/tour-store";
+import {
+  type TourPath,
+  useTourStore,
+} from "@/features/try-fair/utils/tour-store";
 
 type Progress = Parameters<typeof useTourProgress>[0];
 const results: GeoJSON.FeatureCollection = {
@@ -16,14 +19,18 @@ const nothing: Progress = {
   isSavingMarks: false,
 };
 const step = () => useTourStore.getState().step;
-const at = (start: number, initialProps: Progress) => {
-  act(() => useTourStore.setState({ welcomed: true, step: start }));
+const at = (
+  start: number,
+  initialProps: Progress,
+  path: TourPath = "samples",
+) => {
+  act(() => useTourStore.setState({ welcomed: true, step: start, path }));
   return renderHook((props) => useTourProgress(props), { initialProps });
 };
 
 beforeEach(() => {
   localStorage.clear();
-  useTourStore.setState({ welcomed: true, step: null });
+  useTourStore.setState({ welcomed: true, step: null, path: "samples" });
 });
 
 describe("useTourProgress", () => {
@@ -46,6 +53,13 @@ describe("useTourProgress", () => {
     expect(step()).toBe(0);
     rerender({ ...nothing, modelId: "trees" });
     expect(step()).toBe(1);
+  });
+
+  it("on the Setup path, stays on Apply when the picker is closed without it", () => {
+    const { rerender } = at(2, { ...nothing, isPickerOpen: true }, "setup");
+    rerender({ ...nothing, isPickerOpen: true, modelId: "buildings" });
+    rerender({ ...nothing, modelId: "buildings" });
+    expect(step()).toBe(2);
   });
 
   it("doesn't count marks saved before, loaded once the results are back", () => {

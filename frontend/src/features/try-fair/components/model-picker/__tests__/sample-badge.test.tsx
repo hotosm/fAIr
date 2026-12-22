@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { ModelPickerContent } from "@/features/try-fair/components/model-picker-modal";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
 
 const params = vi.hoisted(() => ({ mappingMode: "basic" }));
 const showErrorToast = vi.hoisted(() => vi.fn());
@@ -119,7 +120,7 @@ describe("sample card badge", () => {
     expect(screen.queryByText("Nepal")).not.toBeInTheDocument();
   });
 
-  it("explains the Try samples and Setup tabs in a tip", () => {
+  it("starts the tour for the tab on screen from How it works", () => {
     render(
       <ModelPickerContent
         selectedModel={null}
@@ -128,12 +129,9 @@ describe("sample card badge", () => {
         onClearRecentImageries={vi.fn()}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: "About Try samples and Setup" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Try samples: each sample is a model with imagery/),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+    expect(useTourStore.getState()).toMatchObject({ step: 0, path: "setup" });
   });
 
   it("falls back to the first keyword when the model has no category", () => {

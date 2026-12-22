@@ -39,6 +39,11 @@ import { useImageryMappingModel } from "@/features/try-fair/hooks/use-imagery-ma
 import useScreenSize from "@/hooks/use-screen-size";
 import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
 import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
+import {
+  isSetupApplied,
+  useSetupTourImagery,
+} from "@/features/try-fair/hooks/use-setup-tour-imagery";
+import { useKeepHistoryAcrossSignIn } from "@/features/try-fair/hooks/use-keep-history-across-sign-in";
 import { useOpenPickerOnLanding } from "@/features/try-fair/hooks/use-open-picker-on-landing";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
@@ -114,8 +119,10 @@ import {
 } from "@/config";
 import {
   appendPrediction,
+  clearHistoryKeptInTab,
   getHistoryUrlParams,
   getSavedPrediction,
+  readHistoryKeptInTab,
   restorePredictionHistory,
   savableHistory,
 } from "@/features/try-fair/utils/prediction-history";
@@ -147,11 +154,19 @@ export const TryFairPage = ({
 }: {
   initialProject?: SavedUserState;
 }) => {
-  const [predictionHistory, setPredictionHistory] = useState(() =>
-    restorePredictionHistory(initialProject, PREDICTION_HISTORY_LIMIT),
+  const [historyKeptInTab] = useState(() =>
+    initialProject
+      ? null
+      : readHistoryKeptInTab(window.location.pathname + window.location.search),
+  );
+  const [predictionHistory, setPredictionHistory] = useState(
+    () =>
+      historyKeptInTab?.history ??
+      restorePredictionHistory(initialProject, PREDICTION_HISTORY_LIMIT),
   );
   const [activePredictionId, setActivePredictionId] = useState<string | null>(
     () =>
+      historyKeptInTab?.activeId ??
       initialProject?.state.active_prediction_id ??
       (initialProject?.state.prediction_result
         ? (predictionHistory[predictionHistory.length - 1]?.id ?? null)
@@ -188,7 +203,13 @@ export const TryFairPage = ({
   const { isAuthenticated, user } = useAuth();
   const { pid: projectId } = useParams();
   const [hasSuccessfulPrediction, setHasSuccessfulPrediction] = useState(
-    initialProject?.state.type === "mapping",
+    initialProject?.state.type === "mapping" || Boolean(historyKeptInTab),
+  );
+
+  useKeepHistoryAcrossSignIn(
+    predictionHistory,
+    activePredictionId,
+    Boolean(initialProject),
   );
 
   const {
@@ -534,6 +555,13 @@ export const TryFairPage = ({
   >(null);
   const [stagedImagery, setStagedImagery] = useState<ImagerySelection | null>(
     null,
+  );
+  const isAdvancedMapping = isAuthenticated && mappingMode === "advanced";
+  useSetupTourImagery(
+    primaryApplied,
+    stagedImagery,
+    selectedImagery,
+    setStagedImagery,
   );
   const [
     isChoosingImageryFromModelPicker,
@@ -1132,6 +1160,21 @@ export const TryFairPage = ({
     });
   };
 
+  // Read once on load; a copy from another page is dropped too.
+  useEffect(() => clearHistoryKeptInTab(), []);
+  const historyKeptInTabShown = useRef(false);
+  useEffect(() => {
+    if (!historyKeptInTab || !map || historyKeptInTabShown.current) return;
+    historyKeptInTabShown.current = true;
+    const active = historyKeptInTab.history.find(
+      (entry) => entry.id === historyKeptInTab.activeId,
+    );
+    if (active) handleRestorePrediction(active);
+    if (historyKeptInTab.dropped > 0) {
+      showWarningToast("Some older results were too large to keep.", 8000);
+    }
+  }, [historyKeptInTab, map]);
+
   // Feedback (Results card, per-feature marking, feedback modals) is for
   // signed-in users, except on experimental models, which keep the legend.
   const isExperimentalModel = isExperimentalCategory(
@@ -1506,7 +1549,9 @@ export const TryFairPage = ({
               isFeedbackOpen={featureFeedback.selectedId !== null}
               canFitToBounds={true}
               showLegend={!isFeedbackEnabled}
-              onHelp={startTour}
+              onHelp={() =>
+                startTour(isAdvancedMapping ? "advanced" : "samples")
+              }
               hasImagery={!nothingChosen}
               notice={
                 nothingChosen && modelsReady && !linkedModelLoading
@@ -1568,13 +1613,16 @@ export const TryFairPage = ({
 
           <StartMappingTour
             ready={modelsReady}
-            isAdvanced={isAuthenticated && mappingMode === "advanced"}
+            isAdvanced={isAdvancedMapping}
             isAuthenticated={isAuthenticated}
             isSmallViewport={isSmallViewport}
             canMark={canMarkFeatures}
             map={map}
             predictions={predictions}
             modelSelected={Boolean(modelForMapping)}
+            hasImagery={Boolean(primaryApplied)}
+            setupImageryChosen={Boolean(stagedImagery ?? selectedImagery)}
+            setupApplied={isSetupApplied(selectedImagery, stagedImagery)}
             hasResults={hasResults}
             hasMarks={!featureFeedback.isSaving && marks > 0}
             isPredicting={isPredicting}

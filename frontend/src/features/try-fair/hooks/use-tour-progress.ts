@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useTourStore } from "@/features/try-fair/utils/tour-store";
+import { tourStepId, useTourStore } from "@/features/try-fair/utils/tour-store";
 
 type TourProgress = {
   modelId: string | null;
@@ -20,6 +20,7 @@ export const useTourProgress = ({
   isSavingMarks,
 }: TourProgress) => {
   const step = useTourStore((state) => state.step);
+  const stepId = useTourStore((state) => tourStepId(state.path, state.step));
   const next = useTourStore((state) => state.next);
   // What the page showed when the step opened; only a change from it counts.
   const atStepOpen = useRef({ modelId, isPickerOpen, results });
@@ -32,25 +33,25 @@ export const useTourProgress = ({
   const marksBeforeSave = useRef<number | null>(null);
   useEffect(() => {
     if (isSavingMarks) {
-      if (step === 2) marksBeforeSave.current ??= savedMarks.current;
+      if (stepId === "check") marksBeforeSave.current ??= savedMarks.current;
       return;
     }
     const before = marksBeforeSave.current;
     marksBeforeSave.current = null;
     savedMarks.current = marks;
-    if (step === 2 && before !== null && marks > before) next();
-  }, [step, marks, isSavingMarks, next]);
+    if (stepId === "check" && before !== null && marks > before) next();
+  }, [stepId, marks, isSavingMarks, next]);
   useEffect(() => {
     const before = atStepOpen.current;
     if (
       // A new pick, or closing the picker on the model it opened with.
-      (step === 0 &&
+      (stepId === "pick" &&
         modelId !== null &&
         !isPickerOpen &&
         (modelId !== before.modelId || before.isPickerOpen)) ||
-      (step === 1 && results !== null && results !== before.results)
+      (stepId === "map" && results !== null && results !== before.results)
     ) {
       next();
     }
-  }, [step, modelId, isPickerOpen, results, next]);
+  }, [stepId, modelId, isPickerOpen, results, next]);
 };

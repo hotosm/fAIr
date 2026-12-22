@@ -9,7 +9,7 @@ import {
   shouldShowSwitchWarning,
 } from "@/features/try-fair/components/model-picker/switch-sample-dialog";
 import { GlobeSearchIcon } from "@/components/ui/icons/globe-search-icon";
-import { ModelType, ToolTipPlacement } from "@/enums";
+import { ModelType } from "@/enums";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { ImagerySource } from "@/features/try-fair/components/imagery/imagery-location-modal";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
@@ -38,7 +38,8 @@ import {
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { ImageryPreviewCard } from "@/features/try-fair/components/model-picker/imagery-preview-card";
 import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
-import { InfoTip } from "@/features/try-fair/components/info-tip";
+import { StartTourButton } from "@/features/try-fair/components/start-mapping-tour";
+import { tourStepId, useTourStore } from "@/features/try-fair/utils/tour-store";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
@@ -305,6 +306,8 @@ export const ModelPickerContent = ({
     hasStagedFeatureChange;
 
   const applyCustomSetup = () => {
+    const tour = useTourStore.getState();
+    if (tourStepId(tour.path, tour.step) === "apply") tour.next();
     setPendingSwitch(null);
     if (stagedRecentImagery) {
       onApplyRecentImagery?.(stagedRecentImagery);
@@ -414,16 +417,14 @@ export const ModelPickerContent = ({
               {tab}
             </button>
           ))}
-          <span className="flex items-center pb-3 pl-2">
-            <InfoTip
-              label="Try samples and Setup"
-              content="Try samples: each sample is a model with imagery of one place, ready to run. Setup: choose what to map, then imagery of your own area."
-              placement={ToolTipPlacement.BOTTOM}
+          <span className="ml-auto flex items-center pb-3 px-3">
+            <StartTourButton
+              path={activeTab === TAB_CHOOSE ? "setup" : "samples"}
             />
           </span>
         </div>
         {activeTab === TAB_CHOOSE && !isSmallViewport && (
-          <div className="pb-3">
+          <div className="pb-3" data-tour="setup-apply">
             <Button
               type="button"
               size="medium"
@@ -555,7 +556,10 @@ export const ModelPickerContent = ({
         // Phones: feature dropdown above the imagery, Apply at the bottom.
         // Wider screens: feature list beside the imagery.
         <div className="flex flex-col gap-4 sm:h-[520px] sm:flex-row">
-          <div className="flex shrink-0 flex-col overflow-hidden sm:w-[180px]">
+          <div
+            data-tour="setup-feature"
+            className="flex shrink-0 flex-col overflow-hidden sm:w-[180px]"
+          >
             <p className="text-xs pb-2">Feature to map</p>
             {isSmallViewport ? (
               <FeatureDropdown
@@ -585,7 +589,10 @@ export const ModelPickerContent = ({
               shows without scrolling (the sheet is at most 92dvh; ~370px goes
               to its header, tabs, feature dropdown and Apply). Wider screens:
               fill the row. */}
-          <div className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1">
+          <div
+            data-tour="setup-imagery"
+            className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1"
+          >
             {imageryPanelView === "recent" ? (
               /* Recent imageries list sub-view */
               <RecentImageriesList
@@ -665,6 +672,7 @@ export const ModelPickerContent = ({
           {isSmallViewport && (
             <button
               type="button"
+              data-tour="setup-apply"
               disabled={!hasUnappliedChanges}
               onClick={handleApply}
               className="w-full rounded-lg bg-primary py-3 text-sm text-white disabled:cursor-not-allowed disabled:bg-[#E3E5E8]"

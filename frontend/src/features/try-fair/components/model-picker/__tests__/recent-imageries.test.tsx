@@ -17,6 +17,7 @@ import {
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 
@@ -321,6 +322,26 @@ describe("Recent imagery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(onApply).toHaveBeenCalledWith(selection);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("moves the Setup tour on when Apply is selected", () => {
+    localStorage.setItem("fair:skip-sample-switch-warning", "true");
+    useTourStore.setState({ welcomed: true, step: 2, path: "setup" });
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        models={[]}
+        onSelect={vi.fn()}
+        stagedImagery={{
+          ...entry.selection,
+          tileUrl: "https://example.com/new/{z}/{x}/{y}.png",
+        }}
+        onApplyStagedImagery={vi.fn()}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(useTourStore.getState().step).toBe(3);
   });
 
   it("labels the back button with its destination and returns to the preview", () => {

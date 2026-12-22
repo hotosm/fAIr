@@ -11,7 +11,7 @@ beforeEach(() => {
 describe("useTourStore", () => {
   it("walks the steps and closes after the last", () => {
     const tour = () => useTourStore.getState();
-    act(() => tour().start());
+    act(() => tour().start("samples"));
     expect(tour().step).toBe(0);
     act(() => tour().back());
     expect(tour().step).toBe(0);
@@ -23,8 +23,17 @@ describe("useTourStore", () => {
     expect(tour().step).toBeNull();
   });
 
+  it("walks the six Setup steps, then closes", () => {
+    const tour = () => useTourStore.getState();
+    act(() => tour().start("setup"));
+    for (let index = 1; index < 6; index += 1) act(() => tour().next());
+    expect(tour().step).toBe(5);
+    act(() => tour().next());
+    expect(tour().step).toBeNull();
+  });
+
   it("keeps only the answer to the welcome offer between visits", () => {
-    act(() => useTourStore.getState().start());
+    act(() => useTourStore.getState().start("samples"));
     const stored = JSON.parse(
       localStorage.getItem(TRY_FAIR_TOUR_LOCAL_STORAGE_KEY) ?? "{}",
     );
