@@ -595,6 +595,20 @@ describe("useTryFairParams", () => {
     expect(result.current.selectedModel).toBe(trees);
   });
 
+  it("in basic mode, falls back to the buildings default when the link's category has none", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        feature: "trees",
+        mappingMode: "basic",
+      }),
+    });
+    expect(result.current.selectedModel).toBe(building);
+  });
+
   it("in basic mode, keeps the link's model when its lookup failed, so a reload retries it", () => {
     const building = { ...stacModel(), id: BUILDINGS };
     catalogue.base = [building];

@@ -271,7 +271,8 @@ export const useTryFairParams = () => {
     (mappingMode === "basic" && linkedModelProblem() === "not-found"
       ? getSelectedModel(
           models,
-          categoryDefault(params.feature ?? TRY_FAIR_PARAM_DEFAULTS.feature),
+          categoryDefault(params.feature ?? TRY_FAIR_PARAM_DEFAULTS.feature) ??
+            defaultModelId,
         )
       : null);
   const feature =
