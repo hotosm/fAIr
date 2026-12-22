@@ -441,7 +441,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
             type="button"
             onClick={close}
             aria-label="Close tour"
-            className="-m-1.5 p-1.5 hover:text-dark"
+            className="-m-1.5 rounded p-1.5 hover:text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <CloseIcon className="size-3.5" />
           </button>
@@ -472,7 +472,7 @@ export const StartMappingTour = (props: StartMappingTourProps) => {
               <button
                 type="button"
                 onClick={back}
-                className="text-sm text-grey hover:text-dark"
+                className="-my-1 rounded px-1 py-1 text-xs text-grey hover:text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Back
               </button>
