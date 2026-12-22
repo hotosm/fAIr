@@ -157,6 +157,38 @@ describe("cached area modal lifecycle", () => {
     expect(result.current.description).toBe("");
   });
 
+  it("opens on an area dropped on the custom imagery, which the user can replace", () => {
+    const feature = {
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [
+          [
+            [0.1, 0.1],
+            [0.2, 0.1],
+            [0.2, 0.2],
+            [0.1, 0.1],
+          ],
+        ],
+      },
+    };
+    const { result } = renderHook(() =>
+      useMapLargeArea({
+        ...options,
+        isOpened: true,
+        initialArea: { feature, fileName: "area.geojson" },
+      }),
+    );
+    expect(result.current.activeTab).toBe("upload");
+    expect(result.current.uploadedFileName).toBe("area.geojson");
+    expect(result.current.selectedAOI).toBe(feature);
+    expect(result.current.drawingMode).toBe(DrawingModes.STATIC);
+    act(() => result.current.handleTabChange("draw"));
+    expect(result.current.selectedAOI).toBeNull();
+    expect(result.current.drawingMode).toBe(DrawingModes.POLYGON);
+  });
+
   it("does not intercept Escape while hidden", () => {
     const { rerender } = renderHook(
       ({ isOpened }) => useMapLargeArea({ ...options, isOpened }),
@@ -177,6 +209,24 @@ describe("cached area modal lifecycle", () => {
     });
     window.dispatchEvent(hiddenEscape);
     expect(hiddenEscape.defaultPrevented).toBe(false);
+  });
+
+  it("opens on the main map's view, without Whole imagery, when the imagery's extent is unknown", () => {
+    const view: BBOX = [85.5, 27.6, 85.53, 27.64];
+    const { result } = renderHook(() =>
+      useMapLargeArea({
+        ...options,
+        isOpened: true,
+        imageryBounds: null,
+        viewBounds: view,
+      }),
+    );
+    expect(mocks.map.fitBounds).toHaveBeenLastCalledWith(
+      view,
+      expect.objectContaining({ duration: 0 }),
+    );
+    expect(result.current.hasImageryExtent).toBe(false);
+    expect(result.current.isWholeAreaDisabled).toBe(true);
   });
 
   it("frames changed imagery immediately on reopening", () => {
@@ -292,7 +342,7 @@ describe("cached area modal lifecycle", () => {
     expect(mocks.submit).toHaveBeenCalled();
     mocks.submitting = true;
     rerender();
-    expect(result.current.submitStage).toBe("Submitting");
+    expect(result.current.submitStage).toBe("Sending");
     mocks.submitting = false;
   });
 

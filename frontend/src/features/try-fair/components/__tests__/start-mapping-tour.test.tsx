@@ -1,0 +1,212 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StartMappingTour } from "@/features/try-fair/components/start-mapping-tour";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
+
+const props = {
+  ready: true,
+  isAdvanced: false,
+  isAuthenticated: true,
+  isSmallViewport: false,
+  canMark: true,
+  map: null,
+  predictions: null,
+  modelSelected: false,
+  hasResults: false,
+  hasMarks: false,
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  useTourStore.setState({ welcomed: false, step: null });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  cleanup();
+  document.querySelector('[data-tour="map"]')?.remove();
+  vi.unstubAllGlobals();
+});
+
+const openStep = (step: number) =>
+  act(() => useTourStore.setState({ welcomed: true, step }));
+
+describe("StartMappingTour", () => {
+  it("offers the tour once the models are loaded", () => {
+    const { rerender } = render(<StartMappingTour {...props} ready={false} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<StartMappingTour {...props} />);
+    expect(
+      screen.getByRole("dialog", { name: "Map your first area with fAIr" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the user explore on their own, and doesn't offer again", () => {
+    render(<StartMappingTour {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Explore on my own" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(useTourStore.getState().welcomed).toBe(true);
+  });
+
+  it("keeps Tab inside the offer, between its two buttons", () => {
+    render(<StartMappingTour {...props} />);
+    const show = screen.getByRole("button", { name: "Show me how" });
+    const explore = screen.getByRole("button", { name: "Explore on my own" });
+    show.focus();
+    fireEvent.keyDown(show, { key: "Tab" });
+    expect(explore).toHaveFocus();
+    fireEvent.keyDown(explore, { key: "Tab", shiftKey: true });
+    expect(show).toHaveFocus();
+  });
+
+  it("keeps focus on the offer's buttons when its text is clicked", () => {
+    render(<StartMappingTour {...props} />);
+    expect(
+      fireEvent.mouseDown(screen.getByText("Map your first area with fAIr")),
+    ).toBe(false);
+    expect(
+      fireEvent.mouseDown(screen.getByRole("button", { name: "Show me how" })),
+    ).toBe(true);
+  });
+
+  it("cancels Escape for the offer only, not during the tour", () => {
+    render(<StartMappingTour {...props} />);
+    expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(false);
+    openStep(0);
+    expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(true);
+  });
+
+  it("closes the offer on Escape without passing the key on", () => {
+    const onWindowEscape = vi.fn();
+    window.addEventListener("keydown", onWindowEscape);
+    render(<StartMappingTour {...props} />);
+    const notCancelled = fireEvent.keyDown(
+      screen.getByRole("button", { name: "Show me how" }),
+      { key: "Escape" },
+    );
+    window.removeEventListener("keydown", onWindowEscape);
+    expect(notCancelled).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(useTourStore.getState().welcomed).toBe(true);
+    expect(onWindowEscape).not.toHaveBeenCalled();
+  });
+
+  it("starts on choosing what to map and asks the user to do it", () => {
+    render(<StartMappingTour {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
+    expect(
+      screen.getByRole("dialog", { name: "Start with a sample" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    expect(screen.getByText("Select a sample")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("offers Next when the step is already done", () => {
+    openStep(0);
+    render(<StartMappingTour {...props} modelSelected />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      screen.getByRole("dialog", { name: "Run the model" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "fAIr looks for features inside the outlined box and shows them on the map. This can take some time.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("rings the control the step points at", () => {
+    const map = document.createElement("div");
+    map.dataset.tour = "map";
+    const button = document.createElement("sl-button");
+    button.getBoundingClientRect = () =>
+      ({ x: 200, y: 100, width: 80, height: 40 }) as DOMRect;
+    map.appendChild(button);
+    document.body.appendChild(map);
+    openStep(1);
+    render(<StartMappingTour {...props} />);
+    const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
+    expect(ring?.style.left).toBe("194px");
+    expect(ring?.style.width).toBe("92px");
+  });
+
+  it("says so when the run found nothing, and offers Next", () => {
+    openStep(2);
+    render(
+      <StartMappingTour
+        {...props}
+        predictions={{ type: "FeatureCollection", features: [] }}
+      />,
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Nothing found this time" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+  });
+
+  it("leaves Escape to an open dialog", () => {
+    openStep(0);
+    render(<StartMappingTour {...props} />);
+    const dialog = document.createElement("sl-dialog");
+    dialog.setAttribute("open", "");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useTourStore.getState().step).toBe(0);
+    dialog.remove();
+  });
+
+  it("asks signed-out users to download, and to sign in to mark", () => {
+    openStep(2);
+    render(
+      <StartMappingTour {...props} isAuthenticated={false} canMark={false} />,
+    );
+    expect(
+      screen.getByText(
+        "Select Download results to save them. Sign in to mark features correct or wrong.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+  });
+
+  it("ends on mapping a larger area, with Back and Done", () => {
+    openStep(3);
+    render(<StartMappingTour {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(useTourStore.getState().step).toBe(2);
+    act(() => useTourStore.getState().next());
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("tells phone users where the action is", () => {
+    openStep(3);
+    render(<StartMappingTour {...props} isSmallViewport />);
+    expect(
+      screen.getByText(
+        /^Open Menu, then select Request larger area and send a request\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("closes from the X and from Escape", () => {
+    openStep(1);
+    render(<StartMappingTour {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close tour" }));
+    expect(useTourStore.getState().step).toBeNull();
+    openStep(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useTourStore.getState().step).toBeNull();
+  });
+});

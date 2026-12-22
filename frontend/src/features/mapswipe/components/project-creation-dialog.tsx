@@ -254,7 +254,7 @@ export const CreateMapswipeProjectDialog = ({
             validationStateUpdateCallback={setInstructionIsValid}
             minLength={INSTRUCTIONS_MIN_LENGTH}
             placeholder="Review each building footprint and verify it matches the satellite imagery. Mark as correct if the outline accurately traces the building structure."
-            toolTipContent="Provide an intruction to guide the contributors on this project."
+            toolTipContent="Provide an instruction to guide the contributors on this project."
           />
 
           <div className="grid md:grid-cols-2 gap-2">

@@ -30,7 +30,7 @@ describe("ProtectedRoute session resolution", () => {
       ).toBeInTheDocument();
       expect(screen.queryByText("Private page")).not.toBeInTheDocument();
       expect(
-        screen.queryByText("To access this page you have to login."),
+        screen.queryByText("Sign in to open this page."),
       ).not.toBeInTheDocument();
 
       auth.isAuthLoading = false;
@@ -48,7 +48,7 @@ describe("ProtectedRoute session resolution", () => {
       else {
         expect(screen.queryByText("Private page")).not.toBeInTheDocument();
         expect(
-          screen.getByText("To access this page you have to login."),
+          screen.getByText("Sign in to open this page."),
         ).toBeInTheDocument();
       }
     },

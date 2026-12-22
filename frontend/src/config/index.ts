@@ -197,10 +197,9 @@ export const TRAINING_AREA_TOUR_LOCAL_STORAGE_KEY =
   "__fAIr_training_area_tour_seen";
 
 /**
- * The key used to store whether a user has seen Try fAIr tour start mapping button.
+ * The key used to store whether the Start Mapping tour offer was answered.
  */
-export const TRY_FAIR_TOUR_START_MAPPING_BUTTON_SEEN_LOCAL_STORAGE_KEY =
-  "__fAIr_try_fair_tour_start_mapping_button_seen";
+export const TRY_FAIR_TOUR_LOCAL_STORAGE_KEY = "__fAIr_try_fair_tour";
 
 // ==============================================================================================================================
 // Training Area Configurations

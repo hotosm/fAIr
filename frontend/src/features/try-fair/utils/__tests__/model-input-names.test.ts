@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import type { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
+import type {
+  BaseModelStacItem,
+  FairPreview,
+} from "@/features/try-fair/api/stac";
 import {
   imageryInputLabel,
   imagerySourceName,
   modelInputSubtext,
+  sampleImageryRow,
+  customImageryRow,
   shortImageryTitle,
   imageryInputShortName,
 } from "@/features/try-fair/utils/model-input-names";
@@ -169,5 +175,72 @@ describe("model input names", () => {
     expect(imagerySourceName(title)).toBe("OpenAerialMap");
     expect(shortImageryTitle("Banepa")).toBe("Banepa");
     expect(imagerySourceName("Banepa")).toBeNull();
+  });
+});
+
+describe("sampleImageryRow", () => {
+  const preview = (extra: Partial<FairPreview> = {}): FairPreview =>
+    ({
+      center: [-118.132, 34.195],
+      imagery: { url: "https://example.org/{z}/{x}/{y}" },
+      ...extra,
+    }) as FairPreview;
+  const item = {
+    title: "Maxar 10400100A07CE400 California",
+    provider: "Maxar",
+    acquiredAt: "2025-01-14T18:50:00Z",
+    gsd: 0.37,
+  } as OAMImageryItem;
+
+  it("leads with the place, then provider, date and resolution", () => {
+    expect(
+      sampleImageryRow(preview({ place: { name: "Altadena" } }), item),
+    ).toEqual({
+      title: "Altadena",
+      details: ["Maxar", "2025-01-14", "37 cm"],
+    });
+  });
+
+  it("keeps the imagery name and leaves out what it already says", () => {
+    expect(
+      sampleImageryRow(
+        preview({
+          imagery: { url: "u", name: "Maxar image of Altadena" },
+          place: { name: "Altadena" },
+        }),
+        item,
+      ),
+    ).toEqual({
+      title: "Maxar image of Altadena",
+      details: ["2025-01-14", "37 cm"],
+    });
+  });
+
+  it("falls back to the catalog title, then to Sample imagery", () => {
+    expect(sampleImageryRow(preview(), item).title).toBe(
+      "Maxar 10400100A07CE400 California",
+    );
+    expect(sampleImageryRow(preview(), null)).toEqual({
+      title: "Sample imagery",
+      details: [],
+    });
+  });
+});
+
+describe("customImageryRow", () => {
+  it("names custom imagery by its place and country", () => {
+    expect(
+      customImageryRow({
+        place: "Sani Bheri",
+        country: "Nepal",
+        countryCode: "np",
+      }),
+    ).toEqual({ title: "Sani Bheri", details: ["Nepal", "Custom"] });
+  });
+
+  it("shows the country once when no smaller place is known", () => {
+    expect(
+      customImageryRow({ place: "Nepal", country: "Nepal", countryCode: "np" }),
+    ).toEqual({ title: "Nepal", details: ["Custom"] });
   });
 });

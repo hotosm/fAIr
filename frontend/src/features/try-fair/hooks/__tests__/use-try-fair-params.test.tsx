@@ -153,7 +153,7 @@ describe("useTryFairParams", () => {
 
   it.each([
     ["advanced", "chesapeake-rsc-v2"],
-    ["basic", null],
+    ["basic", "chesapeake-rsc-v2"],
   ])(
     "in %s mode, a link with only `model` gives selectedModelId %s",
     (mappingMode, expected) => {
@@ -168,18 +168,19 @@ describe("useTryFairParams", () => {
     },
   );
 
-  it("restores the pinned default in basic mode for an old unpinned URL", () => {
+  it("keeps a link's unpinned model in basic mode", () => {
     const building = { ...stacModel(), id: BUILDINGS };
+    const unpinned = { ...stacModel(), id: "sklearn-rgb-segmentation" };
     catalogue.base = [building];
     catalogue.buildingsDefault = BUILDINGS;
-    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
+    catalogue.unpinned = [unpinned];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
         model: "sklearn-rgb-segmentation",
         mappingMode: "basic",
       }),
     });
-    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.selectedModel).toBe(unpinned);
   });
 
   it("selects no model on a clean visit when the category has no default", () => {
@@ -562,6 +563,29 @@ describe("useTryFairParams", () => {
       }),
     });
     expect(result.current.linkedModelProblem).toBe("not-found");
+  });
+
+  it("in basic mode, falls back to the category default when the link's model is not found", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "no-such-model", mappingMode: "basic" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("not-found");
+    expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("in basic mode, keeps the link's model when its lookup failed, so a reload retries it", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    catalogue.lookupFailed = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "basic" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("failed");
+    expect(result.current.selectedModel).toBeNull();
   });
 
   it("does not report a missing default model when the link names none", () => {

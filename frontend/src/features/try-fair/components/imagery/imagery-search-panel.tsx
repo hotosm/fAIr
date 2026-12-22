@@ -24,15 +24,11 @@ import {
 import {
   IMAGERY_DATE_OPTIONS,
   IMAGERY_RESOLUTION_PRESETS,
+  formatGsd,
   withinDate,
   withinResolution,
 } from "@/features/try-fair/utils/common";
 import { EmptyGridIcon } from "@/components/ui/icons/empty-grid-icon";
-
-const formatGsd = (gsd: number | null): string => {
-  if (gsd == null) return "N/A";
-  return gsd < 1 ? `${Math.round(gsd * 100)} cm` : `${gsd.toFixed(1)} m`;
-};
 
 const formatDate = (iso: string | null): string =>
   iso ? extractDatePart(iso) : "Unknown date";

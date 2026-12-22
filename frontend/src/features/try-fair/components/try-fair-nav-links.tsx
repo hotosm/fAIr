@@ -1,7 +1,7 @@
+import { MAP_LARGE_AREA_MAX_SIZE_SQKM } from "@/config";
 import { CloudDownloadIcon } from "@/components/ui/icons";
 import { ShareIcon } from "@/components/ui/icons/share-icon";
 import { ToolTip } from "@/components/ui/tooltip";
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { PredictionHistoryButton } from "@/features/try-fair/components/prediction-history-button";
 import { useTryFairActions } from "@/features/try-fair/hooks/use-try-fair-actions";
 
@@ -22,13 +22,15 @@ export const StartMappingNavlinks: React.FC = () => {
       {/* Download — icon button */}
       <ToolTip
         content={
-          hasPredictions ? "Download results" : "Map to download results"
+          hasPredictions
+            ? "Download results"
+            : "Select Map first to get results."
         }
       >
         <button
           disabled={!hasPredictions}
-          id={APP_TOUR_IDS.TRY_FAIR_DOWNLOAD_PREDICTIONS_BUTTON}
           aria-label="Download results"
+          data-tour="download"
           type="button"
           onClick={downloadResults}
           className="flex items-center enabled:hover:text-gray-900 transition-colors text-inherit font-inherit cursor-pointer disabled:text-gray-400 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -40,7 +42,6 @@ export const StartMappingNavlinks: React.FC = () => {
       <ToolTip content="Share">
         <button
           type="button"
-          id={APP_TOUR_IDS.TRY_FAIR_SHARE_BUTTON}
           aria-label="Share"
           onClick={share}
           className="flex items-center hover:text-gray-900 transition-colors text-inherit font-inherit cursor-pointer"
@@ -49,19 +50,21 @@ export const StartMappingNavlinks: React.FC = () => {
         </button>
       </ToolTip>
 
-      <ToolTip content={isAuthenticated ? "Map an area" : "Login"}>
+      <ToolTip
+        content={
+          isAuthenticated
+            ? `Map an area up to ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² in the background.`
+            : "Sign in to request a larger area"
+        }
+      >
         <button
           type="button"
-          id={
-            isAuthenticated
-              ? APP_TOUR_IDS.TRY_FAIR_MAP_LARGE_AREA_BUTTON
-              : undefined
-          }
           onClick={mapLargeArea}
+          data-tour="larger-area"
           className={`${isAuthenticated ? "bg-grey" : "bg-dark"} text-xs px-3 flex shrink-0 items-center whitespace-nowrap text-white !w-fit !h-8 md:min-w-fit !rounded-md min-w-[7.5rem]`}
-          aria-label={isAuthenticated ? "Map an area" : "Login"}
+          aria-label={isAuthenticated ? "Request larger area" : "Sign in"}
         >
-          {isAuthenticated ? "Map an area" : "Login"}
+          {isAuthenticated ? "Request larger area" : "Sign in"}
         </button>
       </ToolTip>
     </div>

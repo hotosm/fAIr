@@ -63,7 +63,7 @@ export const TryFairDownloadButton = ({
   return (
     <ToolTip
       content={
-        hasPredictions ? "Download predictions" : "Run predictions to download"
+        hasPredictions ? "Download results" : "Select Map first to get results."
       }
       placement={ToolTipPlacement.BOTTOM}
     >
@@ -71,11 +71,7 @@ export const TryFairDownloadButton = ({
         type="button"
         onClick={handleDownload}
         disabled={!hasPredictions}
-        aria-label={
-          hasPredictions
-            ? "Download predictions"
-            : "Run predictions to download"
-        }
+        aria-label="Download results"
         className={cn(
           "size-8 p-0 bg-white rounded-[4px] border-0 flex items-center justify-center text-dark disabled:cursor-not-allowed",
           className,

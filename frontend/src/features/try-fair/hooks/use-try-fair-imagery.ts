@@ -141,12 +141,18 @@ export const useTryFairImagery = ({
 
     if (imageryUrl) {
       setCurrentModelType(ModelType.IMAGERY);
+      // The URL doesn't carry bounds: keep those of the imagery just applied.
+      const current = useStartMappingStore.getState().selectedImagery;
       setSeletedImagery({
         source: ImagerySource.CUSTOM,
         tileUrl: imageryUrl,
         tileServiceType:
           imageryTileServiceType ?? getTileServerTypeFromURL(imageryUrl),
-        bounds: null,
+        bounds:
+          current?.source === ImagerySource.CUSTOM &&
+          current.tileUrl === imageryUrl
+            ? current.bounds
+            : null,
       });
     }
   }, [
@@ -200,8 +206,13 @@ export const useTryFairImagery = ({
       Boolean(imageryUrl) &&
       imageryTileServiceType === TileServiceType.TMS);
 
+  // Custom imagery's bounds are the area the user chose to look at, not its
+  // coverage, so they center the map but don't limit the imagery.
   const imageryBounds = useMemo<BBOX | null>(() => {
-    if (currentModelType === ModelType.IMAGERY && selectedImagery?.bounds) {
+    if (
+      currentModelType === ModelType.IMAGERY &&
+      selectedImagery?.source === ImagerySource.OPEN_AERIAL_MAP
+    ) {
       return selectedImagery.bounds;
     }
     if (tileJSONMetadata?.bounds) return tileJSONMetadata.bounds as BBOX;

@@ -1,16 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SHOELACE_SIZES, TileServiceType } from "@/enums";
-import { BBOX } from "@/types";
+import { BBOX, Feature } from "@/types";
 import { getTileServerRegex } from "@/utils";
 import { XYZTileServerInput } from "@/components/shared/form/xyz-tile-server-input";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { MapComponent } from "@/components/map";
 import { MapIcon } from "@/components/ui/icons";
+import { GeoJSONSource } from "maplibre-gl";
+import { LocationSearch } from "./location-search";
+import {
+  AreaFromFile,
+  parseAOIGeoJSON,
+} from "@/features/try-fair/utils/aoi-file";
+import { AOI_OUTLINE_PAINT } from "@/features/try-fair/hooks/use-map-large-area";
+import { getGeoJSONFeatureBounds, showErrorToast } from "@/utils";
 
 export type AppliedCustomImagery = {
   tileUrl: string;
   tileServiceType: TileServiceType;
   bounds: BBOX | null;
+  /** An area file dropped on the preview: it frames the imagery and becomes the larger area request. */
+  area?: AreaFromFile | null;
 };
 
 /**
@@ -41,6 +51,74 @@ export const CustomImageryForm = ({
     applied?.tileUrl ?? "",
   );
 
+  const [droppedArea, setDroppedArea] = useState<AreaFromFile | null>(null);
+  const [placePicked, setPlacePicked] = useState(false);
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    let feature: Feature | null;
+    try {
+      feature = parseAOIGeoJSON(await file.text());
+    } catch (error) {
+      // Not JSON: say so and keep the current view.
+      showErrorToast(
+        error,
+        `Failed to parse ${file.name}. Please select a valid GeoJSON file.`,
+      );
+      return;
+    }
+    if (!feature) {
+      showErrorToast(
+        undefined,
+        `No valid Polygon feature found in ${file.name}.`,
+      );
+      return;
+    }
+    setDroppedArea({ feature, fileName: file.name });
+    map?.fitBounds(getGeoJSONFeatureBounds(feature), { padding: 40 });
+  };
+
+  useEffect(() => {
+    if (!map || !droppedArea) return;
+    const draw = () => {
+      const source = map.getSource("dropped-area") as GeoJSONSource | undefined;
+      if (source) return source.setData(droppedArea.feature);
+      map.addSource("dropped-area", {
+        type: "geojson",
+        data: droppedArea.feature,
+      });
+      map.addLayer({
+        id: "dropped-area-outline",
+        type: "line",
+        source: "dropped-area",
+        paint: AOI_OUTLINE_PAINT,
+      });
+    };
+    // isStyleLoaded() is false while raster tiles load, so wait for styledata then.
+    if (map.getSource("dropped-area") || map.isStyleLoaded()) draw();
+    else map.once("styledata", draw);
+    return () => {
+      map.off("styledata", draw);
+    };
+  }, [map, droppedArea]);
+
+  const searchOverlay = (
+    <div className="absolute top-3 left-3 right-3 z-10 flex justify-center sm:top-4">
+      <LocationSearch
+        onPick={(result) => {
+          // A picked place replaces a dropped area as where the imagery is.
+          setDroppedArea(null);
+          setPlacePicked(true);
+          map?.fitBounds(result.bbox as BBOX, { padding: 40 });
+        }}
+        onClear={() => undefined}
+        onQueryChange={() => undefined}
+      />
+    </div>
+  );
+
   // Validity is derived straight from the URL + type, so it updates on every
   // keystroke (the previous approach read the web component's validity one tick
   // late, which made the preview feel unresponsive until the field was cleared).
@@ -69,23 +147,36 @@ export const CustomImageryForm = ({
       return;
     }
     const report = () => {
-      // TMS endpoints do not describe an imagery extent. Keeping the preview
-      // viewport as their bounds would make the main map fly to an arbitrary
-      // location, so let the user choose the area instead.
+      // TMS URLs carry no extent: the preview viewport counts only after a place search.
       const b = map?.getBounds();
-      const bounds: BBOX | null = b
-        ? tileServiceType === TileServiceType.TMS
-          ? null
-          : [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
-        : null;
-      onChange({ tileUrl: tileServerURL, tileServiceType, bounds });
+      const bounds: BBOX | null = droppedArea
+        ? getGeoJSONFeatureBounds(droppedArea.feature)
+        : b
+          ? tileServiceType === TileServiceType.TMS && !placePicked
+            ? null
+            : [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+          : null;
+      onChange({
+        tileUrl: tileServerURL,
+        tileServiceType,
+        bounds,
+        area: droppedArea,
+      });
     };
     report();
     map?.on("moveend", report);
     return () => {
       map?.off("moveend", report);
     };
-  }, [map, isValid.valid, tileServerURL, tileServiceType, onChange]);
+  }, [
+    map,
+    isValid.valid,
+    tileServerURL,
+    tileServiceType,
+    droppedArea,
+    placePicked,
+    onChange,
+  ]);
 
   if (!expanded) {
     return (
@@ -103,13 +194,18 @@ export const CustomImageryForm = ({
 
         {/* The preview map stays mounted; the empty state overlays it until the
           URL is valid, so the map instance is never torn down. */}
-        <div className="relative flex-1 h-[400px] md:min-h-[620px] rounded-[18px] overflow-hidden w-full z-10">
+        <div
+          className="relative flex-1 h-[400px] md:min-h-[620px] rounded-[18px] overflow-hidden w-full z-10"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={handleDrop}
+        >
           <MapComponent
             map={map}
             mapContainerRef={mapContainerRef}
             tileServiceURL={isValid.valid ? tileServerURL : undefined}
             zoomControls={false}
           />
+          {isValid.valid && searchOverlay}
           {!isValid.valid && (
             <div className="absolute inset-0">
               <CustomImageEmptyState />
@@ -142,13 +238,18 @@ export const CustomImageryForm = ({
 
       {/* The preview map stays mounted; the empty state overlays it until the
           URL is valid, so the map instance is never torn down. */}
-      <div className="imagery-custom__map">
+      <div
+        className="imagery-custom__map"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={handleDrop}
+      >
         <MapComponent
           map={map}
           mapContainerRef={mapContainerRef}
           tileServiceURL={isValid.valid ? tileServerURL : undefined}
           zoomControls={false}
         />
+        {isValid.valid && searchOverlay}
         {!isValid.valid && (
           <div className="absolute inset-0">
             <CustomImageEmptyState />

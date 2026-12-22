@@ -24,12 +24,14 @@ export const LocationSearch = ({
   onQueryChange,
 }: {
   onPick: (result: GeocodeResult) => void;
-  onPickImagery: (item: OAMImageryItem) => void;
+  /** Without it, the search suggests places only. */
+  onPickImagery?: (item: OAMImageryItem) => void;
   /** Fired when the user clears the search (e.g. to reset the map view). */
   onClear: () => void;
   /** Gets the typed text, and "" once it is cleared or a suggestion picked, to filter an open image list. */
   onQueryChange: (query: string) => void;
 }) => {
+  const searchesImagery = Boolean(onPickImagery);
   const [query, setQuery] = useState<string>("");
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [imageryResults, setImageryResults] = useState<OAMImageryItem[]>([]);
@@ -61,7 +63,9 @@ export const LocationSearch = ({
       setLoading(true);
       Promise.allSettled([
         geocodeSuggestions(query.trim(), 5, controller.signal),
-        searchImageryByTitle(query.trim(), 5, controller.signal),
+        searchesImagery
+          ? searchImageryByTitle(query.trim(), 5, controller.signal)
+          : Promise.resolve([]),
       ])
         .then(([places, imagery]) => {
           if (controller.signal.aborted) return;
@@ -80,7 +84,7 @@ export const LocationSearch = ({
         });
     }, DEBOUNCE_MS);
     return () => clearTimeout(debounceRef.current);
-  }, [query]);
+  }, [query, searchesImagery]);
 
   const handlePick = (result: GeocodeResult) => {
     clearTimeout(debounceRef.current);
@@ -102,7 +106,7 @@ export const LocationSearch = ({
     setResults([]);
     setImageryResults([]);
     setOpen(false);
-    onPickImagery(item);
+    onPickImagery?.(item);
   };
 
   const handleClear = () => {
@@ -130,7 +134,11 @@ export const LocationSearch = ({
           onFocus={() =>
             results.length + imageryResults.length > 0 && setOpen(true)
           }
-          placeholder="Search for a place or imagery name"
+          placeholder={
+            onPickImagery
+              ? "Search for a place or imagery name"
+              : "Search for a place or drop your area file"
+          }
           className="flex-1 px-3 py-2.5 text-sm text-dark outline-none min-w-0"
         />
         {loading && (

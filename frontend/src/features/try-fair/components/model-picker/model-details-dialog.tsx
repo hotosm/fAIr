@@ -220,7 +220,7 @@ export const ModelDetailsDialog = ({
                 status={model.status}
                 className="text-[11px]"
               />
-              <ExperimentalModelBadge category={category} />
+              <ExperimentalModelBadge category={category} focusable />
               <span className="flex items-center gap-1 text-xs text-grey">
                 <StarredIcon />({model.star_count})
               </span>

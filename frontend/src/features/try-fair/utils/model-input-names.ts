@@ -1,4 +1,10 @@
-import type { ModelInput } from "@/features/try-fair/api/stac";
+import type { FairPreview, ModelInput } from "@/features/try-fair/api/stac";
+import type {
+  CountryResult,
+  OAMImageryItem,
+} from "@/features/try-fair/api/hot-imagery";
+import { formatGsd } from "@/features/try-fair/utils/common";
+import { extractDatePart } from "@/utils";
 import type {
   GeometryType,
   OSMTags,
@@ -123,3 +129,31 @@ export const shortImageryTitle = (title: string): string =>
 
 export const imagerySourceName = (title: string): string | null =>
   title.match(/\(([^)]+)\)\s*$/)?.[1] ?? null;
+
+/** Title and detail parts (place, provider, date, resolution) of a sample's imagery row. */
+export const sampleImageryRow = (
+  preview: FairPreview | undefined,
+  item: OAMImageryItem | null,
+): { title: string; details: string[] } => {
+  const place = preview?.place?.name;
+  const title =
+    preview?.imagery.name ?? place ?? item?.title ?? "Sample imagery";
+  const details = [
+    ...(place && !title.includes(place) ? [place] : []),
+    ...(item?.provider && !title.includes(item.provider)
+      ? [item.provider]
+      : []),
+    ...(item?.acquiredAt ? [extractDatePart(item.acquiredAt)] : []),
+    ...(item && item.gsd != null ? [formatGsd(item.gsd)] : []),
+  ];
+  return { title, details };
+};
+
+/** Title and details of a custom imagery row, from the place its area geocodes to. */
+export const customImageryRow = ({
+  place,
+  country,
+}: CountryResult): { title: string; details: string[] } => ({
+  title: place,
+  details: [...(country !== place ? [country] : []), "Custom"],
+});

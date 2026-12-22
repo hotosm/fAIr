@@ -1,4 +1,8 @@
-import { MAP_LARGE_AREA_MAX_SIZE_SQKM } from "@/config";
+import { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
+import {
+  MAP_LARGE_AREA_MAX_SIZE_SQKM,
+  MAP_LARGE_AREA_MAX_SIZE_SQM,
+} from "@/config";
 import { MapComponent } from "@/components/map";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -19,7 +23,7 @@ import {
   useMapLargeArea,
 } from "@/features/try-fair/hooks/use-map-large-area";
 import { BBOX, Feature, IconProps } from "@/types";
-import { cn } from "@/utils";
+import { calculateGeoJSONArea, cn, formatAreaInAppropriateUnit } from "@/utils";
 import { ToolTip } from "@/components/ui/tooltip";
 import "./map-large-area-modal.css";
 import { RadioDot } from "@/features/try-fair/components/model-picker/model-picker-badges";
@@ -32,30 +36,32 @@ import {
 // ── Tabs ────────────────────────────────────────────────────────────────────────
 
 const TABS: { value: AOITab; label: string; Icon: React.FC<IconProps> }[] = [
-  { value: "draw", label: "Draw Specific Area", Icon: DrawIcon },
-  { value: "whole", label: "Map Whole Area", Icon: PictureIcon },
-  { value: "upload", label: "Upload Area of Interest", Icon: UploadIcon },
+  { value: "draw", label: "Draw area", Icon: DrawIcon },
+  { value: "whole", label: "Whole imagery", Icon: PictureIcon },
+  { value: "upload", label: "Upload area", Icon: UploadIcon },
 ];
 
-// Phones: the area options are a dropdown, Whole Imagery first.
+// Phones: the area options are a dropdown, Whole imagery first.
 const PHONE_OPTIONS: {
   value: AOITab;
   label: string;
   Icon: React.FC<IconProps>;
 }[] = [
-  { value: "whole", label: "Whole Imagery", Icon: PictureIcon },
-  { value: "draw", label: "Draw Specific Area", Icon: DrawIcon },
-  { value: "upload", label: "Upload Area of Interest", Icon: UploadIcon },
+  { value: "whole", label: "Whole imagery", Icon: PictureIcon },
+  { value: "draw", label: "Draw area", Icon: DrawIcon },
+  { value: "upload", label: "Upload area", Icon: UploadIcon },
 ];
 
 const AOIDropdown = ({
   value,
   onChange,
   isWholeAreaDisabled,
+  hasImageryExtent,
 }: {
   value: AOITab;
   onChange: (value: AOITab) => void;
   isWholeAreaDisabled: boolean;
+  hasImageryExtent: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -78,7 +84,7 @@ const AOIDropdown = ({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Area of interest: ${current.label}`}
+        aria-label={`Area: ${current.label}`}
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#E4E4E4] bg-[#F7F9FB] px-4 py-3 text-sm text-dark"
       >
@@ -93,7 +99,7 @@ const AOIDropdown = ({
       {open && (
         <ul
           role="listbox"
-          aria-label="Area of interest"
+          aria-label="Area"
           className="absolute inset-x-0 top-full z-30 mt-2 flex flex-col rounded-lg border border-[#E4E4E4] bg-white py-2 shadow-lg"
         >
           {PHONE_OPTIONS.map(({ value: optionValue, label, Icon }) => {
@@ -119,9 +125,9 @@ const AOIDropdown = ({
                     </span>
                     {disabled && (
                       <span className="pl-6 text-xs text-grey">
-                        Larger than the{" "}
-                        {MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km²
-                        limit
+                        {hasImageryExtent
+                          ? `Larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit`
+                          : "Imagery extent unknown"}
                       </span>
                     )}
                   </span>
@@ -144,6 +150,8 @@ const MapLargeAreaContent = ({
   closeDialog,
   modelInput,
   onChangeModelInput,
+  initialArea,
+  viewBounds,
 }: {
   isOpened: boolean;
   tileServerURL?: string;
@@ -152,6 +160,8 @@ const MapLargeAreaContent = ({
   closeDialog: () => void;
   modelInput?: ModelInputSummary;
   onChangeModelInput?: (aoi: Feature | null) => void;
+  initialArea?: AreaFromFile | null;
+  viewBounds?: BBOX | null;
 }) => {
   const {
     mapContainerRef,
@@ -173,9 +183,12 @@ const MapLargeAreaContent = ({
     handleEnableDrawing,
     handleSubmit,
     isWholeAreaDisabled,
+    hasImageryExtent,
     frameImagery,
   } = useMapLargeArea({
     isOpened,
+    initialArea,
+    viewBounds,
     imageryBounds,
     tileServerURL,
     onSubmit,
@@ -185,14 +198,17 @@ const MapLargeAreaContent = ({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <p className="text-grey text-sm">
+        fAIr maps the area in the background. Find the results in Map Requests.
+      </p>
       {/* Dynamic instruction based on active tab (not on phones, as in the
           mobile design). */}
       <p className="text-grey text-sm hidden sm:block">
         {activeTab === "whole"
-          ? "The entire imagery extent will be used as your area of interest. Review the highlighted boundary on the map, then provide a description and submit."
+          ? "Check the imagery outline on the map, then name the request and send it."
           : activeTab === "draw"
-            ? "Use the draw tool on the map to outline a custom area of interest. Click to add points, then double-click to finish drawing."
-            : "Upload a GeoJSON file containing your area of interest. The uploaded boundary will be displayed on the map for review before submitting."}
+            ? "Click on the map to add points, then double-click to finish."
+            : "Upload a GeoJSON file of your area. Check its outline on the map before you send it."}
       </p>
 
       {/* Hidden file input for native OS file selection */}
@@ -210,6 +226,7 @@ const MapLargeAreaContent = ({
           value={activeTab}
           onChange={handleTabChange}
           isWholeAreaDisabled={isWholeAreaDisabled}
+          hasImageryExtent={hasImageryExtent}
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] border border-gray-border gap-2 w-full p-1.5 rounded-lg bg-white">
@@ -239,7 +256,11 @@ const MapLargeAreaContent = ({
             return disabled ? (
               <ToolTip
                 key={value}
-                content={`The imagery is larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit. Draw or upload a smaller area instead.`}
+                content={
+                  hasImageryExtent
+                    ? `The imagery is larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit. Draw or upload a smaller area.`
+                    : "This imagery doesn't say where it covers. Draw or upload the area."
+                }
               >
                 {tabButton}
               </ToolTip>
@@ -269,8 +290,8 @@ const MapLargeAreaContent = ({
               <ToolTip
                 content={
                   drawingMode === DrawingModes.POLYGON
-                    ? "Drawing active – double-click to finish"
-                    : "Click to draw a new area"
+                    ? "Double-click to finish."
+                    : "Draw a new area."
                 }
                 placement={undefined}
               >
@@ -310,24 +331,28 @@ const MapLargeAreaContent = ({
               title={uploadedFileName || undefined}
             >
               {activeTab === "upload"
-                ? uploadedFileName || "Mapping AOI.geojson"
+                ? uploadedFileName || "Uploaded area"
                 : activeTab === "draw"
-                  ? "Drawn AOI"
-                  : "Whole Imagery AOI"}
+                  ? "Drawn area"
+                  : "Whole imagery"}
+            </span>
+            <span className="shrink-0 whitespace-nowrap">
+              {formatAreaInAppropriateUnit(calculateGeoJSONArea(selectedAOI))}{" "}
+              of {formatAreaInAppropriateUnit(MAP_LARGE_AREA_MAX_SIZE_SQM)}
             </span>
             {activeTab !== "whole" && (
               <ToolTip
                 content={
                   activeTab === "draw"
-                    ? "Delete drawn polygon"
-                    : "Delete uploaded aread of interest"
+                    ? "Delete drawn area"
+                    : "Delete uploaded area"
                 }
               >
                 <button
                   type="button"
                   onClick={handleClearArea}
                   className="ml-1 shrink-0 text-primary hover:text-primary transition-colors p-1 rounded-full"
-                  title="Clear area"
+                  title="Delete area"
                 >
                   <DeleteIcon className="w-4 h-4" />
                 </button>
@@ -354,10 +379,10 @@ const MapLargeAreaContent = ({
         {/* Label row */}
         <div className="flex items-center gap-1.5">
           <label className="text-dark text-sm font-medium sm:font-semibold">
-            Map Request Name
+            Request name
           </label>
           <ToolTip
-            content="Enter map request name for your prediction request"
+            content="A name to find this request in Map Requests."
             pinOnClick
           >
             <button
@@ -375,7 +400,7 @@ const MapLargeAreaContent = ({
           handleInput={(e) => {
             if (e.target.value.length <= 50) setDescription(e.target.value);
           }}
-          placeholder="Enter map request name"
+          placeholder="Enter a request name"
           size={SHOELACE_SIZES.MEDIUM}
           className="w-full"
           showBorder
@@ -392,6 +417,7 @@ const MapLargeAreaContent = ({
             )}
           </div>
           <Button
+            capitalize={false}
             className={cn("shrink-0", isSmallViewport ? "!w-full" : "!w-fit")}
             fontSize="13px"
             size="medium"
@@ -402,7 +428,7 @@ const MapLargeAreaContent = ({
             onClick={handleSubmit}
             rounded
           >
-            Submit
+            Send request
           </Button>
         </div>
       </div>
@@ -418,6 +444,8 @@ export const MapLargeAreaModal = ({
   onSubmit,
   modelInput,
   onChangeModelInput,
+  initialArea,
+  viewBounds,
 }: {
   isOpened: boolean;
   closeDialog: () => void;
@@ -426,8 +454,9 @@ export const MapLargeAreaModal = ({
   onSubmit: () => void;
   modelInput?: ModelInputSummary;
   onChangeModelInput?: (aoi: Feature | null) => void;
+  initialArea?: AreaFromFile | null;
+  viewBounds?: BBOX | null;
 }) => {
-  const { isSmallViewport } = useScreenSize();
   const [hasOpened, setHasOpened] = useState(false);
   useEffect(() => {
     if (isOpened) setHasOpened(true);
@@ -435,7 +464,7 @@ export const MapLargeAreaModal = ({
 
   return (
     <Dialog
-      label={isSmallViewport ? "Map Large Area" : "Map an area"}
+      label="Request larger area"
       className="map-area-dialog"
       isOpened={isOpened}
       preventClose
@@ -451,6 +480,8 @@ export const MapLargeAreaModal = ({
           closeDialog={closeDialog}
           modelInput={modelInput}
           onChangeModelInput={onChangeModelInput}
+          initialArea={initialArea}
+          viewBounds={viewBounds}
         />
       )}
     </Dialog>

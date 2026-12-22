@@ -236,14 +236,9 @@ export const useTryFairParams = () => {
   const modelId = params.model ?? defaultModelId;
 
   const pinnedModel = getSelectedModel(models, modelId);
-  // Advanced selections can be absent from the pinned Samples catalogue.
-  // Resolve the URL's model independently without changing the sample list.
+  // The link's model can be absent from the samples.
   const needsSelectedModel =
-    mappingMode === "advanced" &&
-    !stacBaseLoading &&
-    !stacLocalLoading &&
-    !pinnedModel &&
-    Boolean(modelId);
+    !stacBaseLoading && !stacLocalLoading && !pinnedModel && Boolean(modelId);
   const baseLookup = useGetAPIBaseModelById(modelId, needsSelectedModel);
   // Local-model STAC items lack fair:category; their API rows carry it.
   const localLookup = useGetAPILocalModelById(
@@ -271,11 +266,11 @@ export const useTryFairParams = () => {
     return lookedUp && linkedModels.length === 0 ? "not-found" : null;
   };
   const selectedModel =
-    mappingMode === "advanced"
-      ? (pinnedModel ??
-        linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
-        null)
-      : (pinnedModel ?? getSelectedModel(models, defaultModelId));
+    pinnedModel ??
+    linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
+    (mappingMode === "basic" && linkedModelProblem() === "not-found"
+      ? getSelectedModel(models, defaultModelId)
+      : null);
   const feature =
     params.feature ??
     linkedModels.find((model) => model.stac_item_id === selectedModel?.id)
@@ -387,9 +382,7 @@ export const useTryFairParams = () => {
     modelId,
     /** The link names no model, so the page shows the default sample. */
     isDefaultModel: !params.model,
-    selectedModelId:
-      params.selectedModelId ??
-      (mappingMode === "advanced" ? params.model : null),
+    selectedModelId: params.selectedModelId ?? params.model,
     selectedModel,
     inferenceParams,
     outputType,

@@ -15,6 +15,7 @@ import {
 } from "@/features/try-fair/utils/common";
 import { IconProps } from "@/types";
 
+import { ToolTip } from "@/components/ui/tooltip";
 import { cn } from "@/utils";
 
 const FEATURE_ICONS: Record<string, React.FC<IconProps>> = {
@@ -56,15 +57,23 @@ export const isExperimentalCategory = (category: string | undefined) =>
 
 export const ExperimentalModelBadge = ({
   category,
+  focusable = false,
 }: {
   category: string | undefined;
+  /** Lets the keyboard open the tip; leave off inside a button. */
+  focusable?: boolean;
 }) => {
   if (!isExperimentalCategory(category)) return null;
 
   return (
-    <span className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold leading-tight text-amber-900">
-      Experimental
-    </span>
+    <ToolTip content="Still being tested. Check the results before you use them.">
+      <span
+        tabIndex={focusable ? 0 : undefined}
+        className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold leading-tight text-amber-900"
+      >
+        Experimental
+      </span>
+    </ToolTip>
   );
 };
 

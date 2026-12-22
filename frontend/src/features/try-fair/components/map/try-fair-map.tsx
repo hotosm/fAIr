@@ -329,11 +329,11 @@ export const TryFairMap = ({
           </div>
 
           {onHelp && (
-            <ToolTip content="How it works">
+            <ToolTip content="Take the tour">
               <button
                 type="button"
                 onClick={onHelp}
-                aria-label="Show the guided tour"
+                aria-label="Take the tour"
                 className={mapActionButtonClassName}
               >
                 <InfoIcon className="size-5" />

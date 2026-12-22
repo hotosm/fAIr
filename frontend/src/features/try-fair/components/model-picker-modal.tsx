@@ -9,7 +9,7 @@ import {
   shouldShowSwitchWarning,
 } from "@/features/try-fair/components/model-picker/switch-sample-dialog";
 import { GlobeSearchIcon } from "@/components/ui/icons/globe-search-icon";
-import { ModelType } from "@/enums";
+import { ModelType, ToolTipPlacement } from "@/enums";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { ImagerySource } from "@/features/try-fair/components/imagery/imagery-location-modal";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
@@ -38,6 +38,7 @@ import {
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { ImageryPreviewCard } from "@/features/try-fair/components/model-picker/imagery-preview-card";
 import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
+import { InfoTip } from "@/features/try-fair/components/info-tip";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
@@ -115,7 +116,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
           </>
         ) : (
           <p className="text-grey text-xs">
-            {noSamples ? "No samples available" : "Select a model"}
+            {noSamples ? "Samples are unavailable" : "Select a model"}
           </p>
         )}
       </div>
@@ -413,6 +414,13 @@ export const ModelPickerContent = ({
               {tab}
             </button>
           ))}
+          <span className="flex items-center pb-3 pl-2">
+            <InfoTip
+              label="Try samples and Setup"
+              content="Try samples: each sample is a model with imagery of one place, ready to run. Setup: choose what to map, then imagery of your own area."
+              placement={ToolTipPlacement.BOTTOM}
+            />
+          </span>
         </div>
         {activeTab === TAB_CHOOSE && !isSmallViewport && (
           <div className="pb-3">
@@ -453,7 +461,7 @@ export const ModelPickerContent = ({
           {/* Model cards grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {models.length > 0 ? (
-              models.map((model) => {
+              models.map((model, index) => {
                 const isApplied = appliedSelectionKey === model.id;
                 const producers = getProducers(model.properties)
                   .map((producer) => producer.name)
@@ -463,6 +471,7 @@ export const ModelPickerContent = ({
                   <div key={model.id} className="relative">
                     <button
                       type="button"
+                      data-tour={index === 0 ? "sample" : undefined}
                       onClick={() => handleSelectSample(model)}
                       className={cn(
                         "flex h-full w-full flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
@@ -522,12 +531,19 @@ export const ModelPickerContent = ({
               <div className="col-span-2 flex flex-col items-center justify-center gap-3 py-10 px-4 text-center">
                 <div>
                   <p className="text-dark font-semibold text-sm mb-1">
-                    No samples available
+                    Samples are unavailable
                   </p>
                   <p className="text-grey text-xs max-w-xs">
                     There are no sample models to map with right now.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(TAB_CHOOSE)}
+                  className="text-xs font-medium text-primary underline"
+                >
+                  Set up your own
+                </button>
               </div>
             )}
           </div>

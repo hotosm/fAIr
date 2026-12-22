@@ -4,7 +4,7 @@ import {
   TMS_SOURCE_ID,
 } from "@/config";
 import { RasterTileSource } from "maplibre-gl";
-import { DrawingModes, ModelType } from "@/enums";
+import { DrawingModes, ImagerySource, ModelType } from "@/enums";
 
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { BBOX, Feature } from "@/types";
@@ -19,7 +19,7 @@ import {
   uuid4,
 } from "@/utils";
 import { GeoJSONStoreFeatures } from "terra-draw";
-import { FeatureCollection, Polygon } from "geojson";
+import { FeatureCollection } from "geojson";
 import { GeoJSONSource } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
@@ -36,6 +36,10 @@ import {
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { getModelImagery } from "@/features/try-fair/utils/common";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
+import {
+  AreaFromFile,
+  parseAOIGeoJSON,
+} from "@/features/try-fair/utils/aoi-file";
 
 export type AOITab = "whole" | "draw" | "upload";
 
@@ -71,27 +75,36 @@ interface UseMapLargeAreaOptions {
   tileServerURL?: string;
   onSubmit: () => void;
   closeDialog: () => void;
+  /** An area dropped on the custom imagery, selected when the dialog opens. */
+  initialArea?: AreaFromFile | null;
+  /** The main map's view, framed when the imagery's extent is unknown. */
+  viewBounds?: BBOX | null;
 }
 
 export const useMapLargeArea = ({
   isOpened,
   imageryBounds,
   tileServerURL,
+  initialArea = null,
+  viewBounds = null,
   onSubmit,
   closeDialog,
 }: UseMapLargeAreaOptions) => {
   const { selectedImagery, currentModelType } = useStartMappingStore();
-  const activeImageryBounds = imageryBounds ?? selectedImagery?.bounds ?? null;
+  const activeImageryBounds =
+    imageryBounds ??
+    (selectedImagery?.source === ImagerySource.OPEN_AERIAL_MAP
+      ? selectedImagery.bounds
+      : null);
   // Pass no bounds so drawing isn't constrained to the imagery extent — the
   // user can click/draw anywhere on the map.
   const { mapContainerRef, map, drawingMode, setDrawingMode, terraDraw } =
     useMapInstance(undefined, undefined, "red", null, activeImageryBounds);
 
-  // "Map Whole Area" is disabled when the imagery footprint alone already
-  // exceeds the Map Large Area limit — in that case only a drawn/uploaded
-  // sub-area can be requested.
+  // Whole imagery needs a known extent within the Map Large Area limit.
+  const hasImageryExtent = activeImageryBounds?.length === 4;
   const isWholeAreaDisabled = useMemo(() => {
-    if (!activeImageryBounds || activeImageryBounds.length !== 4) return false;
+    if (!activeImageryBounds || activeImageryBounds.length !== 4) return true;
     const imageryArea = calculateGeoJSONArea(
       createFeatureFromBounds(activeImageryBounds),
     );
@@ -134,16 +147,17 @@ export const useMapLargeArea = ({
   };
 
   const frameImagery = useCallback(() => {
-    if (!isOpened || !map || !activeImageryBounds) return;
+    const bounds = activeImageryBounds ?? viewBounds;
+    if (!isOpened || !map || !bounds) return;
     map.resize();
     const frame: [number, number, number, number] = [
-      activeImageryBounds[0],
-      activeImageryBounds[1],
-      activeImageryBounds[2],
-      activeImageryBounds[3],
+      bounds[0],
+      bounds[1],
+      bounds[2],
+      bounds[3],
     ];
     map.fitBounds(frame, { padding: 40, maxZoom: 18, duration: 0 });
-  }, [isOpened, map, activeImageryBounds]);
+  }, [isOpened, map, activeImageryBounds, viewBounds]);
 
   useEffect(() => {
     if (!isOpened || !map) return;
@@ -280,7 +294,6 @@ export const useMapLargeArea = ({
   // Handle Tab Switch
   const handleTabChange = useCallback(
     (tab: AOITab) => {
-      // "Map Whole Area" is unavailable when the imagery exceeds the limit.
       if (tab === "whole" && isWholeAreaDisabled) return;
       // For upload tab, open the file picker immediately (within the user
       // gesture) so the browser doesn't block it. Cleanup runs after.
@@ -337,6 +350,24 @@ export const useMapLargeArea = ({
       setDrawingMode(DrawingModes.POLYGON);
     }
   }, [isOpened, activeTab, setDrawingMode]);
+
+  // Runs after the drawing resume above; applied on opening only.
+  const initialAreaRef = useRef(initialArea);
+  initialAreaRef.current = initialArea;
+  useEffect(() => {
+    const area = initialAreaRef.current;
+    if (!isOpened || !area) return;
+    setActiveTab("upload");
+    setUploadedFileName(area.fileName);
+    setSelectedAOI(area.feature);
+    setDrawingMode(DrawingModes.STATIC);
+    map?.resize();
+    map?.fitBounds(getGeoJSONFeatureBounds(area.feature), {
+      padding: 40,
+      maxZoom: 18,
+      duration: 0,
+    });
+  }, [isOpened, map, setDrawingMode]);
 
   // TileJSON bounds can arrive after the user selects the whole-imagery tab.
   // Create the AOI once those bounds become available.
@@ -431,57 +462,15 @@ export const useMapLargeArea = ({
     if (!file) return;
 
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
+      const uploadedFeature = parseAOIGeoJSON(await file.text());
 
-      let polygonGeometry: Polygon | null = null;
-      let extractedFeature: Feature | null = null;
-
-      if (parsed.type === "FeatureCollection") {
-        const firstFeature = parsed.features?.find(
-          (f: Feature) =>
-            f.geometry?.type === "Polygon" ||
-            f.geometry?.type === "MultiPolygon",
-        );
-        if (firstFeature) {
-          extractedFeature = firstFeature;
-          polygonGeometry = firstFeature.geometry as Polygon;
-        }
-      } else if (parsed.type === "Feature") {
-        if (
-          parsed.geometry?.type === "Polygon" ||
-          parsed.geometry?.type === "MultiPolygon"
-        ) {
-          extractedFeature = parsed;
-          polygonGeometry = parsed.geometry as Polygon;
-        }
-      } else if (parsed.type === "Polygon" || parsed.type === "MultiPolygon") {
-        polygonGeometry = parsed as Polygon;
-        extractedFeature = {
-          type: "Feature",
-          id: uuid4(),
-          properties: { mode: DrawingModes.POLYGON },
-          geometry: parsed,
-        };
-      }
-
-      if (!polygonGeometry || !extractedFeature) {
+      if (!uploadedFeature) {
         showErrorToast(
           undefined,
           `No valid Polygon feature found in ${file.name}.`,
         );
         return;
       }
-
-      const uploadedFeature: Feature = {
-        type: "Feature",
-        id: extractedFeature.id || uuid4(),
-        properties: {
-          ...extractedFeature.properties,
-          mode: DrawingModes.POLYGON,
-        },
-        geometry: polygonGeometry,
-      };
 
       if (activeImageryBounds && activeImageryBounds.length === 4) {
         if (!featureIsWithinBounds(activeImageryBounds, uploadedFeature)) {
@@ -518,7 +507,7 @@ export const useMapLargeArea = ({
         map.fitBounds(bounds, { padding: 40, maxZoom: 18, essential: true });
       }
 
-      showSuccessToast(`Loaded area of interest from ${file.name}.`);
+      showSuccessToast(`Loaded area from ${file.name}.`);
     } catch {
       showErrorToast(
         undefined,
@@ -646,7 +635,7 @@ export const useMapLargeArea = ({
       (isResolvingInputs
         ? "Fetching"
         : isSubmittingMapLargeArea
-          ? "Submitting"
+          ? "Sending"
           : null),
     description,
     setDescription,
@@ -656,6 +645,7 @@ export const useMapLargeArea = ({
     handleEnableDrawing,
     handleSubmit,
     isWholeAreaDisabled,
+    hasImageryExtent,
     frameImagery,
   };
 };

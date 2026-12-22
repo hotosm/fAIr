@@ -323,10 +323,9 @@ describe("prediction history panel", () => {
       "aria-current",
     );
     expect(entries.map((entry) => entry.id)).toEqual(["1", "2"]);
-    fireEvent.keyDown(
-      screen.getByRole("dialog", { name: "Prediction History" }),
-      { key: "Escape" },
-    );
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Recent runs" }), {
+      key: "Escape",
+    });
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -403,7 +402,7 @@ describe("prediction history panel", () => {
       />,
     );
     expect(
-      screen.getByText("Run a prediction to start your history."),
+      screen.getByText("You haven't run the model yet. Select Map to run it."),
     ).toBeInTheDocument();
   });
 });

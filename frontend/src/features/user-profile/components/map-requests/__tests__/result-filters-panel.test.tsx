@@ -146,4 +146,29 @@ describe("ResultFiltersPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(onChange).toHaveBeenCalledWith(NO_RESULT_FILTER);
   });
+
+  it("says the download keeps every feature while a filter is on", () => {
+    const note =
+      "Download results saves every feature, including the hidden ones.";
+    const { rerender } = render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={vi.fn()}
+        shown={3}
+        total={3}
+      />,
+    );
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    rerender(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ minimums: { confidence: 0.6 }, hidden: {} }}
+        onChange={vi.fn()}
+        shown={1}
+        total={3}
+      />,
+    );
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
 });

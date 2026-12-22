@@ -51,6 +51,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
+import { ToolTip } from "@/components/ui/tooltip";
 
 /** Info card shown over the map, styled like the Try fAIr sidebar. */
 export const ResultInfoCard = ({
@@ -195,21 +196,21 @@ export const ResultInfoCard = ({
         <p className="text-dark text-xs mb-2">Map Output</p>
         <div className="flex items-center gap-2">
           {outputTypes.map(({ type, label, icon }) => (
-            <button
-              key={type}
-              type="button"
-              title={label}
-              aria-label={label}
-              onClick={() => onOutputTypeChange(type)}
-              className={cn(
-                "flex-1 flex items-center justify-center py-2 rounded-lg",
-                outputType === type
-                  ? "bg-secondary text-primary border-[#D63F4080] border"
-                  : "bg-off-white",
-              )}
-            >
-              {icon}
-            </button>
+            <ToolTip key={type} content={label}>
+              <button
+                type="button"
+                aria-label={label}
+                onClick={() => onOutputTypeChange(type)}
+                className={cn(
+                  "flex-1 flex items-center justify-center py-2 rounded-lg",
+                  outputType === type
+                    ? "bg-secondary text-primary border-[#D63F4080] border"
+                    : "bg-off-white",
+                )}
+              >
+                {icon}
+              </button>
+            </ToolTip>
           ))}
         </div>
       </div>

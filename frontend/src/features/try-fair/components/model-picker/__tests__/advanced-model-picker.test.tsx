@@ -349,3 +349,15 @@ describe("advanced model picker", () => {
     expect(screen.getByRole("button", { name: "In use" })).toBeDisabled();
   });
 });
+
+describe("advanced model picker help", () => {
+  it("explains base and local models next to the source switch", () => {
+    setup();
+    const tip = screen.getByRole("button", {
+      name: "About base and local models",
+    });
+    expect(tip.closest("sl-tooltip")).toHaveTextContent(
+      "A base model does one task in many places. A local model is a base model trained further on labels from one area.",
+    );
+  });
+});

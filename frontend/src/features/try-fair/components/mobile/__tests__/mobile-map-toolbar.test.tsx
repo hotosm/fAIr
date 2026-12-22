@@ -33,9 +33,9 @@ describe("MobileMapToolbar", () => {
   });
 
   it.each([
-    ["Map an area", "mapLargeArea"],
+    ["Request larger area", "mapLargeArea"],
     ["Share", "share"],
-    ["Prediction history", "togglePredictionHistory"],
+    ["Recent runs", "togglePredictionHistory"],
   ] as const)("runs %s from the menu", (label, action) => {
     render(<MobileMapToolbar />);
     fireEvent.click(screen.getByRole("button", { name: label }));
@@ -52,12 +52,12 @@ describe("MobileMapToolbar", () => {
   it("only allows downloading once there are results", () => {
     const { rerender } = render(<MobileMapToolbar />);
     expect(
-      screen.getByRole("button", { name: "Download result" }),
+      screen.getByRole("button", { name: "Download results" }),
     ).toBeDisabled();
 
     actions.hasPredictions = true;
     rerender(<MobileMapToolbar />);
-    fireEvent.click(screen.getByRole("button", { name: "Download result" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download results" }));
     expect(actions.downloadResults).toHaveBeenCalledOnce();
   });
 });

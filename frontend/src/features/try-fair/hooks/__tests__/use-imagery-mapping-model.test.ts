@@ -186,6 +186,24 @@ describe("useImageryMappingModel", () => {
     expect(result.current.modelsReady).toBe(true);
   });
 
+  it("in Basic mode, falls back to a sample when the kept model is for another feature", () => {
+    useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+    (useGetAPIBaseModels as any).mockReturnValue({
+      data: { results: [apiModel("freetown-trees")] },
+      isSuccess: true,
+    });
+    const { result } = renderHook(() =>
+      useImageryMappingModel({
+        feature: "trees",
+        confidence: 0.7,
+        selectedModel: null,
+        selectedModelId: "lundai-convnext-buildings",
+      }),
+    );
+    expect(result.current.mappingModelId).toBe("freetown-trees");
+    expect(result.current.hasNoModelsForFeature).toBe(false);
+  });
+
   it("reports a missing model when the picked one is nowhere to be found", () => {
     useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
     (useGetAPIBaseModels as any).mockReturnValue({

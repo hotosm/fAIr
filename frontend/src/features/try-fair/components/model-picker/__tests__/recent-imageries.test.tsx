@@ -187,7 +187,7 @@ describe("Recent imagery", () => {
       selectedImagery: null,
     });
     render(<Picker />);
-    expect(screen.getByText("No samples available")).toBeInTheDocument();
+    expect(screen.getByText("Samples are unavailable")).toBeInTheDocument();
   });
 
   it("offers recent imagery in Setup before any imagery is chosen", () => {

@@ -107,12 +107,12 @@ export const OUTPUT_TYPES: {
   },
   {
     type: TryFairMapOutputType.POLYGON,
-    label: "Polygon",
+    label: "Polygons",
     icon: <PolygonIcon />,
   },
   {
     type: TryFairMapOutputType.CLUSTER,
-    label: "Cluster",
+    label: "Clusters",
     icon: <ClusterIcon />,
   },
 ];
@@ -343,6 +343,11 @@ export const withinDate = (iso: string | null, preset: DatePreset): boolean => {
   if (!iso) return false;
   const days = preset === "week" ? 7 : preset === "month" ? 30 : 365;
   return new Date(iso).getTime() >= Date.now() - days * DAY_MS;
+};
+
+export const formatGsd = (gsd: number | null): string => {
+  if (gsd == null) return "N/A";
+  return gsd < 1 ? `${Math.round(gsd * 100)} cm` : `${gsd.toFixed(1)} m`;
 };
 
 export const withinResolution = (

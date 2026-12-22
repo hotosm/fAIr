@@ -95,6 +95,26 @@ describe("LocationSearch", () => {
     expect(screen.getByText("Nairobi, Kenya")).toBeInTheDocument();
   });
 
+  it("suggests places only when no imagery handler is given", async () => {
+    vi.mocked(geocodeSuggestions).mockResolvedValue([]);
+    render(
+      <LocationSearch
+        onPick={mockOnPick}
+        onClear={mockOnClear}
+        onQueryChange={mockOnQueryChange}
+      />,
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("Search for a place or drop your area file"),
+      { target: { value: "Ratnagiri" } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(geocodeSuggestions).toHaveBeenCalled();
+    expect(searchImageryByTitle).not.toHaveBeenCalled();
+  });
+
   it("keeps place suggestions and says so when the imagery search fails", async () => {
     vi.mocked(geocodeSuggestions).mockResolvedValue([
       {

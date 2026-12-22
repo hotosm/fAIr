@@ -23,23 +23,25 @@ afterEach(() => {
 });
 
 describe("MobileAccountMenu", () => {
-  it("shows the user's email with Log Out, and collapses", () => {
+  it("shows the user's email with Sign out, and collapses", () => {
     render(<MobileAccountMenu returnTo="/" />);
     const toggle = screen.getByRole("button", { name: /kshitij@example.com/ });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Log Out" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign out" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.queryByRole("button", { name: "Log Out" }),
+      screen.queryByRole("button", { name: "Sign out" }),
     ).not.toBeInTheDocument();
   });
 
   it("logs out and closes the menu", async () => {
     const onNavigate = vi.fn();
     render(<MobileAccountMenu returnTo="/" onNavigate={onNavigate} />);
-    fireEvent.click(screen.getByRole("button", { name: "Log Out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await vi.waitFor(() => expect(auth.logout).toHaveBeenCalledOnce());
     expect(onNavigate).toHaveBeenCalledOnce();
   });

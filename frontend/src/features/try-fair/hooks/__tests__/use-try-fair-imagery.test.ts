@@ -73,7 +73,7 @@ describe("useTryFairImagery", () => {
     unmount();
   });
 
-  it("should compute center from selectedImagery bounds in IMAGERY mode", () => {
+  it("centers on custom imagery bounds without treating them as its coverage", () => {
     useStartMappingStore.setState({
       currentModelType: ModelType.IMAGERY,
       selectedImagery: {
@@ -95,7 +95,37 @@ describe("useTryFairImagery", () => {
     );
 
     expect(result.current.imageryCenter).toEqual([20, 30]); // (10+30)/2, (20+40)/2
-    expect(result.current.imageryBounds).toEqual([10, 20, 30, 40]);
+    // Custom bounds are the chosen view, not the imagery's coverage.
+    expect(result.current.imageryBounds).toBeNull();
+    unmount();
+  });
+
+  it("keeps the applied custom imagery's bounds once the URL carries it, and drops them for another URL", () => {
+    const tileUrl = "https://tiles.example.com/{z}/{x}/{y}.png";
+    useStartMappingStore.setState({
+      currentModelType: ModelType.IMAGERY,
+      selectedImagery: {
+        source: ImagerySource.CUSTOM,
+        tileUrl,
+        tileServiceType: TileServiceType.XYZ,
+        bounds: [10, 20, 30, 40],
+      },
+    });
+    const { result, rerender, unmount } = renderHook(
+      ({ imageryUrl }) =>
+        useTryFairImagery({
+          selectedModel: null,
+          mode: ModelType.IMAGERY,
+          imageryUrl,
+          imageryTileServiceType: TileServiceType.XYZ,
+          oamItemId: null,
+        }),
+      { initialProps: { imageryUrl: tileUrl } },
+    );
+    expect(result.current.imageryCenter).toEqual([20, 30]);
+
+    rerender({ imageryUrl: "https://other.example.com/{z}/{x}/{y}.png" });
+    expect(useStartMappingStore.getState().selectedImagery?.bounds).toBeNull();
     unmount();
   });
 

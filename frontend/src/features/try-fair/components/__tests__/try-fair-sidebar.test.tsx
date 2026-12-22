@@ -370,3 +370,15 @@ describe("TryFairSidebar imagery input", () => {
     expect(onChangeModelInput).toHaveBeenCalledOnce();
   });
 });
+
+describe("TryFairSidebar Map Output", () => {
+  afterEach(cleanup);
+
+  it("shows each icon-only output's name in a visible tooltip", () => {
+    renderSidebar();
+    for (const label of ["Points", "Polygons", "Clusters"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.closest("sl-tooltip")).toHaveTextContent(label);
+    }
+  });
+});

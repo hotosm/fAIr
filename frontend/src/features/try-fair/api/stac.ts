@@ -256,7 +256,9 @@ export const waitForModel = async (
     } catch (error) {
       if (signal?.aborted || !isModelStarting(error)) throw error;
       if (Date.now() >= deadline) {
-        throw new Error("The model didn’t start in time. Try again later.");
+        throw new Error(
+          "The model took too long to start. Try again in a few minutes.",
+        );
       }
     }
     await pause(intervalMs, signal);

@@ -27,7 +27,10 @@ import { MapLargeAreaModal } from "@/features/try-fair/components/start-mapping/
 import { useFairPredict } from "@/features/try-fair/hooks/use-fair-predict";
 import { countPredictionRun } from "@/features/try-fair/api/prediction-runs";
 import { useTryFairImagery } from "@/features/try-fair/hooks/use-try-fair-imagery";
-import { useTryFairTour } from "@/features/try-fair/hooks/use-try-fair-tour";
+import { useImageryCountry } from "@/features/try-fair/hooks/use-imagery-country";
+import { StartMappingTour } from "@/features/try-fair/components/start-mapping-tour";
+import { useTourProgress } from "@/features/try-fair/hooks/use-tour-progress";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
 import {
   BaseModelStacItem,
   getInferenceParams,
@@ -65,6 +68,8 @@ import {
   imageryInputLabel,
   imagerySourceName,
   modelInputSubtext,
+  sampleImageryRow,
+  customImageryRow,
   shortImageryTitle,
 } from "@/features/try-fair/utils/model-input-names";
 import {
@@ -74,6 +79,7 @@ import {
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { SignInPromptDialog } from "@/features/try-fair/components/modals/sign-in-prompt";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
+import type { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
 import { MapLargeAreaRequestSuccess } from "@/features/try-fair/components/start-mapping/map-large-area-request-success-dialog";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -88,8 +94,10 @@ import {
   imageryItemKey,
   reverseGeocodeCountry,
 } from "@/features/try-fair/api/hot-imagery";
+import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import {
+  imageryItemKeyFromUrl,
   inputImageryTileUrl,
   useAppliedImagerySelections,
   useModelInputMemory,
@@ -204,8 +212,9 @@ export const TryFairPage = ({
       setOutputType: state.setOutputType,
     })),
   );
-  const { closeGuidedTour, openGuidedTour, recordMapRun } =
-    useTryFairTour(isSmallViewport);
+  const startTour = useTourStore((state) => state.start);
+  // The samples picker waits for the tour offer's answer, so the offer has the keyboard first.
+  const tourOfferAnswered = useTourStore((state) => state.welcomed);
 
   const {
     urlState,
@@ -331,6 +340,16 @@ export const TryFairPage = ({
   );
 
   const modelPreview = modelForMapping?.properties["fair:preview"];
+  const previewItemKey =
+    mode === ModelType.DEMO && modelPreview
+      ? imageryItemKeyFromUrl(modelPreview.imagery.url)
+      : null;
+  const { item: fetchedPreviewItem } = useOAMItem(previewItemKey);
+  // The hook keeps the last item while the next one loads.
+  const previewImageryItem =
+    fetchedPreviewItem && imageryItemKey(fetchedPreviewItem) === previewItemKey
+      ? fetchedPreviewItem
+      : null;
   const modelInputs = modelForMapping?.properties["mlm:input"] ?? [];
   const geoJSONInputs = useMemo(
     () => getGeoJSONInputs(modelForMapping),
@@ -371,6 +390,12 @@ export const TryFairPage = ({
       resolvedPrimary?.source !== ImagerySource.OPEN_AERIAL_MAP)
       ? selectedImagery
       : resolvedPrimary;
+  // Custom imagery has no title, so its row names the place it shows, as the picker does.
+  const customPlace = useImageryCountry(
+    mode !== ModelType.DEMO && primaryApplied?.source === ImagerySource.CUSTOM
+      ? primaryApplied.bounds
+      : null,
+  );
 
   useEffect(() => {
     if (linkedModelLoading) return;
@@ -504,6 +529,9 @@ export const TryFairPage = ({
       setInputImagery,
       setInputSource,
     });
+  const [droppedArea, setDroppedArea] = useState<
+    (AreaFromFile & { tileUrl: string }) | null
+  >(null);
   const [stagedImagery, setStagedImagery] = useState<ImagerySelection | null>(
     null,
   );
@@ -690,11 +718,19 @@ export const TryFairPage = ({
   );
   let imageryName = "Custom Imagery";
   let locationName: string | undefined;
+  let imageryDetails: string[] = [];
   if (mode === ModelType.DEMO) {
-    imageryName = modelPreview?.imagery.name ?? "Demo Imagery";
+    const row = sampleImageryRow(modelPreview, previewImageryItem);
+    imageryName = row.title;
+    imageryDetails = row.details;
     locationName = modelPreview?.imagery.name ?? modelPreview?.place?.name;
   } else if (primaryApplied?.source === ImagerySource.OPEN_AERIAL_MAP) {
     imageryName = primaryApplied.item.title;
+    locationName = imageryName;
+  } else if (customPlace) {
+    const row = customImageryRow(customPlace);
+    imageryName = row.title;
+    imageryDetails = row.details;
     locationName = imageryName;
   }
 
@@ -707,10 +743,15 @@ export const TryFairPage = ({
         title: shortImageryTitle(imageryName),
         subtext: modelInputSubtext({
           imagerySource:
-            primaryApplied?.source === ImagerySource.OPEN_AERIAL_MAP
-              ? (IMAGERY_COLLECTIONS[primaryApplied.item.collection] ??
-                "OpenAerialMap")
-              : (imagerySourceName(imageryName) ?? "Custom imagery"),
+            imageryDetails.length > 0
+              ? imageryDetails.join(" · ")
+              : primaryApplied?.source === ImagerySource.OPEN_AERIAL_MAP
+                ? (IMAGERY_COLLECTIONS[primaryApplied.item.collection] ??
+                  "OpenAerialMap")
+                : (imagerySourceName(imageryName) ??
+                  (mode === ModelType.DEMO
+                    ? "Sample imagery"
+                    : "Custom imagery")),
           otherImagery: secondaryImageries.map(({ input }) =>
             imageryInputLabel(input, modelInputs.length),
           ),
@@ -791,13 +832,11 @@ export const TryFairPage = ({
     )
       return;
 
-    closeGuidedTour();
     // Always centerlize the grid whenever the user clicks on Map
     // This is to prevent situations whereby the user drags the grid to another place and the prediction is not visible to them.
     handleZoomToGrid();
     // Save what we just submitted so we can detect duplicate runs
     lastPredictedInputsRef.current = predictionInputsSnapshot;
-    recordMapRun();
     const apiParams = Object.fromEntries(
       Object.entries(paramValues).map(([parameterName, parameterValue]) =>
         parameterName === "confidence_threshold"
@@ -875,8 +914,6 @@ export const TryFairPage = ({
     latestGridZoom,
     resolution,
     predictionInputsSnapshot,
-    closeGuidedTour,
-    recordMapRun,
     hasNoModelsForFeature,
     isAuthenticated,
     handleZoomToGrid,
@@ -1038,9 +1075,20 @@ export const TryFairPage = ({
     });
   };
 
+  // A dropped area stays on this page only: the URL and Recent keep the tiles.
+  const applyMainImagery = (chosen: ImagerySelection) => {
+    const { area = null, ...selection } =
+      chosen.source === ImagerySource.CUSTOM
+        ? chosen
+        : { ...chosen, area: null };
+    setDroppedArea(area ? { ...area, tileUrl: selection.tileUrl } : null);
+    handleApplyImagery(selection);
+  };
+
   /** Re-apply a previously used imagery from the recent list. */
   const handleApplyRecentImagery = useCallback(
     (entry: RecentImageryEntry) => {
+      setDroppedArea(null);
       handleApplyImagery(entry.selection);
     },
     [handleApplyImagery],
@@ -1090,6 +1138,10 @@ export const TryFairPage = ({
     modelForMapping?.properties["fair:category"],
   );
   const isFeedbackEnabled = isAuthenticated && !isExperimentalModel;
+  const canMarkFeatures =
+    isFeedbackEnabled &&
+    outputType === TryFairMapOutputType.POLYGON &&
+    !isPredicting;
 
   // Saved projects keep only the runs small enough to store, and an active
   // run only if it's one of those.
@@ -1125,6 +1177,16 @@ export const TryFairPage = ({
   const featureFeedback = useFeatureFeedback(predictions, feedbackContext);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const { validFeatures, invalidFeatures } = featureFeedback;
+  const hasResults = !isPredicting && Boolean(predictions?.features.length);
+  const marks = validFeatures.features.length + invalidFeatures.features.length;
+  useTourProgress({
+    modelId: modelForMapping?.id ?? null,
+    isPickerOpen:
+      isModelPickerDialogOpened || isAdvancedModelPickerDialogOpened,
+    results: isPredicting ? null : predictions,
+    marks,
+    isSavingMarks: featureFeedback.isSaving,
+  });
 
   const handleDownloadDetected = useCallback(() => {
     if (!predictions) return;
@@ -1165,6 +1227,7 @@ export const TryFairPage = ({
             ? handleDownloadInvalid
             : undefined,
           disabled: isPredicting,
+          canMark: canMarkFeatures,
         }
       : null;
 
@@ -1223,7 +1286,7 @@ export const TryFairPage = ({
       <Dialog
         borderRadius="rounded"
         label="What do you want to map?"
-        isOpened={isModelPickerDialogOpened}
+        isOpened={isModelPickerDialogOpened && tourOfferAnswered}
         closeDialog={closeModelPickerDialog}
       >
         <ModelPickerContent
@@ -1236,7 +1299,7 @@ export const TryFairPage = ({
           stagedImagery={stagedImagery}
           onApplyStagedImagery={(selection) => {
             setStagedImagery(null);
-            handleApplyImagery(selection);
+            applyMainImagery(selection);
           }}
           recentImageries={recentImageries}
           onClearRecentImageries={clearRecentImageries}
@@ -1287,6 +1350,13 @@ export const TryFairPage = ({
             : undefined
         }
         onChangeModelInput={openModelInput}
+        viewBounds={latestBBox}
+        initialArea={
+          selectedImagery?.source === ImagerySource.CUSTOM &&
+          droppedArea?.tileUrl === selectedImagery.tileUrl
+            ? droppedArea
+            : null
+        }
       />
 
       {/* Imagery/location dialog – rendered at page level */}
@@ -1350,12 +1420,17 @@ export const TryFairPage = ({
           setInputSource(key, source);
           rememberSource(key, source);
         }}
-        onApply={(selection, inputName) => {
+        onApply={(chosen, inputName) => {
           if (isChoosingImageryFromModelPicker) {
-            setStagedImagery(selection);
+            setStagedImagery(chosen);
             return;
           }
           if (inputName && inputName !== modelInputs[0]?.name) {
+            // A dropped area only applies to the main imagery.
+            const { area: _area, ...selection } =
+              chosen.source === ImagerySource.CUSTOM
+                ? chosen
+                : { ...chosen, area: null };
             handleApplyInputImagery(inputName, selection).catch(
               (error: unknown) =>
                 showErrorToast(
@@ -1365,7 +1440,7 @@ export const TryFairPage = ({
             );
             return;
           }
-          handleApplyImagery(selection);
+          applyMainImagery(chosen);
         }}
       />
       <SignInPromptDialog
@@ -1431,7 +1506,7 @@ export const TryFairPage = ({
               isFeedbackOpen={featureFeedback.selectedId !== null}
               canFitToBounds={true}
               showLegend={!isFeedbackEnabled}
-              onHelp={openGuidedTour}
+              onHelp={startTour}
               hasImagery={!nothingChosen}
               notice={
                 nothingChosen && modelsReady && !linkedModelLoading
@@ -1444,11 +1519,7 @@ export const TryFairPage = ({
               containerRef={mapWrapperRef}
               predictions={predictions}
               feedback={featureFeedback}
-              enabled={
-                isFeedbackEnabled &&
-                outputType === TryFairMapOutputType.POLYGON &&
-                !isPredicting
-              }
+              enabled={canMarkFeatures}
             />
           </div>
 
@@ -1494,6 +1565,19 @@ export const TryFairPage = ({
               )}
             </div>
           )}
+
+          <StartMappingTour
+            ready={modelsReady}
+            isAdvanced={isAuthenticated && mappingMode === "advanced"}
+            isAuthenticated={isAuthenticated}
+            isSmallViewport={isSmallViewport}
+            canMark={canMarkFeatures}
+            map={map}
+            predictions={predictions}
+            modelSelected={Boolean(modelForMapping)}
+            hasResults={hasResults}
+            hasMarks={!featureFeedback.isSaving && marks > 0}
+          />
 
           {isSmallViewport && <MobileMapToolbar />}
 

@@ -17,7 +17,7 @@ type UseImageryMappingModelOptions = {
   feature: string;
   confidence: number;
   selectedModel: BaseModelStacItem | null;
-  /** The stac_item_id of the model explicitly chosen by the user (from the advanced picker). */
+  /** The stac_item_id of the model in the link or picked in the Advanced picker. */
   selectedModelId?: string | null;
   allowUnpinned?: boolean;
 };
@@ -25,9 +25,9 @@ type UseImageryMappingModelOptions = {
 /**
  * Resolves the model used for a mapping run.
  *
- * Imagery mode: if the user has explicitly selected a model via the advanced
- * picker (selectedModelId), that model is used; otherwise the category's
- * default model when it is a sample. Basic mode, which has no model picker,
+ * Imagery mode: the model named by the link or the Advanced picker (selectedModelId)
+ * is used when it is a sample; Advanced also accepts any existing model.
+ * Otherwise the category's default model when it is a sample. Basic mode, which has no model picker,
  * then falls back to the first sample; Advanced mode leaves the choice to the user.
  * Demo mode: uses the model selected from the STAC catalogue.
  */

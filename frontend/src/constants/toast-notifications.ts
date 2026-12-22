@@ -68,6 +68,6 @@ export const TOAST_NOTIFICATIONS = {
 
   authenticationFailed: "Couldn't sign you in. Try again.",
   sessionExpired: "Your session expired. Sign in again.",
-  loginSuccess: "Login successful.",
-  logoutSuccess: "Logout successful.",
+  loginSuccess: "Signed in.",
+  logoutSuccess: "Signed out.",
 };

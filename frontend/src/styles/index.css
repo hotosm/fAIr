@@ -79,6 +79,8 @@ body {
 
 /* On Mobile show at the top. */
 .sl-toast-stack {
+  width: max-content;
+  max-width: min(40rem, 100%);
   left: 0;
   right: auto;
   top: 3rem;
@@ -104,13 +106,19 @@ body {
 sl-alert::part(close-button__base),
 sl-alert::part(close-button__base):hover {
   color: var(--hot-fair-color-dark);
-  font-size: var(--hot-fair-font-size-title-4);
+  font-size: var(--hot-fair-font-size-body-text-2base);
 }
 
 sl-alert::part(base) {
   background-color: var(--hot-fair-color-white);
-  font-size: var(--hot-fair-font-size-body-text-2);
-  border: 1.5px solid;
+  font-size: var(--hot-fair-font-size-body-text-3);
+  border: 1px solid;
+  border-radius: 0.5rem;
+}
+
+sl-alert::part(message) {
+  padding: 0.75rem 1rem;
+  line-height: 1.4;
 }
 
 sl-alert.danger::part(base) {

@@ -386,7 +386,9 @@ export const ImageryLocationDialog = ({
           )
           ? oamSelection(selectedItem)
           : null
-        : customDraft && customDraft.tileUrl !== appliedCustomImagery?.tileUrl
+        : customDraft &&
+            (customDraft.tileUrl !== appliedCustomImagery?.tileUrl ||
+              customDraft.area)
           ? { source: ImagerySource.CUSTOM, ...customDraft }
           : null;
   const isChosen = (tab: ImageryInputTab) =>

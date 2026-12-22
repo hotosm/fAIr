@@ -10,7 +10,6 @@ import {
 } from "@/enums";
 import { ModelPicker } from "@/features/try-fair/components/model-picker-modal";
 import { TRY_FAIR_PAGE_CONTENT } from "@/constants/ui-contents/try-fair-contents";
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { Button } from "@/components/ui/button";
 import { MapPlayIcon, MapStopIcon } from "@/components/ui/icons/map-play-icon";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
@@ -34,7 +33,7 @@ import {
 } from "@/features/try-fair/api/stac";
 import { cn } from "@/utils";
 import useScreenSize from "@/hooks/use-screen-size";
-import { CheckIcon, InfoIcon, RefreshIcon } from "@/components/ui/icons";
+import { CheckIcon, RefreshIcon } from "@/components/ui/icons";
 import type { PredictStage } from "@/features/try-fair/hooks/use-fair-predict";
 import { ToolTip } from "@/components/ui/tooltip";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
@@ -47,6 +46,7 @@ import {
   MapUnavailableNotice,
   type MapUnavailableReason,
 } from "@/features/try-fair/components/map-unavailable-notice";
+import { InfoTip } from "@/features/try-fair/components/info-tip";
 import { AdvancedSettingsPanel } from "@/features/try-fair/components/advanced-settings-panel";
 import type { AdvancedSettings } from "@/features/try-fair/hooks/use-try-fair-params";
 import { DropDown } from "@/components/ui/dropdown";
@@ -163,6 +163,7 @@ export const TryFairSidebar = ({
     >
       <div className="flex items-stretch bg-gray-white border-[#687075] border rounded-lg overflow-hidden">
         <div
+          data-tour="model"
           onClick={isPredicting ? undefined : openMobileModelPickerDialog}
           className={cn(
             "flex-1 min-w-0 flex items-center",
@@ -186,10 +187,7 @@ export const TryFairSidebar = ({
         {/* Vertical divider */}
         <div className="w-px my-2 bg-gray-border shrink-0" />
 
-        <div
-          id={APP_TOUR_IDS.TRY_FAIR_MAP_BUTTON_TOOLTIP}
-          className="flex items-center gap-2 p-2.5"
-        >
+        <div data-tour="map" className="flex items-center gap-2 p-2.5">
           {isPredicting ? (
             <>
               <Button
@@ -263,6 +261,8 @@ export const TryFairSidebar = ({
         <MapUnavailableNotice
           featureLabel={featureLabel}
           onOpenModelPicker={openMobileModelPickerDialog}
+          isAuthenticated={isAuthenticated}
+          isAdvancedMode={isAdvancedMode}
         />
       )}
 
@@ -298,32 +298,29 @@ export const TryFairSidebar = ({
               isPredicting ||
               (type === TryFairMapOutputType.POLYGON && !supportsPolygon);
             return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => onOutputTypeChange(type)}
-                title={label}
-                disabled={optionDisabled}
-                aria-label={label}
-                className={cn(
-                  "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
-                  outputType === type
-                    ? "bg-secondary text-primary border-[#D63F4080] border"
-                    : "bg-off-white border border-transparent",
-                )}
-              >
-                {icon}
-              </button>
+              <ToolTip key={type} content={label}>
+                <button
+                  type="button"
+                  onClick={() => onOutputTypeChange(type)}
+                  disabled={optionDisabled}
+                  aria-label={label}
+                  className={cn(
+                    "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
+                    outputType === type
+                      ? "bg-secondary text-primary border-[#D63F4080] border"
+                      : "bg-off-white border border-transparent",
+                  )}
+                >
+                  {icon}
+                </button>
+              </ToolTip>
             );
           })}
         </div>
       </div>
 
       {/* ── Parameters ── */}
-      <div
-        id={APP_TOUR_IDS.TRY_FAIR_PARAMETERS}
-        className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col"
-      >
+      <div className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col">
         {/* Section header */}
         <div className="flex w-full justify-between items-center">
           <div className="flex items-center gap-2">
@@ -579,23 +576,3 @@ export const TryFairSidebar = ({
     </div>
   );
 };
-
-const InfoTip = ({
-  label,
-  content,
-  placement,
-}: {
-  label: string;
-  content: string;
-  placement: ToolTipPlacement;
-}) => (
-  <ToolTip content={content} placement={placement} pinOnClick>
-    <button
-      type="button"
-      aria-label={`About ${label}`}
-      className="flex items-center text-grey p-1.5 -m-1.5"
-    >
-      <InfoIcon className="size-3 text-grey" />
-    </button>
-  </ToolTip>
-);

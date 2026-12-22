@@ -51,7 +51,7 @@ export const ModelInputPreviewMap = ({
 
   useEffect(fitToArea, [fitToArea]);
 
-  // Drawn under the features, as on the Map an area map.
+  // Drawn under the features, as on the Request larger area map.
   useEffect(() => {
     if (!map || !aoi) return;
     const add = () => {
