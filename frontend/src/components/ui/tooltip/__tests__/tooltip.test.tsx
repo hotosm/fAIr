@@ -168,13 +168,9 @@ describe("ToolTip", () => {
 
     expect(container.firstElementChild).toBe(tooltip());
   });
-});
 
-describe("ToolTip inside a scrolling panel", () => {
-  afterEach(cleanup);
-
-  it("is hoisted so the panel's overflow can't clip it", () => {
+  it("passes hoist to SlTooltip, so a scrolling panel can't clip it", () => {
     renderTooltip(false);
-    expect(screen.getByTestId("tooltip").dataset.hoist).toBe("true");
+    expect(tooltip().dataset.hoist).toBe("true");
   });
 });

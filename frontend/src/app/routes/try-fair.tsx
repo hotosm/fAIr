@@ -1598,6 +1598,7 @@ export const TryFairPage = ({
           {!isSmallViewport && (
             <div className="absolute top-4 left-4 z-10 flex flex-col gap-3 w-[300px] max-h-[calc(100%-2rem)] overflow-y-auto">
               <TryFairSidebar
+                className="w-full"
                 selectedModel={modelForMapping}
                 models={models}
                 modelsLoading={
