@@ -66,6 +66,12 @@ describe("getModelImagery()", () => {
     ).toEqual({ post: POST });
   });
 
+  it("refuses a request without imagery for the first input", () => {
+    expect(() =>
+      getModelImagery(model([POST_INPUT, OPTIONAL_PRE]), ""),
+    ).toThrow("Choose imagery for: Imagery after the event.");
+  });
+
   it("refuses a required input without imagery, naming it by description", () => {
     expect(() =>
       getModelImagery(model([POST_INPUT, REQUIRED_PRE], SAMPLE_PRE), POST),

@@ -50,6 +50,10 @@ AWS_ACCESS_KEY_ID=minioadmin
 AWS_SECRET_ACCESS_KEY=minioadmin
 PRESIGNED_URL_EXPIRY=900
 
+# Hugging Face Hub, where admins can publish built datasets
+HF_TOKEN=
+HF_DATASET_ORG=
+
 # Rate limits (used by DRF throttling)
 USER_RATE_LIMIT=1000/h
 ANON_RATE_LIMIT=100/h
@@ -60,8 +64,10 @@ VALIDATION_ANSWER_RATE_LIMIT=1200/h
 VALIDATION_ANSWER_NETWORK_RATE_LIMIT=12000/h
 VALIDATION_READ_NETWORK_RATE_LIMIT=6000/h
 
-# OSM raw-data API
+# OSM raw-data API and Postpass
 RAW_DATA_API_URL=https://api-prod.raw-data.hotosm.org/v1
+POSTPASS_API_URL=https://postpass.geofabrik.de/api/interpreter
+OSM_FETCH_TIMEOUT=600
 
 # Email (only checked when DEBUG=false)
 EMAIL_HOST=smtp.gmail.com

@@ -8,6 +8,7 @@ import { BASEMAPS } from "@/enums";
 import { MAP_STYLES, MAX_ZOOM_LEVEL } from "@/config";
 import { Protocol } from "pmtiles";
 import { BBOX } from "@/types";
+import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
 
 export const setupMaplibreMap = (
   containerRef: React.RefObject<HTMLElement | null>,
@@ -36,6 +37,7 @@ export const setupMaplibreMap = (
     minZoom: 1,
     maxZoom: MAX_ZOOM_LEVEL,
     pitchWithRotate: false,
+    transformRequest: transformImageryRequest,
     ...(initialBounds
       ? {
           bounds: initialBounds,

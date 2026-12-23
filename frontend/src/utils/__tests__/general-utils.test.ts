@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AxiosError, AxiosHeaders, CanceledError } from "axios";
 import {
+  BUSY_ERROR_MESSAGE,
   NETWORK_ERROR_MESSAGE,
+  SERVER_ERROR_MESSAGE,
   isNetworkError,
   shouldToastBackgroundQueryError,
   showErrorToast,
@@ -44,17 +46,50 @@ describe("showErrorToast", () => {
     expect(toast).toHaveBeenCalledWith("Model not found.", "danger");
   });
 
-  it("shows the generic message instead of an HTML error page", () => {
+  it("shows a plain server message instead of an HTML error page", () => {
     showErrorToast({
       response: {
         status: 500,
         data: "<html><head><title>500 Internal Server Error</title></head></html>",
       },
     });
+    expect(toast).toHaveBeenCalledWith(SERVER_ERROR_MESSAGE, "danger");
+  });
+
+  it("says the server is busy on 429, even when the caller has its own message", () => {
+    showErrorToast(
+      { response: { status: 429, data: { detail: "Request was throttled." } } },
+      "Couldn't load this area's images.",
+    );
+    expect(toast).toHaveBeenCalledWith(BUSY_ERROR_MESSAGE, "danger");
+  });
+
+  it("keeps the caller's message for a server error", () => {
+    showErrorToast(
+      { response: { status: 502, data: {} } },
+      "Couldn't load the model categories.",
+    );
     expect(toast).toHaveBeenCalledWith(
-      "An unexpected error occurred",
+      "Couldn't load the model categories.",
       "danger",
     );
+  });
+
+  it("never shows a bare status line", () => {
+    showErrorToast({
+      isAxiosError: true,
+      message: "Request failed with status code 404",
+      response: { status: 404, statusText: "Not Found", data: {} },
+    });
+    expect(toast).toHaveBeenCalledWith(
+      "Something went wrong. Try again.",
+      "danger",
+    );
+  });
+
+  it("shows a message passed as the first argument", () => {
+    showErrorToast("Couldn't read this file.");
+    expect(toast).toHaveBeenCalledWith("Couldn't read this file.", "danger");
   });
 
   it("shows a plain-text error body as it is", () => {

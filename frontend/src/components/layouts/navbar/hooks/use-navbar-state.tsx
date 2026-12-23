@@ -32,7 +32,7 @@ export function useNavbarState() {
     showMobileLinks: !isTryFair,
     // try fAIr shows it to everyone (disabled when signed out).
     showMappingMode:
-      (isTryFair || (isAuthenticated && isProfile)) && !isMapRequests,
+      isTryFair || (isAuthenticated && (isProfile || isMapRequestResult)),
     showNotifications: isAuthenticated,
   };
 }

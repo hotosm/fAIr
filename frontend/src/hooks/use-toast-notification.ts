@@ -24,6 +24,9 @@ export const useToastNotification = () => {
       | "danger" = "primary",
     duration: number = 3000,
   ) => {
+    const key = `${variant}:${message}`;
+    const alerts = document.querySelectorAll<HTMLElement>("sl-alert");
+    if ([...alerts].some((alert) => alert.dataset.toastKey === key)) return;
     const alert = Object.assign(document.createElement("sl-alert"), {
       variant,
       closable: true,
@@ -32,6 +35,7 @@ export const useToastNotification = () => {
     });
     // make the variant the classname
     alert.classList.add(variant);
+    alert.dataset.toastKey = key;
     document.body.append(alert);
     alert.toast();
   };

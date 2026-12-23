@@ -10,6 +10,9 @@ import { MapRequestsActionsMenu } from "@/features/user-profile/components/map-r
 import { useOfflinePredictionsQueryParams } from "@/features/user-profile/hooks/use-predictions";
 import { TNewOfflinePrediction } from "@/types";
 import useScreenSize from "@/hooks/use-screen-size";
+import { OverviewEmptyState } from "@/features/user-profile/components/overview/overview-empty-state";
+import { Link } from "@/components/ui/link";
+import { SEARCH_PARAMS } from "@/utils/search-params";
 
 export const UserProfileOfflinePredictionsPage = () => {
   const { user } = useAuth();
@@ -29,6 +32,11 @@ export const UserProfileOfflinePredictionsPage = () => {
   const { isSmallViewport } = useScreenSize();
   const hasNextPage = Boolean(data?.hasNext) && !isPlaceholderData;
   const hasPrevPage = Boolean(data?.hasPrev);
+  const hasNoRequests =
+    !isPending &&
+    !isError &&
+    data?.count === 0 &&
+    !query[SEARCH_PARAMS.searchQuery];
 
   const toolbar = (
     <MapRequestsToolbar
@@ -83,16 +91,32 @@ export const UserProfileOfflinePredictionsPage = () => {
 
         {!isSmallViewport && toolbar}
 
-        <MapRequestsTable
-          requests={data?.results ?? []}
-          isError={isError}
-          isPending={isPending}
-          onViewResult={viewResult}
-          mobileCardTone="grey"
-          renderRowMenu={(prediction) => (
-            <MapRequestsActionsMenu prediction={prediction} />
-          )}
-        />
+        {hasNoRequests ? (
+          <OverviewEmptyState message="You haven't made a map request yet.">
+            <p className="text-[#687075] text-sm">
+              To map a larger area, select Request larger area on Start Mapping.
+            </p>
+            <Link
+              href={APPLICATION_ROUTES.TRY_FAIR}
+              nativeAnchor={false}
+              title="Go to Start Mapping"
+              className="text-sm font-medium text-primary underline"
+            >
+              Go to Start Mapping
+            </Link>
+          </OverviewEmptyState>
+        ) : (
+          <MapRequestsTable
+            requests={data?.results ?? []}
+            isError={isError}
+            isPending={isPending}
+            onViewResult={viewResult}
+            mobileCardTone="grey"
+            renderRowMenu={(prediction) => (
+              <MapRequestsActionsMenu prediction={prediction} />
+            )}
+          />
+        )}
 
         {/* Phones: just the list, with paging below it only when needed. */}
         {isSmallViewport && (hasNextPage || hasPrevPage) && toolbar}

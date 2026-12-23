@@ -21,6 +21,13 @@ export const shouldToastBackgroundQueryError = (
   hasCachedData: boolean,
 ): boolean => hasCachedData && !isNetworkError(error);
 
+export const BUSY_ERROR_MESSAGE = "Too many requests. Try again later.";
+
+export const SERVER_ERROR_MESSAGE =
+  "Something went wrong on the server. Try again in a minute.";
+
+const DEFAULT_ERROR_MESSAGE = "Something went wrong. Try again.";
+
 const firstFieldError = (details: unknown): string | undefined => {
   if (!details || typeof details !== "object" || Array.isArray(details))
     return undefined;
@@ -30,63 +37,42 @@ const firstFieldError = (details: unknown): string | undefined => {
   return typeof first === "string" ? first : undefined;
 };
 
-/**
- * Displays an error message as a toast notification.
- *
- * This function extracts and prioritizes error messages from the provided `error` object,
- * falling back to a default message if none is specified. If a `customMessage` is provided,
- * it takes precedence over other messages. The final message is then displayed as a toast.
- *
- * @param {any} error - Optional. The error object containing details about the error.
- *                       Supports nested error messages, such as `response.data.message`.
- * @param {string} customMessage - Optional. A custom message that, if provided, will be
- *                                 displayed as the toast notification.
- */
-
+/** Shows an error as a toast; raw server text and status lines never reach the user. */
 export const showErrorToast = (
   error: any | undefined = undefined,
   customMessage: string | undefined = undefined,
 ) => {
   const toast = useToastNotification();
-  let message = "An unexpected error occurred";
-  const fieldError = firstFieldError(error?.response?.data?.error?.details);
-  if (customMessage) {
-    message = customMessage;
+  const status: number | undefined = error?.response?.status;
+  const data = error?.response?.data;
+  const fieldError = firstFieldError(data?.error?.details);
+  let message = DEFAULT_ERROR_MESSAGE;
+  if (typeof error === "string" && !customMessage) {
+    message = error;
   } else if (isNetworkError(error)) {
     message = NETWORK_ERROR_MESSAGE;
-  } else if (
-    error?.response?.data &&
-    typeof error?.response?.data !== "object"
-  ) {
+  } else if (status === 429) {
+    message = BUSY_ERROR_MESSAGE;
+  } else if (customMessage) {
+    message = customMessage;
+  } else if (status !== undefined && status >= 500) {
+    message = SERVER_ERROR_MESSAGE;
+  } else if (data && typeof data !== "object") {
     // A gateway or proxy error page is markup, not a message for the user.
-    if (!String(error.response.data).trimStart().startsWith("<")) {
-      message = error.response.data;
-    }
-  } else if (
-    error?.response?.data?.error?.details &&
-    Array.isArray(error.response.data.error.details) &&
-    error.response.data.error.details.length > 0
-  ) {
-    message = error.response.data.error.details[0];
+    if (!String(data).trimStart().startsWith("<")) message = data;
+  } else if (Array.isArray(data?.error?.details) && data.error.details.length) {
+    message = data.error.details[0];
   } else if (fieldError) {
     message = fieldError;
-  } else if (
-    error?.response?.data?.error &&
-    typeof error?.response?.data?.error !== "object"
-  ) {
-    message = error.response.data.error;
-  } else if (error?.response?.data?.message) {
-    message = error.response.data.message;
-  } else if (
-    error?.response?.data?.detail &&
-    typeof error?.response?.data?.detail !== "object"
-  ) {
-    message = error?.response?.data?.detail;
-  } else if (error?.response?.data[0]) {
-    message = error?.response?.data[0];
-  } else if (error.response?.statusText) {
-    message = error.response?.statusText;
-  } else if (error.message) {
+  } else if (data?.error && typeof data.error !== "object") {
+    message = data.error;
+  } else if (data?.message) {
+    message = data.message;
+  } else if (data?.detail && typeof data.detail !== "object") {
+    message = data.detail;
+  } else if (data?.[0]) {
+    message = data[0];
+  } else if (!isAxiosError(error) && error?.message) {
     message = error.message;
   }
   toast(message, "danger");

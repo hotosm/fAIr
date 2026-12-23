@@ -1,7 +1,18 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { AuthProvider, useAuth } from "../auth-provider";
 import { apiClient } from "@/services/api-client";
+import { authService } from "@/services";
+import { showErrorToast } from "@/utils";
+import { AxiosError, AxiosHeaders } from "axios";
 
 const config = vi.hoisted(() => ({ AUTH_PROVIDER: "hanko" }));
 vi.mock("@/config", () => ({
@@ -10,7 +21,6 @@ vi.mock("@/config", () => ({
   },
   FAIR_DEV_TOKEN: "dev-token",
   BASE_API_URL: "https://example.com/api/v1/",
-  DISABLE_AUTH_ON_TRY_FAIR: false,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY: "access-token",
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY: "login-success",
   HOT_FAIR_SESSION_REDIRECT_KEY: "redirect",
@@ -18,7 +28,9 @@ vi.mock("@/config", () => ({
 }));
 vi.mock("@/constants", () => ({
   APPLICATION_ROUTES: { TRY_FAIR: "/try-fair", HOMEPAGE: "/" },
-  TOAST_NOTIFICATIONS: {},
+  TOAST_NOTIFICATIONS: {
+    sessionExpired: "Your session expired. Sign in again.",
+  },
 }));
 vi.mock("@/services/api-client", () => ({
   apiClient: { defaults: { headers: { common: {} } } },
@@ -248,4 +260,58 @@ describe("dev token", () => {
       );
     },
   );
+});
+
+const unauthorized = () =>
+  new AxiosError("Unauthorized", "ERR_BAD_REQUEST", undefined, undefined, {
+    status: 401,
+    statusText: "Unauthorized",
+    data: {},
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  });
+
+describe("token sign-in messages", () => {
+  let getUser: MockInstance<() => Promise<unknown>>;
+  beforeEach(() => {
+    config.AUTH_PROVIDER = "dev";
+    Object.assign(authService, { getUser: () => undefined });
+    getUser = vi.spyOn(authService, "getUser");
+    vi.mocked(showErrorToast).mockClear();
+  });
+
+  it("says the session expired when the profile request is refused", async () => {
+    getUser.mockRejectedValue(unauthorized());
+    await mountProvider();
+    expect(showErrorToast).toHaveBeenCalledTimes(1);
+    expect(showErrorToast).toHaveBeenCalledWith(
+      expect.anything(),
+      "Your session expired. Sign in again.",
+    );
+  });
+
+  it("signs out and says so once when the session expires in the background", async () => {
+    getUser.mockResolvedValue({ osm_id: 1, username: "mapper" });
+    const { result } = await mountProvider();
+    expect(result.current.isAuthenticated).toBe(true);
+    getUser.mockRejectedValue(unauthorized());
+    await advance(60_000);
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(showErrorToast).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "Your session expired. Sign in again.",
+    );
+    await advance(10 * 60_000);
+    expect(getUser).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet when a background session check fails", async () => {
+    getUser.mockResolvedValue({ osm_id: 1, username: "mapper" });
+    const { result } = await mountProvider();
+    getUser.mockRejectedValue(new AxiosError("Network Error", "ERR_NETWORK"));
+    await advance(60_000);
+    expect(getUser).toHaveBeenCalledTimes(2);
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(showErrorToast).not.toHaveBeenCalled();
+  });
 });

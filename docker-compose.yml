@@ -249,6 +249,7 @@ configs:
               mem_limit: ${PIPELINE_STEP_MEMORY_LIMIT:-8g}
               memswap_limit: ${PIPELINE_STEP_MEMORY_LIMIT:-8g}
               remove: true
+              runtime: ${PIPELINE_STEP_RUNTIME:-}
               environment:
                 AWS_ENDPOINT_URL: http://minio:9000
                 AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}

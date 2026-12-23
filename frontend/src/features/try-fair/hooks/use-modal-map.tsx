@@ -2,6 +2,7 @@ import { Map } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { BASEMAPS } from "@/enums";
 import { MAP_STYLES, MAX_ZOOM_LEVEL } from "@/config";
+import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
 
 /**
  * A lightweight MapLibre instance for maps rendered inside dialogs — no
@@ -31,6 +32,7 @@ export const useModalMap = ({
       maxZoom: MAX_ZOOM_LEVEL,
       pitchWithRotate: false,
       attributionControl: false,
+      transformRequest: transformImageryRequest,
     });
 
     mapInstance.on("load", () => {

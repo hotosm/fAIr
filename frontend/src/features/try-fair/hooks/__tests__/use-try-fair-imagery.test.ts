@@ -1,9 +1,11 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTryFairImagery } from "@/features/try-fair/hooks/use-try-fair-imagery";
+import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
-import { FALLBACK_FAIR_IMAGERY_CENTER } from "@/features/try-fair/utils/common";
+import { useTileservice } from "@/hooks/use-tileservice";
+import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
 
 vi.mock("@/hooks/use-tileservice", () => ({
   useTileservice: vi.fn(() => ({
@@ -29,7 +31,7 @@ describe("useTryFairImagery", () => {
     });
   });
 
-  it("should return default tileServiceUrl and fallback imagery center in DEMO mode", () => {
+  it("gives no imagery center in DEMO mode with no model", () => {
     const { result, unmount } = renderHook(() =>
       useTryFairImagery({
         selectedModel: null,
@@ -41,7 +43,7 @@ describe("useTryFairImagery", () => {
     );
 
     expect(result.current.currentModelType).toBe(ModelType.DEMO);
-    expect(result.current.imageryCenter).toEqual(FALLBACK_FAIR_IMAGERY_CENTER);
+    expect(result.current.imageryCenter).toBeUndefined();
     expect(result.current.imageryBounds).toBeNull();
     unmount();
   });
@@ -71,7 +73,7 @@ describe("useTryFairImagery", () => {
     unmount();
   });
 
-  it("should compute center from selectedImagery bounds in IMAGERY mode", () => {
+  it("centers on custom imagery bounds without treating them as its coverage", () => {
     useStartMappingStore.setState({
       currentModelType: ModelType.IMAGERY,
       selectedImagery: {
@@ -93,7 +95,37 @@ describe("useTryFairImagery", () => {
     );
 
     expect(result.current.imageryCenter).toEqual([20, 30]); // (10+30)/2, (20+40)/2
-    expect(result.current.imageryBounds).toEqual([10, 20, 30, 40]);
+    // Custom bounds are the chosen view, not the imagery's coverage.
+    expect(result.current.imageryBounds).toBeNull();
+    unmount();
+  });
+
+  it("keeps the applied custom imagery's bounds once the URL carries it, and drops them for another URL", () => {
+    const tileUrl = "https://tiles.example.com/{z}/{x}/{y}.png";
+    useStartMappingStore.setState({
+      currentModelType: ModelType.IMAGERY,
+      selectedImagery: {
+        source: ImagerySource.CUSTOM,
+        tileUrl,
+        tileServiceType: TileServiceType.XYZ,
+        bounds: [10, 20, 30, 40],
+      },
+    });
+    const { result, rerender, unmount } = renderHook(
+      ({ imageryUrl }) =>
+        useTryFairImagery({
+          selectedModel: null,
+          mode: ModelType.IMAGERY,
+          imageryUrl,
+          imageryTileServiceType: TileServiceType.XYZ,
+          oamItemId: null,
+        }),
+      { initialProps: { imageryUrl: tileUrl } },
+    );
+    expect(result.current.imageryCenter).toEqual([20, 30]);
+
+    rerender({ imageryUrl: "https://other.example.com/{z}/{x}/{y}.png" });
+    expect(useStartMappingStore.getState().selectedImagery?.bounds).toBeNull();
     unmount();
   });
 
@@ -137,6 +169,7 @@ describe("useTryFairImagery", () => {
       platform: "drone",
       thumbnailUrl: null,
       assetName: "visual",
+      collection: "openaerialmap",
     };
 
     useStartMappingStore.setState({
@@ -170,5 +203,84 @@ describe("useTryFairImagery", () => {
     expect(result.current.predictionImageUri).toContain("format=jpeg");
     expect(result.current.predictionImageUri).not.toContain("nodata");
     unmount();
+  });
+
+  describe("with no imagery chosen", () => {
+    const shownUrl = () => vi.mocked(useTileservice).mock.lastCall?.[1];
+    const render = (
+      options: Partial<Parameters<typeof useTryFairImagery>[0]>,
+    ) =>
+      renderHook(() =>
+        useTryFairImagery({
+          selectedModel: null,
+          mode: ModelType.DEMO,
+          imageryUrl: null,
+          imageryTileServiceType: null,
+          oamItemId: null,
+          ...options,
+        }),
+      );
+
+    it("shows no imagery when no model is chosen", () => {
+      const { result } = render({});
+      expect(shownUrl()).toBe("");
+      expect(result.current.hasImagery).toBe(false);
+    });
+
+    it("shows no imagery for a model without a preview", () => {
+      const model = { properties: {} } as BaseModelStacItem;
+      const { result } = render({ selectedModel: model });
+      expect(shownUrl()).toBe("");
+      expect(result.current.hasImagery).toBe(false);
+    });
+
+    it("shows no imagery for an invalid custom URL", () => {
+      useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+      const { result } = render({
+        mode: ModelType.IMAGERY,
+        imageryUrl: "not a tile url",
+      });
+      expect(shownUrl()).toBe("");
+      expect(result.current.hasImagery).toBe(false);
+    });
+
+    it("shows a sample's own imagery", () => {
+      const url = "https://tiles.example.com/{z}/{x}/{y}.png";
+      const model = {
+        properties: { "fair:preview": { imagery: { url } } },
+      } as unknown as BaseModelStacItem;
+      const { result } = render({ selectedModel: model });
+      expect(shownUrl()).toBe(url);
+      expect(result.current.hasImagery).toBe(true);
+    });
+
+    it("counts a shared image that is still loading as chosen", () => {
+      useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+      const { result } = render({
+        mode: ModelType.IMAGERY,
+        oamItemId: "vantor-opendata/B030001100EF5210",
+      });
+      expect(shownUrl()).toBe("");
+      expect(result.current.hasImagery).toBe(true);
+    });
+
+    it("gives up on a shared image that fails to load", () => {
+      useStartMappingStore.setState({ currentModelType: ModelType.IMAGERY });
+      vi.mocked(useOAMItem).mockReturnValue({
+        item: null,
+        loading: false,
+        error: true,
+      });
+      const { result } = render({
+        mode: ModelType.IMAGERY,
+        oamItemId: "vantor-opendata/B030001100EF5210",
+      });
+      expect(result.current.hasImagery).toBe(false);
+      vi.mocked(useOAMItem).mockReturnValue({
+        item: null,
+        loading: false,
+        error: false,
+      });
+    });
   });
 });

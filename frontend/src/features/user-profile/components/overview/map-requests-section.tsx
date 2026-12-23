@@ -28,7 +28,7 @@ export const MapRequestsSection = ({
         <Link
           href={APPLICATION_ROUTES.PROFILE_OFFLINE_PREDICTIONS}
           nativeAnchor={false}
-          title="View all prediction requests"
+          title="View all map requests"
           // Phones: same as Mapping History's View All.
           className="flex items-center gap-x-2 text-sm text-dark sm:text-xs sm:text-grey sm:hover:text-dark"
         >
@@ -42,7 +42,7 @@ export const MapRequestsSection = ({
 
       <div className="bg-fros">
         {isEmpty && !isPending && !isError ? (
-          <OverviewEmptyState message="No map request yet" />
+          <OverviewEmptyState message="You haven't made a map request yet." />
         ) : (
           <MapRequestsTable
             requests={requests}

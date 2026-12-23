@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     aws_endpoint_url: AnyHttpUrl | None = None
     presigned_url_expiry: int = 900
 
+    # Hugging Face Hub, where admins can publish built datasets
+    hf_token: SecretStr | None = None
+    hf_dataset_org: str | None = None
+
     # DRF throttles
     user_rate_limit: str = "1000/h"
     anon_rate_limit: str = "100/h"
@@ -111,8 +115,10 @@ class Settings(BaseSettings):
     validation_answer_network_rate_limit: str = "12000/h"
     validation_read_network_rate_limit: str = "6000/h"
 
-    # OSM raw-data API
+    # OSM raw-data API and Postpass
     raw_data_api_url: AnyHttpUrl = AnyHttpUrl("https://api-prod.raw-data.hotosm.org/v1")
+    postpass_api_url: AnyHttpUrl = AnyHttpUrl("https://postpass.geofabrik.de/api/interpreter")
+    osm_fetch_timeout: PositiveInt = 600
 
     # Email (SMTP)
     email_host: str = "smtp.gmail.com"

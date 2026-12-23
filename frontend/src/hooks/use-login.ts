@@ -32,7 +32,7 @@ export const useLogin = () => {
     try {
       await authService.initializeOAuthFlow();
     } catch (error) {
-      showErrorToast(undefined, TOAST_NOTIFICATIONS.authenticationFailed);
+      showErrorToast(error, TOAST_NOTIFICATIONS.authenticationFailed);
     } finally {
       setLoading(false);
     }

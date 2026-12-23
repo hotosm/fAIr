@@ -1,7 +1,7 @@
 import logging
 
 import httpx
-from django.db.models import Count, IntegerField, OuterRef, QuerySet, Subquery
+from django.db.models import Count, F, IntegerField, OuterRef, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 
 from feedback.models import Feedback
@@ -63,4 +63,4 @@ def annotate_usage(queryset: QuerySet) -> QuerySet:
         map_request_count=_count(Prediction.objects.all(), Count("id")),
         user_count=_count(Prediction.objects.all(), Count("user", distinct=True)),
         feedback_count=_count(Feedback.objects.all(), Count("id")),
-    )
+    ).annotate(total_runs=F("prediction_runs") + F("map_request_count"))

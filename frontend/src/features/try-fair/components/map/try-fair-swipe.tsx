@@ -14,6 +14,7 @@ import {
   OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN,
 } from "@/utils";
 import { BBOX } from "@/types";
+import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 
@@ -90,6 +91,7 @@ export const TryFairSwipe = ({
         },
         layers: [{ id: "pre", type: "raster", source: "pre" }],
       },
+      transformRequest: transformImageryRequest,
       center: map.getCenter(),
       zoom: map.getZoom(),
       bearing: map.getBearing(),

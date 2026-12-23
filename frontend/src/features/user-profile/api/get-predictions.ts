@@ -7,6 +7,7 @@ export const getPredictions = async (
   ordering: string = "-id",
   userId?: number,
   offset?: number,
+  status?: string,
 ): Promise<{
   count: number;
   next: string | null;
@@ -22,6 +23,7 @@ export const getPredictions = async (
       user: userId,
       offset,
       limit: PAGE_LIMIT,
+      status,
     },
   });
   return {

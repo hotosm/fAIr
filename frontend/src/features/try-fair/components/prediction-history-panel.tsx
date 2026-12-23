@@ -62,7 +62,7 @@ export function PredictionHistoryPanel({
       placement={
         isSmallViewport ? DrawerPlacements.BOTTOM : DrawerPlacements.END
       }
-      label="Prediction History"
+      label="Recent runs"
       noHeader={false}
       className={cn(
         "[&::part(base)]:z-20 [&::part(body)]:p-3 [&::part(title)]:text-sm",
@@ -73,7 +73,7 @@ export function PredictionHistoryPanel({
     >
       {entries.length === 0 ? (
         <p className="text-sm text-grey">
-          Run a prediction to start your history.
+          You haven't run the model yet. Select Map to run it.
         </p>
       ) : (
         <ul className="space-y-3">

@@ -42,7 +42,7 @@ export function SwitchSampleDialog({
           <WarningIcon />
         </div>
         <p className="text-xs">
-          {`Switching ${selectionType === "sample" ? "samples" : "your custom setup"} will clear your current progress. You can restore it from History.`}
+          {`Switching ${selectionType === "sample" ? "samples" : "your custom setup"} will clear your current progress. You can restore it from Recent runs.`}
         </p>
         <label className="flex items-center gap-1.5 text-xs cursor-pointer">
           <input

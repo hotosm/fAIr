@@ -3,7 +3,6 @@ import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
   CloudDownloadIcon,
-  LoopIcon,
   MapIcon,
 } from "@/components/ui/icons";
 import { HistoryIcon } from "@/components/ui/icons/refresh-icon";
@@ -31,7 +30,6 @@ export const MobileMapToolbar = () => {
     hasPredictions,
     downloadResults,
     mapLargeArea,
-    changeImagery,
     share,
     togglePredictionHistory,
   } = useTryFairActions();
@@ -39,17 +37,16 @@ export const MobileMapToolbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const actions: MenuAction[] = [
-    { label: "Map an area", Icon: MapIcon, onClick: mapLargeArea },
-    { label: "Change imagery", Icon: LoopIcon, onClick: changeImagery },
+    { label: "Request larger area", Icon: MapIcon, onClick: mapLargeArea },
     {
-      label: "Download result",
+      label: "Download results",
       Icon: CloudDownloadIcon,
       onClick: downloadResults,
       disabled: !hasPredictions,
     },
     { label: "Share", Icon: ShareIcon, onClick: share },
     {
-      label: "Prediction history",
+      label: "Recent runs",
       Icon: HistoryIcon,
       onClick: togglePredictionHistory,
     },
@@ -57,7 +54,7 @@ export const MobileMapToolbar = () => {
 
   return (
     <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
-      <MappingMode tourTarget={false} variant="chip" />
+      <MappingMode variant="chip" />
 
       <DropDown
         ref={dropdownRef}
@@ -66,7 +63,10 @@ export const MobileMapToolbar = () => {
         onDropdownShow={() => setIsMenuOpen(true)}
         onDropdownHide={() => setIsMenuOpen(false)}
         triggerComponent={
-          <span className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md">
+          <span
+            data-tour="menu"
+            className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md"
+          >
             Menu
             <ChevronDownIcon
               className={cn(

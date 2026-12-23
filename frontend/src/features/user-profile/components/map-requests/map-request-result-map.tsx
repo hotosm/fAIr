@@ -1,7 +1,7 @@
 import { TryFairMapOutputType } from "@/enums";
 import { errorMessages } from "@/constants";
 import { MapComponent, ZoomControls } from "@/components/map";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo } from "react";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { showErrorToast } from "@/utils";
 import { BBOX } from "@/types";
@@ -17,10 +17,14 @@ import {
 } from "@/features/try-fair/utils/common";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import useScreenSize from "@/hooks/use-screen-size";
+import {
+  applyResultFilter,
+  type ResultFilter,
+} from "@/features/user-profile/components/map-requests/result-filters";
 
 /**
  * Computes a tight [west, south, east, north] bbox from every coordinate in a
@@ -79,6 +83,25 @@ export const resultFitBox = (
 ): BBOX | null =>
   (predictions && bboxFromFeatureCollection(predictions)) ?? fallback;
 
+// Cached by URL; the parent query keeps geojsonUrl stable, so returning to the tab shows no loading flash.
+export const useResultFeatures = (geojsonUrl: string | undefined) =>
+  useQuery<GeoJSON.FeatureCollection>({
+    queryKey: ["geojson", geojsonUrl],
+    queryFn: geojsonUrl
+      ? async () => {
+          const res = await fetch(geojsonUrl);
+          if (!res.ok) {
+            showErrorToast(undefined, errorMessages.MAP_LOAD_FAILURE);
+            throw new Error(String(res.status));
+          }
+          return res.json() as Promise<GeoJSON.FeatureCollection>;
+        }
+      : skipToken,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+
 export const MapRequestResultMap = ({
   geojsonUrl,
   imageryUrl,
@@ -87,6 +110,7 @@ export const MapRequestResultMap = ({
   gridZoom,
   modelStacId,
   inputImagery,
+  filter,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -95,6 +119,7 @@ export const MapRequestResultMap = ({
   gridZoom?: number;
   modelStacId: string;
   inputImagery?: Record<string, string>;
+  filter: ResultFilter;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const { mapContainerRef, map } = useMapInstance(false, false);
@@ -108,26 +133,14 @@ export const MapRequestResultMap = ({
     [modelItem],
   );
 
-  // Load the result GeoJSON via React Query so the response is cached by URL.
-  // The parent query (useGetSinglePrediction) has refetchOnWindowFocus: false
-  // and staleTime: Infinity, which keeps geojsonUrl stable across tab switches
-  // and prevents this cache key from changing — no loading flash on return.
   const { data: predictions = null, isPending: resultsLoading } =
-    useQuery<GeoJSON.FeatureCollection>({
-      queryKey: ["geojson", geojsonUrl],
-      queryFn: async () => {
-        const res = await fetch(geojsonUrl);
-        if (!res.ok) {
-          showErrorToast(undefined, errorMessages.MAP_LOAD_FAILURE);
-          throw new Error(String(res.status));
-        }
-        return res.json() as Promise<GeoJSON.FeatureCollection>;
-      },
-      enabled: Boolean(geojsonUrl),
-      staleTime: Infinity,
-      gcTime: Infinity,
-      refetchOnWindowFocus: false,
-    });
+    useResultFeatures(geojsonUrl);
+  // Slider drags rebuild the map source, so they wait for the controls to settle.
+  const deferredFilter = useDeferredValue(filter);
+  const shownPredictions = useMemo(
+    () => predictions && applyResultFilter(predictions, deferredFilter),
+    [predictions, deferredFilter],
+  );
 
   // Derive a fallback bbox from the loaded predictions so the polygon/points
   // layers still have a usable extent even when prediction.bbox is absent.
@@ -191,7 +204,7 @@ export const MapRequestResultMap = ({
         <TryFairSwipe
           map={map}
           preImageryUrl={secondaryImagery?.url}
-          predictions={predictions}
+          predictions={shownPredictions}
           predictionBBox={effectiveBounds}
           predictionGridZoom={gridZoom}
           outputType={outputType}
@@ -209,7 +222,7 @@ export const MapRequestResultMap = ({
 
         <TryFairPredictionsLayer
           map={map}
-          predictions={predictions}
+          predictions={shownPredictions}
           predictionBBox={effectiveBounds}
           predictionGridZoom={gridZoom}
           outputType={outputType}
@@ -220,12 +233,12 @@ export const MapRequestResultMap = ({
         {!isSmallViewport &&
           (outputType === TryFairMapOutputType.POINTS ? (
             <TryFairPointsLegend
-              predictions={predictions}
+              predictions={shownPredictions}
               classStyle={classStyle}
             />
           ) : outputType === TryFairMapOutputType.POLYGON ? (
             <TryFairPolygonLegend
-              predictions={predictions}
+              predictions={shownPredictions}
               classStyle={classStyle}
             />
           ) : null)}

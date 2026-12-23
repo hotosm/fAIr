@@ -13,17 +13,21 @@ Running a model works in the interface today. Creating datasets and training loc
 
 ## Before you start
 
-- An account: sign in with your HOT account.
+- A HOT account for **Advanced** mode and **Request larger area**. Samples run without signing in.
 - Imagery of your area on [OpenAerialMap](https://openaerialmap.org/) or another open TMS source, at very high resolution (the buildings model expects about 30 to 50 cm per pixel).
 - If you are new to mapping, the [Tasking Manager guide](https://tasks.hotosm.org/learn/map) is a good start.
 
 ## Run a model on your area
 
 1. Open fAIr and select **Start Mapping**.
-2. Pick a model from **Samples**, or choose **Custom setup** to pick your own feature and location. **Change imagery** switches to your imagery.
-3. Select **Map**. The predictions appear on the map; adjust **Resolution** and **Confidence** to compare results.
-4. For a larger area, select **Map an area**, then draw or upload the area. This sends a map request that runs in the background.
-5. Open **Prediction Requests** from the profile menu. Each map request shows its status; select **View result** to see it on the map and download it as GeoJSON.
+2. In **What do you want to map?**, select a sample from **Try samples**, or choose **Setup** to pick your own feature and location. To map other OpenAerialMap imagery, select the **Imagery** row below the model. For imagery from a TMS link, switch to **Advanced** mode, select the **Model input** row, then **Custom Imagery**. Search for the place, or drop a GeoJSON file of the area on the map; **Request larger area** then opens with that area selected.
+3. Select **Map**. The results appear on the map; adjust **Resolution** and **Confidence** to see how the results change.
+
+   **Recent runs** reopens an earlier result, and **Download results** saves the current one.
+
+   Some models also read map data: a damage model grades building footprints. The footprints come from OpenStreetMap by default. To use another source, switch to **Advanced** mode, or open **Request larger area**, and select the **Model input** row. It takes one of your finished map requests, a public https link or a GeoJSON file of up to 10 MB.
+4. For a larger area, up to 5,000 km², select **Request larger area**, then use the whole imagery, draw the area or upload it. The map request runs in the background.
+5. To open **Map Requests**, select **Dashboard** in the header, then **View All** in the **Map Requests** section. Each map request shows its status; select **View result** to see it on the map, then **Download results** to get the GeoJSON file.
 
 ![The Start Mapping screen with a building model selected over drone imagery of Freetown, with the Map button and parameters on the left.](../assets/guide/start-mapping.jpg)
 

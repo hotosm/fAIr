@@ -1,17 +1,16 @@
 import { useAuth } from "@/app/providers/auth-provider";
 import { HANKO_URL } from "@/config";
 import { getDownloadData } from "@/features/try-fair/components/start-mapping/export-map-results";
-import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
 import { geoJSONDowloader } from "@/utils";
 
 /**
- * The try fAIr page actions: map a large area, change imagery, download,
+ * The try fAIr page actions: map a large area, download,
  * share and prediction history. Shared by the desktop header buttons and
  * the mobile "Menu" on the map so both behave the same.
  */
 export const useTryFairActions = () => {
-  const { setChooseLocation } = useTryFairParams();
   const { isAuthenticated } = useAuth();
   const {
     setDownloadType,
@@ -39,8 +38,10 @@ export const useTryFairActions = () => {
     );
   };
 
-  /** Mapping a large area needs an account, so signed-out users log in first. */
+  /** Mapping a large area needs an account, so signed-out users sign in first. */
   const mapLargeArea = () => {
+    // The tour's last step points here; it ends as the request or sign-in opens.
+    useTourStore.getState().close();
     if (!isAuthenticated) {
       window.location.href = `${HANKO_URL}/app?return_to=${encodeURIComponent(window.location.href)}`;
       return;
@@ -54,7 +55,6 @@ export const useTryFairActions = () => {
     showPredictionHistory,
     downloadResults,
     mapLargeArea,
-    changeImagery: () => setChooseLocation(true),
     share: () => setShowShareModal(true),
     togglePredictionHistory: () =>
       setShowPredictionHistory(!showPredictionHistory),

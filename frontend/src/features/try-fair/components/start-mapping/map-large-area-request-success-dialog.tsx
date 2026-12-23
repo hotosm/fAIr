@@ -5,7 +5,7 @@ import { APPLICATION_ROUTES } from "@/constants";
 import { ButtonVariant, SHOELACE_SIZES } from "@/enums";
 import { useNavigate } from "react-router-dom";
 
-/** Confirmation shown after a Try fAIr Map Large Area request is submitted. */
+/** Confirmation shown after a Request larger area request is sent. */
 export const MapLargeAreaRequestSuccess = ({
   isOpen,
   onClose,
@@ -27,12 +27,9 @@ export const MapLargeAreaRequestSuccess = ({
           <div>
             <SuccessCheckIcon />
           </div>
-          <h1 className="text-base font-medium text-center">
-            Mapping request submitted
-          </h1>
+          <h1 className="text-base font-medium text-center">Request sent</h1>
           <p className="text-sm text-grey text-center">
-            Your area will be processed in the background. Track progress and
-            download the results from your requests.
+            Track its progress in Map Requests.
           </p>
         </div>
 
@@ -47,7 +44,7 @@ export const MapLargeAreaRequestSuccess = ({
             fontSize={"12px"}
             rounded
           >
-            View requests
+            Open Map Requests
           </Button>
           <Button
             onClick={onClose}

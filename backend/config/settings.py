@@ -35,6 +35,8 @@ API_BASE_URL = str(settings.api_base_url).rstrip("/")
 HOSTNAME = settings.hostname
 
 RAW_DATA_API_URL = str(settings.raw_data_api_url)
+POSTPASS_API_URL = str(settings.postpass_api_url)
+OSM_FETCH_TIMEOUT = settings.osm_fetch_timeout
 
 AUTH_PROVIDER = settings.auth_provider.value
 
@@ -76,6 +78,9 @@ AWS_ACCESS_KEY_ID = _secret(settings.aws_access_key_id)
 AWS_SECRET_ACCESS_KEY = _secret(settings.aws_secret_access_key)
 AWS_ENDPOINT_URL = _str(settings.aws_endpoint_url)
 PRESIGNED_URL_EXPIRY = settings.presigned_url_expiry
+
+HF_TOKEN = _secret(settings.hf_token)
+HF_DATASET_ORG = settings.hf_dataset_org
 
 _S3_CONFIG = Config(signature_version="s3v4")
 if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:

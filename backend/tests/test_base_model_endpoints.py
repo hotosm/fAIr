@@ -281,6 +281,15 @@ def test_list_exposes_star_count(user: OsmUser, admin_user: OsmUser) -> None:
     assert row["is_starred"] is True
 
 
+def test_list_orders_by_total_runs(admin_user: OsmUser) -> None:
+    for name, runs in [("rare", 1), ("popular", 9)]:
+        model = BaseModel.objects.create(name=name, user=admin_user, status=BaseModel.Status.ACTIVE)
+        BaseModel.objects.filter(pk=model.pk).update(prediction_runs=runs)
+    resp = APIClient().get("/api/v1/base-models/?ordering=-total_runs")
+    assert resp.status_code == 200
+    assert [row["name"] for row in resp.data["results"]] == ["popular", "rare"]
+
+
 def test_register_task_stores_stac_item_id(admin_user: OsmUser) -> None:
     base_model = BaseModel.objects.create(name="dino", user=admin_user)
     with patch("modelregistry.tasks.for_user") as mock_for_user:
@@ -341,6 +350,27 @@ def test_deprecating_a_base_model_retires_it_everywhere(
     assert props == {"deprecated": True, "fair:pinned": False}
 
 
+@patch("modelregistry.views.patch_item")
+@patch("modelregistry.views.get_item", side_effect=_stac_item)
+@patch(
+    "fair.stac.validators.validate_item",
+    return_value=["fair:hyperparameters_spec declares 21 keys, more than 10"],
+)
+def test_a_base_model_whose_item_breaks_newer_rules_can_be_deprecated(
+    mock_validate, mock_get, mock_stac, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="legacy", user=admin_user, stac_item_id="legacy", status=BaseModel.Status.ACTIVE
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/deprecate/")
+
+    assert resp.status_code == 200
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+    assert mock_stac.call_args.args == ("base-models", "legacy", {"deprecated": True, "fair:pinned": False})
+
+
 def test_deprecating_a_base_model_requires_admin(user: OsmUser, admin_user: OsmUser) -> None:
     base_model = BaseModel.objects.create(name="keep-me", user=admin_user, status=BaseModel.Status.ACTIVE)
 
@@ -363,6 +393,72 @@ def test_a_registering_base_model_cannot_be_deprecated(mock_stac, admin_user: Os
     base_model.refresh_from_db()
     assert base_model.status == BaseModel.Status.REGISTERING
     mock_stac.assert_not_called()
+
+
+@pytest.mark.parametrize("released", [True, False])
+@patch("modelregistry.deletion.cluster_configured", return_value=True)
+@patch("modelregistry.deletion.release_knative_service")
+def test_an_archived_base_model_releases_its_service(
+    mock_release, mock_cluster, released: bool, admin_user: OsmUser
+) -> None:
+    mock_release.return_value = released
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="meta-model", status=BaseModel.Status.ARCHIVED
+    )
+    LocalModel.objects.create(name="built-on-retired", base_model=base_model, user=admin_user)
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"released": released, "local_model_count": 1}
+    mock_release.assert_called_once_with("retired")
+    base_model.refresh_from_db()
+    assert base_model.status == BaseModel.Status.ARCHIVED
+
+
+@patch("modelregistry.deletion.cluster_configured", return_value=False)
+@patch("modelregistry.deletion.release_knative_service")
+def test_a_stack_without_a_cluster_has_no_service_to_release(
+    mock_release, mock_cluster, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="meta-model", status=BaseModel.Status.ARCHIVED
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"released": False, "local_model_count": 0}
+    mock_release.assert_not_called()
+
+
+@pytest.mark.parametrize("model_status", [BaseModel.Status.ACTIVE, BaseModel.Status.REGISTERING])
+@patch("modelregistry.deletion.release_knative_service")
+def test_only_an_archived_base_model_can_release_its_service(
+    mock_release, model_status: str, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="in-use", user=admin_user, stac_item_id="in-use", status=model_status
+    )
+
+    resp = _client(admin_user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 409
+    mock_release.assert_not_called()
+
+
+@patch("modelregistry.deletion.release_knative_service")
+def test_releasing_a_service_requires_admin(
+    mock_release, user: OsmUser, admin_user: OsmUser
+) -> None:
+    base_model = BaseModel.objects.create(
+        name="retired", user=admin_user, stac_item_id="retired", status=BaseModel.Status.ARCHIVED
+    )
+
+    resp = _client(user).post(f"/api/v1/base-models/{base_model.id}/release-service/")
+
+    assert resp.status_code == 403
+    mock_release.assert_not_called()
 
 
 _PREVIEW = {
@@ -576,6 +672,119 @@ def test_category_default_model_must_share_category(admin_user: OsmUser) -> None
     assert list(CategoryForm(instance=trees).fields["default_model"].queryset) == []
 
 
+def test_admin_sets_and_clears_category_default_model(user: OsmUser, admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    trees = BaseModel.objects.create(
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+        name="t1",
+        user=admin_user,
+        category_id="trees",
+        stac_item_id="bogota-trees",
+    )
+    body = {"default_model": "bogota-trees"}
+    assert _client(user).patch("/api/v1/categories/trees/", body, format="json").status_code == 403
+    resp = _client(admin_user).patch("/api/v1/categories/trees/", body, format="json")
+    assert resp.status_code == 200
+    assert resp.data["default_model"] == "bogota-trees"
+    assert Category.objects.get(slug="trees").default_model == trees
+
+    body = {"default_model": None}
+    resp = _client(admin_user).patch("/api/v1/categories/trees/", body, format="json")
+    assert resp.status_code == 200
+    assert Category.objects.get(slug="trees").default_model is None
+
+
+def test_category_default_model_rejects_other_category_and_unknown_id(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    BaseModel.objects.create(
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+        name="r1",
+        user=admin_user,
+        category_id="roads",
+        stac_item_id="roads-1",
+    )
+    for stac_id in ("roads-1", "missing"):
+        resp = _client(admin_user).patch(
+            "/api/v1/categories/trees/", {"default_model": stac_id}, format="json"
+        )
+        assert resp.status_code == 400
+        assert "default_model" in resp.data["error"]["details"]
+    assert Category.objects.get(slug="trees").default_model is None
+
+
+def test_category_default_model_resolves_a_shared_id_within_the_category(
+    admin_user: OsmUser,
+) -> None:
+    from modelregistry.models import Category
+
+    BaseModel.objects.create(
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+        name="r1",
+        user=admin_user,
+        category_id="roads",
+        stac_item_id="dup",
+    )
+    trees = BaseModel.objects.create(
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+        name="t1",
+        user=admin_user,
+        category_id="trees",
+        stac_item_id="dup",
+    )
+    url = "/api/v1/categories/trees/"
+    resp = _client(admin_user).patch(url, {"default_model": "dup"}, format="json")
+    assert resp.status_code == 200
+    assert Category.objects.get(slug="trees").default_model == trees
+
+    BaseModel.objects.create(
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+        name="t2",
+        user=admin_user,
+        category_id="trees",
+        stac_item_id="dup",
+    )
+    resp = _client(admin_user).patch(url, {"default_model": "dup"}, format="json")
+    assert resp.status_code == 400
+    assert "default_model" in resp.data["error"]["details"]
+
+
+def test_category_default_model_must_be_an_active_public_sample(admin_user: OsmUser) -> None:
+    from modelregistry.admin import CategoryForm
+    from modelregistry.models import Category
+    from shared.enums import Visibility
+
+    for stac_id, status, visibility, is_pinned in (
+        ("archived", BaseModel.Status.ARCHIVED, Visibility.PUBLIC, True),
+        ("private", BaseModel.Status.ACTIVE, Visibility.PRIVATE, True),
+        ("not-a-sample", BaseModel.Status.ACTIVE, Visibility.PUBLIC, False),
+    ):
+        BaseModel.objects.create(
+            name=stac_id,
+            user=admin_user,
+            category_id="trees",
+            stac_item_id=stac_id,
+            status=status,
+            visibility=visibility,
+            is_pinned=is_pinned,
+        )
+        resp = _client(admin_user).patch(
+            "/api/v1/categories/trees/", {"default_model": stac_id}, format="json"
+        )
+        assert resp.status_code == 400
+        assert "default_model" in resp.data["error"]["details"]
+    assert Category.objects.get(slug="trees").default_model is None
+    assert not CategoryForm(instance=Category.objects.get(slug="trees")).fields[
+        "default_model"
+    ].queryset.exists()
+
+
 def test_deleting_default_model_clears_category_default(admin_user: OsmUser) -> None:
     from modelregistry.models import Category
 
@@ -588,13 +797,71 @@ def test_deleting_default_model_clears_category_default(admin_user: OsmUser) -> 
 def test_moving_default_model_clears_old_category_default(admin_user: OsmUser) -> None:
     from modelregistry.models import Category
 
-    model = BaseModel.objects.create(name="t1", user=admin_user, category_id="trees")
+    model = BaseModel.objects.create(
+        name="t1",
+        user=admin_user,
+        category_id="trees",
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+    )
     Category.objects.filter(slug="trees").update(default_model=model)
     model.save()
     assert Category.objects.get(slug="trees").default_model == model
     model.category_id = "roads"
     model.save(update_fields=["category"])
     assert Category.objects.get(slug="trees").default_model is None
+
+
+@pytest.mark.parametrize("full_save", [False, True])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("is_pinned", False),
+        ("visibility", "private"),
+        ("status", "archived"),
+        ("status", "failed"),
+    ],
+)
+def test_default_model_is_cleared_when_it_stops_being_an_active_public_sample(
+    admin_user: OsmUser, field: str, value: object, full_save: bool
+) -> None:
+    from modelregistry.models import Category
+
+    model = BaseModel.objects.create(
+        name="t1",
+        user=admin_user,
+        category_id="trees",
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+    )
+    Category.objects.filter(slug="trees").update(default_model=model)
+    model.save(update_fields=["last_modified"])
+    assert Category.objects.get(slug="trees").default_model == model
+    setattr(model, field, value)
+    if full_save:
+        model.save()
+    else:
+        model.save(update_fields=[field])
+    assert Category.objects.get(slug="trees").default_model is None
+
+
+def test_default_model_survives_re_registration(admin_user: OsmUser) -> None:
+    from modelregistry.models import Category
+
+    model = BaseModel.objects.create(
+        name="t1",
+        user=admin_user,
+        category_id="trees",
+        status=BaseModel.Status.ACTIVE,
+        is_pinned=True,
+    )
+    Category.objects.filter(slug="trees").update(default_model=model)
+    model.status = BaseModel.Status.REGISTERING
+    model.save(update_fields=["status"])
+    assert Category.objects.get(slug="trees").default_model == model
+    model.status = BaseModel.Status.ACTIVE
+    model.save(update_fields=["status"])
+    assert Category.objects.get(slug="trees").default_model == model
 
 
 def test_stac_asset_download_redirects_to_presigned(db, settings) -> None:

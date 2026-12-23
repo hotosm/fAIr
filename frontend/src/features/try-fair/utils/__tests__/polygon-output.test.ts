@@ -28,7 +28,7 @@ describe("outputTypesFor()", () => {
     const labels = outputTypesFor(model(["road", "line"])).map(
       ({ label }) => label,
     );
-    expect(labels).toEqual(["Points", "Lines", "Cluster"]);
+    expect(labels).toEqual(["Points", "Lines", "Clusters"]);
   });
 
   it("keeps polygon for polygon models and when no model is selected", () => {
@@ -36,13 +36,13 @@ describe("outputTypesFor()", () => {
       options.map(({ label }) => label);
     expect(labels(outputTypesFor(model(["building", "polygon"])))).toEqual([
       "Points",
-      "Polygon",
-      "Cluster",
+      "Polygons",
+      "Clusters",
     ]);
     expect(labels(outputTypesFor(null))).toEqual([
       "Points",
-      "Polygon",
-      "Cluster",
+      "Polygons",
+      "Clusters",
     ]);
   });
 });

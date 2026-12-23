@@ -51,7 +51,7 @@ export const ProfilePageTitle = ({
       <div className="flex shrink-0 items-center gap-2">
         {actions}
         <div className="flex items-center gap-2 sm:hidden">
-          {showModeSwitch && <MappingMode tourTarget={false} />}
+          {showModeSwitch && <MappingMode />}
           {phoneMenu}
         </div>
       </div>

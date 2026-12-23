@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useAuth } from "@/app/providers/auth-provider";
 import { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { useImageryCountry } from "@/features/try-fair/hooks/use-imagery-country";
 import { Button } from "@/components/ui/button";
@@ -12,8 +14,14 @@ import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-st
 import { ImagerySource } from "@/features/try-fair/components/imagery/imagery-location-modal";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
-import { useGetFeaturesToMap } from "@/features/try-fair/api/features-to-map";
-import { cn } from "@/utils";
+import {
+  useGetAPIBaseModelById,
+  useGetAPILocalModelById,
+  useGetFeaturesToMap,
+  usePinnedModelStats,
+} from "@/features/try-fair/api/features-to-map";
+import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import { cn, showErrorToast } from "@/utils";
 import { ChooseImageryIcon } from "@/components/ui/icons/choose-imagery-icon";
 import { DoubleArrowIcon } from "@/components/ui/icons/double-arrow-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
@@ -31,9 +39,15 @@ import {
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { ImageryPreviewCard } from "@/features/try-fair/components/model-picker/imagery-preview-card";
 import { RecentImageriesList } from "@/features/try-fair/components/model-picker/recent-imageries-list";
+import { StartTourButton } from "@/features/try-fair/components/start-mapping-tour";
+import { tourStepId, useTourStore } from "@/features/try-fair/utils/tour-store";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
-import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
+import {
+  formatRuns,
+  mapRequestTotal,
+  getProducers,
+} from "@/features/try-fair/components/model-picker/model-usage";
 
 // ─── ModelPicker trigger ──────────────────────────────────────────────────────
 
@@ -108,7 +122,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
           </>
         ) : (
           <p className="text-grey text-xs">
-            {noSamples ? "No samples available" : "Select a model"}
+            {noSamples ? "Samples are unavailable" : "Select a model"}
           </p>
         )}
       </div>
@@ -135,8 +149,8 @@ const IMAGERY_KEY = "imagery";
 
 // ─── Tab constants ────────────────────────────────────────────────────────────
 
-export const TAB_SAMPLES = "Samples";
-export const TAB_CHOOSE = "Custom setup";
+export const TAB_SAMPLES = "Try samples";
+export const TAB_CHOOSE = "Setup";
 
 export const ModelPickerContent = ({
   selectedModel,
@@ -151,6 +165,7 @@ export const ModelPickerContent = ({
   recentImageries = [],
   onApplyRecentImagery,
   onClearRecentImageries,
+  hasProgress = true,
 }: {
   selectedModel: BaseModelStacItem | null;
   onSelect: (model: BaseModelStacItem) => void;
@@ -164,8 +179,50 @@ export const ModelPickerContent = ({
   recentImageries?: RecentImageryEntry[];
   onApplyRecentImagery?: (entry: RecentImageryEntry) => void;
   onClearRecentImageries: () => void;
+  /** Whether a switch would clear predictions; only then is it confirmed. */
+  hasProgress?: boolean;
 }) => {
-  const { setChooseLocation, mode } = useTryFairParams();
+  const { setChooseLocation, mode, mappingMode } = useTryFairParams();
+  const { isAuthenticated } = useAuth();
+  // Advanced mode needs a signed-in user, as in the sidebar.
+  const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
+  // Samples are pinned base or local models; the details dialog needs their API row.
+  const [detailsSample, setDetailsSample] = useState<BaseModelStacItem | null>(
+    null,
+  );
+  const detailsId = detailsSample?.id ?? null;
+  const baseLookup = useGetAPIBaseModelById(detailsId, isAdvancedMode);
+  const localLookup = useGetAPILocalModelById(detailsId, isAdvancedMode);
+  const baseDetails = baseLookup.data?.results[0];
+  const detailsModel = baseDetails ?? localLookup.data?.results[0] ?? null;
+  const detailsSettled = !baseLookup.isPending && !localLookup.isPending;
+  const { data: pinnedStats } = usePinnedModelStats();
+  const samples = [...models].sort((first, second) => {
+    const a = pinnedStats?.get(first.id);
+    const b = pinnedStats?.get(second.id);
+    return (
+      mapRequestTotal(b ?? {}) - mapRequestTotal(a ?? {}) ||
+      (b?.star_count ?? 0) - (a?.star_count ?? 0) ||
+      (b?.created_at ?? "").localeCompare(a?.created_at ?? "")
+    );
+  });
+  useEffect(() => {
+    if (!detailsSample || detailsModel || !detailsSettled) return;
+    const error = baseLookup.error ?? localLookup.error;
+    showErrorToast(
+      error ?? undefined,
+      error
+        ? "Unable to load the model details. Please try again."
+        : "Details are not available for this model.",
+    );
+    setDetailsSample(null);
+  }, [
+    detailsSample,
+    detailsModel,
+    detailsSettled,
+    baseLookup.error,
+    localLookup.error,
+  ]);
   const { currentModelType, selectedImagery } = useStartMappingStore();
   const { isSmallViewport } = useScreenSize();
 
@@ -264,6 +321,8 @@ export const ModelPickerContent = ({
     hasStagedFeatureChange;
 
   const applyCustomSetup = () => {
+    const tour = useTourStore.getState();
+    if (tourStepId(tour.path, tour.step) === "apply") tour.next();
     setPendingSwitch(null);
     if (stagedRecentImagery) {
       onApplyRecentImagery?.(stagedRecentImagery);
@@ -298,6 +357,7 @@ export const ModelPickerContent = ({
   const handleApply = () => {
     if (!hasUnappliedChanges) return;
     if (
+      hasProgress &&
       (selectedModel !== null || isImageryModeActive) &&
       shouldShowSwitchWarning()
     ) {
@@ -308,8 +368,12 @@ export const ModelPickerContent = ({
   };
 
   const handleSelectSample = (model: BaseModelStacItem) => {
-    if (!isImageryModeActive && selectedModel?.id === model.id) return;
+    if (!isImageryModeActive && selectedModel?.id === model.id) {
+      onClose?.();
+      return;
+    }
     if (
+      hasProgress &&
       (selectedModel !== null || isImageryModeActive) &&
       shouldShowSwitchWarning()
     ) {
@@ -321,6 +385,22 @@ export const ModelPickerContent = ({
 
   return (
     <div className="flex  flex-col">
+      {/* Portalled so it isn't trapped in the picker dialog or the phone sheet. */}
+      {detailsSample &&
+        detailsModel &&
+        createPortal(
+          <ModelDetailsDialog
+            model={detailsModel}
+            source={baseDetails ? "base" : "local"}
+            isSelected={appliedSelectionKey === detailsSample.id}
+            onClose={() => setDetailsSample(null)}
+            onUseModel={() => {
+              setDetailsSample(null);
+              handleSelectSample(detailsSample);
+            }}
+          />,
+          document.body,
+        )}
       {pendingSwitch && (
         <SwitchSampleDialog
           selectionType={pendingSwitch === "custom" ? "imagery" : "sample"}
@@ -352,9 +432,25 @@ export const ModelPickerContent = ({
               {tab}
             </button>
           ))}
+          <span
+            className={cn(
+              "ml-auto flex items-center pb-3 pl-3",
+              activeTab === TAB_CHOOSE && !isSmallViewport && "pr-3",
+            )}
+          >
+            <StartTourButton
+              path={
+                activeTab === TAB_CHOOSE
+                  ? "setup"
+                  : isAdvancedMode
+                    ? "advanced"
+                    : "samples"
+              }
+            />
+          </span>
         </div>
         {activeTab === TAB_CHOOSE && !isSmallViewport && (
-          <div className="pb-3">
+          <div className="pb-3" data-tour="setup-apply">
             <Button
               type="button"
               size="medium"
@@ -391,60 +487,101 @@ export const ModelPickerContent = ({
 
           {/* Model cards grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {models.length > 0 ? (
-              models.map((model) => {
+            {samples.length > 0 ? (
+              samples.map((model, index) => {
                 const isApplied = appliedSelectionKey === model.id;
                 const producers = getProducers(model.properties)
                   .map((producer) => producer.name)
                   .join(", ");
+                const stats = isAdvancedMode && pinnedStats?.get(model.id);
                 return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    onClick={() => handleSelectSample(model)}
-                    className={cn(
-                      "flex flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
-                      isApplied ? "border-primary border-2" : "",
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <p className="text-dark text-sm font-bold leading-tight flex-1 min-w-0 break-words">
-                        {model?.properties?.title ?? ""}
-                      </p>
-                      {isApplied ? (
-                        <SelectedModelBadge selected={isApplied} />
-                      ) : (
-                        <RadioDot darkBorder={true} selected={false} />
+                  // "Details" is a sibling, since a button can't contain another button.
+                  <div key={model.id} className="relative">
+                    <button
+                      type="button"
+                      data-tour={index === 0 ? "sample" : undefined}
+                      onClick={() => handleSelectSample(model)}
+                      className={cn(
+                        "flex h-full w-full flex-col text-left p-3 bg-frosted-blue rounded-lg transition-colors",
+                        isApplied ? "border-primary border-2" : "",
                       )}
-                    </div>
-                    {producers && (
-                      <p className="text-grey text-xs mb-2">By: {producers}</p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <FeatureBadge
-                        label={
-                          model.properties["fair:category"] ??
-                          model.properties.keywords[0] ??
-                          ""
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <p className="text-dark text-sm font-bold leading-tight flex-1 min-w-0 break-words">
+                          {model?.properties?.title ?? ""}
+                        </p>
+                        {isApplied ? (
+                          <SelectedModelBadge selected={isApplied} />
+                        ) : (
+                          <RadioDot darkBorder={true} selected={false} />
+                        )}
+                      </div>
+                      {(producers || stats) && (
+                        <p
+                          className={cn(
+                            "text-grey text-xs mb-2",
+                            isAdvancedMode && "mb-3",
+                          )}
+                        >
+                          {[
+                            producers && `By: ${producers}`,
+                            stats && formatRuns(stats),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
+                      <div
+                        className={cn(
+                          "mt-auto flex flex-wrap items-center gap-2",
+                          isAdvancedMode && "pr-20",
+                        )}
+                      >
+                        <FeatureBadge
+                          label={
+                            model.properties["fair:category"] ??
+                            model.properties.keywords[0] ??
+                            ""
+                          }
+                        />
+                        <ExperimentalModelBadge
+                          category={model.properties["fair:category"]}
+                        />
+                      </div>
+                    </button>
+                    {isAdvancedMode && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailsSample(model)}
+                        disabled={
+                          detailsSample?.id === model.id && !detailsModel
                         }
-                      />
-                      <ExperimentalModelBadge
-                        category={model.properties["fair:category"]}
-                      />
-                    </div>
-                  </button>
+                        aria-label={`View details of ${model.properties.title}`}
+                        className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait"
+                      >
+                        Details
+                      </button>
+                    )}
+                  </div>
                 );
               })
             ) : (
               <div className="col-span-2 flex flex-col items-center justify-center gap-3 py-10 px-4 text-center">
                 <div>
                   <p className="text-dark font-semibold text-sm mb-1">
-                    No samples available
+                    Samples are unavailable
                   </p>
                   <p className="text-grey text-xs max-w-xs">
                     There are no sample models to map with right now.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(TAB_CHOOSE)}
+                  className="text-xs font-medium text-primary underline"
+                >
+                  Set up your own
+                </button>
               </div>
             )}
           </div>
@@ -456,7 +593,10 @@ export const ModelPickerContent = ({
         // Phones: feature dropdown above the imagery, Apply at the bottom.
         // Wider screens: feature list beside the imagery.
         <div className="flex flex-col gap-4 sm:h-[520px] sm:flex-row">
-          <div className="flex shrink-0 flex-col overflow-hidden sm:w-[180px]">
+          <div
+            data-tour="setup-feature"
+            className="flex shrink-0 flex-col overflow-hidden sm:w-[180px]"
+          >
             <p className="text-xs pb-2">Feature to map</p>
             {isSmallViewport ? (
               <FeatureDropdown
@@ -486,27 +626,53 @@ export const ModelPickerContent = ({
               shows without scrolling (the sheet is at most 92dvh; ~370px goes
               to its header, tabs, feature dropdown and Apply). Wider screens:
               fill the row. */}
-          <div className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1">
-            {activeImagerySelection ? (
-              imageryPanelView === "recent" ? (
-                /* Recent imageries list sub-view */
-                <RecentImageriesList
-                  recentImageries={recentImageries}
-                  currentTileUrl={activeImagerySelection.tileUrl}
-                  onSelectRecent={(entry) => {
-                    setStagedRecentImagery(entry);
-                    // Phones stay on the list (the check shows the choice)
-                    // and confirm with Apply below it.
-                    if (!isSmallViewport) setImageryPanelView("preview");
-                  }}
-                  onBack={() => setImageryPanelView("preview")}
-                  onClear={onClearRecentImageries}
-                />
-              ) : (
-                /* Imagery preview with map — default sub-view */
-                <>
-                  <div className="flex items-center justify-between  pb-2">
-                    <p className="text-sm  text-dark">Imagery</p>
+          <div
+            data-tour="setup-imagery"
+            className="flex h-[clamp(200px,calc(92dvh-370px),420px)] flex-none flex-col overflow-hidden sm:h-auto sm:flex-1"
+          >
+            {imageryPanelView === "recent" ? (
+              /* Recent imageries list sub-view */
+              <RecentImageriesList
+                recentImageries={recentImageries}
+                currentTileUrl={activeImagerySelection?.tileUrl ?? null}
+                onSelectRecent={(entry) => {
+                  setStagedRecentImagery(entry);
+                  // Phones stay on the list (the check shows the choice)
+                  // and confirm with Apply below it.
+                  if (!isSmallViewport) setImageryPanelView("preview");
+                }}
+                onBack={() => setImageryPanelView("preview")}
+                onClear={onClearRecentImageries}
+              />
+            ) : activeImagerySelection ? (
+              /* Imagery preview with map — default sub-view */
+              <>
+                <div className="flex items-center justify-between  pb-2">
+                  <p className="text-sm  text-dark">Imagery</p>
+                  <button
+                    type="button"
+                    onClick={() => setImageryPanelView("recent")}
+                    className="text-primary flex items-center gap-1 text-xs font-medium"
+                  >
+                    Recent <ChevronDownIcon className="size-3 -rotate-90" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
+                  <ImageryPreviewCard
+                    selectedImagery={activeImagerySelection}
+                    imageryTitle={activeImageryTitle}
+                    imagerySourceLabel={activeImagerySourceLabel}
+                    imageryCountry={imageryCountry}
+                    onChangeImagery={handleChooseOwnImagery}
+                  />
+                </div>
+              </>
+            ) : (
+              /* Empty state — centered */
+              <div className="flex h-full flex-col">
+                <div className="flex items-center justify-between pb-2">
+                  <p className="text-sm text-dark">Imagery</p>
+                  {recentImageries.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setImageryPanelView("recent")}
@@ -514,29 +680,15 @@ export const ModelPickerContent = ({
                     >
                       Recent <ChevronDownIcon className="size-3 -rotate-90" />
                     </button>
-                  </div>
-                  <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2">
-                    <ImageryPreviewCard
-                      selectedImagery={activeImagerySelection}
-                      imageryTitle={activeImageryTitle}
-                      imagerySourceLabel={activeImagerySourceLabel}
-                      imageryCountry={imageryCountry}
-                      onChangeImagery={handleChooseOwnImagery}
-                    />
-                  </div>
-                </>
-              )
-            ) : (
-              /* Empty state — centered */
-              <div className="flex h-full flex-col">
-                <p className="text-sm pb-2 text-dark">Imagery</p>
+                  )}
+                </div>
 
                 <div className="flex-1 min-h-0 sm:min-h-[360px] flex border border-gray-border rounded-lg flex-col items-center justify-center p-4 text-center gap-3 sm:p-6 sm:gap-4">
                   <div>
                     <ChooseImageryIcon />
                   </div>
                   <p className="text-grey max-w-lg text-xs">
-                    Choose an imagery to map{" "}
+                    Choose imagery to map{" "}
                     <span>{activeFeature?.label ?? "buildings"}</span>
                   </p>
                   <Button
@@ -557,6 +709,7 @@ export const ModelPickerContent = ({
           {isSmallViewport && (
             <button
               type="button"
+              data-tour="setup-apply"
               disabled={!hasUnappliedChanges}
               onClick={handleApply}
               className="w-full rounded-lg bg-primary py-3 text-sm text-white disabled:cursor-not-allowed disabled:bg-[#E3E5E8]"

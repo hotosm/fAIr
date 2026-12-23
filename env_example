@@ -25,3 +25,6 @@ AWS_ACCESS_KEY_ID=minioadmin
 AWS_SECRET_ACCESS_KEY=minioadmin
 
 PIPELINE_STEP_MEMORY_LIMIT=8g
+# Set to nvidia when Docker has the NVIDIA runtime, so pipeline steps get the host GPUs.
+# Read only when the ZenML stack is first created.
+PIPELINE_STEP_RUNTIME=

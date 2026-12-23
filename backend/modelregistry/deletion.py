@@ -1,4 +1,5 @@
 from django.db import transaction
+from fair.infra.knative import cluster_configured, release_knative_service
 
 from shared.exceptions import ResourceInUseException
 from shared.integrations.stac import BASE_MODELS_COLLECTION, invalidate_stac_cache, item_exists
@@ -20,3 +21,12 @@ def delete_base_model(base_model: BaseModel) -> None:
     if stac_item_id and item_exists(BASE_MODELS_COLLECTION, stac_item_id):
         get_master_client().delete_base_model(stac_item_id)
         invalidate_stac_cache(BASE_MODELS_COLLECTION, stac_item_id)
+
+
+def release_base_model_service(base_model: BaseModel) -> bool:
+    """Release an archived model's inference service; True when anything was released."""
+    if base_model.status != BaseModel.Status.ARCHIVED:
+        raise ResourceInUseException(f"{base_model.name} is not archived.")
+    if not cluster_configured():
+        return False
+    return release_knative_service(str(base_model.name))

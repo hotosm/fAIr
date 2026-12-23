@@ -10,6 +10,9 @@ import {
   restorePredictionHistory,
   savableHistory,
   canCompare,
+  keepHistoryInTab,
+  readHistoryKeptInTab,
+  clearHistoryKeptInTab,
 } from "@/features/try-fair/utils/prediction-history";
 import { PredictionHistoryPanel } from "@/features/try-fair/components/prediction-history-panel";
 import type {
@@ -62,6 +65,7 @@ export const historyEntry = (id: string): PredictionHistoryEntry => ({
       imageryType: null,
       oamItem: null,
       inputImagery: null,
+      inputSources: null,
       chooseLocation: false,
       params: null,
       area: null,
@@ -122,6 +126,19 @@ describe("project prediction history", () => {
       19,
     );
     expect(restored).toHaveProperty("inputImagery", null);
+  });
+
+  it("clears input sources when restoring an entry saved without them", () => {
+    const { inputSources: _, ...withoutInputSources } =
+      historyEntry("1").snapshot.url_params;
+    const restored = getHistoryUrlParams(
+      withoutInputSources as typeof withoutInputSources & {
+        inputSources: null;
+      },
+      {},
+      19,
+    );
+    expect(restored).toHaveProperty("inputSources", null);
   });
 
   it.each([
@@ -309,10 +326,9 @@ describe("prediction history panel", () => {
       "aria-current",
     );
     expect(entries.map((entry) => entry.id)).toEqual(["1", "2"]);
-    fireEvent.keyDown(
-      screen.getByRole("dialog", { name: "Prediction History" }),
-      { key: "Escape" },
-    );
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Recent runs" }), {
+      key: "Escape",
+    });
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -389,7 +405,7 @@ describe("prediction history panel", () => {
       />,
     );
     expect(
-      screen.getByText("Run a prediction to start your history."),
+      screen.getByText("You haven't run the model yet. Select Map to run it."),
     ).toBeInTheDocument();
   });
 });
@@ -497,5 +513,72 @@ describe("comparing two results", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: /^Compare with/ })).toBeNull();
+  });
+});
+
+describe("history kept in the tab across sign-in", () => {
+  const PAGE = "/try-fair?model=a";
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it("keeps every entry and the active one for the next page", () => {
+    const history = [historyEntry("1"), historyEntry("2")];
+    keepHistoryInTab(history, "1", PAGE);
+    expect(readHistoryKeptInTab(PAGE)).toEqual({
+      history,
+      activeId: "1",
+      url: PAGE,
+      dropped: 0,
+    });
+  });
+
+  it("drops the oldest entries until the rest fit the storage quota", () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (JSON.parse(value).history.length > 1) {
+        throw new DOMException("full", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+    const history = [historyEntry("1"), historyEntry("2"), historyEntry("3")];
+    keepHistoryInTab(history, "1", PAGE);
+    expect(readHistoryKeptInTab(PAGE)).toEqual({
+      history: [history[2]],
+      activeId: "3",
+      url: PAGE,
+      dropped: 2,
+    });
+  });
+
+  it("keeps no active result when none was shown", () => {
+    keepHistoryInTab([historyEntry("1")], null, PAGE);
+    expect(readHistoryKeptInTab(PAGE)?.activeId).toBeNull();
+  });
+
+  it("leaves no older copy behind when even the newest result is too large", () => {
+    keepHistoryInTab([historyEntry("1")], "1", PAGE);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    keepHistoryInTab([historyEntry("2")], "2", PAGE);
+    expect(readHistoryKeptInTab(PAGE)).toBeNull();
+  });
+
+  it("restores nothing on a different page, such as another model's link", () => {
+    keepHistoryInTab([historyEntry("1")], "1", PAGE);
+    expect(readHistoryKeptInTab("/try-fair?model=b")).toBeNull();
+  });
+
+  it("reads nothing once cleared, so a later visit starts fresh", () => {
+    keepHistoryInTab([historyEntry("1")], "1", PAGE);
+    clearHistoryKeptInTab();
+    expect(readHistoryKeptInTab(PAGE)).toBeNull();
   });
 });

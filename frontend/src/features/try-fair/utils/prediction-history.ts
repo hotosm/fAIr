@@ -57,6 +57,7 @@ export function getHistoryUrlParams(
     params: overrides,
     // A saved entry can lack the key.
     inputImagery: urlParams.inputImagery ?? null,
+    inputSources: urlParams.inputSources ?? null,
     chooseLocation: false,
   };
 }
@@ -131,4 +132,59 @@ export function canCompare(
     south < activeNorth &&
     activeSouth < north
   );
+}
+
+const HISTORY_KEPT_IN_TAB_KEY = "fair-try-fair-history";
+
+export type HistoryKeptInTab = {
+  history: PredictionHistoryEntry[];
+  activeId: string | null;
+  /** The page they came from; only that page restores them. */
+  url: string;
+  /** Older entries left out because the tab's storage was full. */
+  dropped: number;
+};
+
+/** Keeps signed-out results in this tab across a page change such as sign-in, dropping the oldest entries until they fit. */
+export function keepHistoryInTab(
+  history: PredictionHistoryEntry[],
+  activeId: string | null,
+  url: string,
+): void {
+  for (let dropped = 0; dropped < history.length; dropped++) {
+    const kept = history.slice(dropped);
+    const saved: HistoryKeptInTab = {
+      history: kept,
+      activeId:
+        activeId === null || kept.some((entry) => entry.id === activeId)
+          ? activeId
+          : kept[kept.length - 1].id,
+      url,
+      dropped,
+    };
+    try {
+      sessionStorage.setItem(HISTORY_KEPT_IN_TAB_KEY, JSON.stringify(saved));
+      return;
+    } catch (error) {
+      // A full storage quota: retry without the oldest entry.
+      if (
+        !(error instanceof DOMException && error.name === "QuotaExceededError")
+      ) {
+        throw error;
+      }
+    }
+  }
+  sessionStorage.removeItem(HISTORY_KEPT_IN_TAB_KEY);
+}
+
+/** The results kept by the page at `url`, if any. */
+export function readHistoryKeptInTab(url: string): HistoryKeptInTab | null {
+  const stored = sessionStorage.getItem(HISTORY_KEPT_IN_TAB_KEY);
+  if (stored === null) return null;
+  const kept = JSON.parse(stored) as HistoryKeptInTab;
+  return kept.url === url ? kept : null;
+}
+
+export function clearHistoryKeptInTab(): void {
+  sessionStorage.removeItem(HISTORY_KEPT_IN_TAB_KEY);
 }

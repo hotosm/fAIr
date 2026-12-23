@@ -16,10 +16,15 @@ export const formatMadeBy = (model: APIBaseModelItem) =>
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
-const mapRequestTotal = (model: APIBaseModelItem) =>
+type RunCounts = Pick<
+  APIBaseModelItem,
+  "prediction_runs" | "map_request_count"
+>;
+
+export const mapRequestTotal = (model: RunCounts) =>
   (model.prediction_runs ?? 0) + (model.map_request_count ?? 0);
 
-export const formatRuns = (model: APIBaseModelItem) =>
+export const formatRuns = (model: RunCounts) =>
   plural(mapRequestTotal(model), "run", "runs");
 
 export const getModelUsage = (

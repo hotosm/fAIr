@@ -26,7 +26,7 @@ const CHOROPLETH_FILL_LAYER = "try-fair-predictions-choropleth-fill";
 const CHOROPLETH_OUTLINE_LAYER = "try-fair-predictions-choropleth-outline";
 const POINT_SOURCE_ID = `${SOURCE_ID}-points`;
 
-const ALL_LAYER_IDS = [
+export const ALL_LAYER_IDS = [
   FILL_LAYER,
   CASING_LAYER,
   OUTLINE_LAYER,

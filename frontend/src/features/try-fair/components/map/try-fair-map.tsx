@@ -17,7 +17,10 @@ import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon
 import { FitToBounds, ZoomControls } from "@/components/map/controls";
 import { InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
-import { PREDICTION_LAYER_IDS } from "@/features/try-fair/utils/common";
+import {
+  PREDICTION_LAYER_IDS,
+  TRY_FAIR_INITIAL_MAP_ZOOM,
+} from "@/features/try-fair/utils/common";
 import { TRY_FAIR_FLY_TO_ANIMATION } from "@/config";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair-layer-control";
@@ -64,6 +67,10 @@ type TryFairMapProps = {
    * (its colour buckets) always shows.
    */
   showLegend?: boolean;
+  /** Off until imagery is chosen: the map then doesn't show the grid and stays on `imageryCenter`. */
+  hasImagery?: boolean;
+  /** Shown over the map while nothing is chosen. */
+  notice?: string;
 };
 
 const mapActionButtonClassName =
@@ -91,6 +98,8 @@ export const TryFairMap = ({
   canFitToBounds,
   onHelp,
   showLegend = true,
+  hasImagery = true,
+  notice,
 }: TryFairMapProps) => {
   const { isSmallViewport } = useScreenSize();
   const [choroplethBuckets, setChoroplethBuckets] = useState<
@@ -111,10 +120,14 @@ export const TryFairMap = ({
     }
 
     map.resize();
+    // A flight to another place takes seconds and passes through a world view; jump there.
+    const isInView = map
+      .getBounds()
+      .contains([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]);
     map.fitBounds([bbox[0], bbox[1], bbox[2], bbox[3]], {
       padding: mapFitPadding(isSmallViewport),
       essential: true,
-      ...FLY_TO_OPTIONS,
+      ...(isInView ? FLY_TO_OPTIONS : { duration: 0 }),
     });
   }, [map, canFitToBounds, isSmallViewport]);
 
@@ -170,6 +183,11 @@ export const TryFairMap = ({
       map.touchPitch.enable();
     }
   }, [map, isPredicting]);
+
+  useEffect(() => {
+    if (!map || hasImagery || !imageryCenter) return;
+    map.jumpTo({ center: imageryCenter, zoom: TRY_FAIR_INITIAL_MAP_ZOOM });
+  }, [map, hasImagery, imageryCenter]);
 
   const hasPredictions = Boolean(predictions?.features?.length);
 
@@ -238,7 +256,13 @@ export const TryFairMap = ({
         isFeedbackOpen={isFeedbackOpen}
       />
 
-      {map && (
+      {notice && (
+        <div className="absolute left-1/2 top-1/2 z-[5] -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap rounded-full border border-gray-border bg-white px-3 py-1.5 text-xs font-medium text-dark shadow-md">
+          {notice}
+        </div>
+      )}
+
+      {map && hasImagery && (
         <TryFairDraggableGrid
           map={map}
           mapContainerRef={mapContainerRef}
@@ -289,24 +313,27 @@ export const TryFairMap = ({
               hasActivePrediction={hasPredictions}
               hasTileServiceLayer={tileServiceValid}
               predictionLayerIds={PREDICTION_LAYER_IDS}
-              className="border-b border-[#E4E4E4] border-t-0 border-x-0 rounded-t-[4px] rounded-b-none"
+              className="border-[#E4E4E4] md:border-b md:rounded-b-none lg:border-b-0 lg:rounded-b-[4px]"
             />
 
-            <TryFairDownloadButton
-              predictions={predictions}
-              outputType={outputType}
-              predictionBBox={predictionBBox}
-              predictionGridZoom={predictionGridZoom}
-              className="border-0 rounded-b-[4px] rounded-t-none"
-            />
+            {/* Phones download from the map menu, and from lg the header has the button. */}
+            <div className="hidden md:block lg:hidden">
+              <TryFairDownloadButton
+                predictions={predictions}
+                outputType={outputType}
+                predictionBBox={predictionBBox}
+                predictionGridZoom={predictionGridZoom}
+                className="border-0 rounded-b-[4px] rounded-t-none"
+              />
+            </div>
           </div>
 
           {onHelp && (
-            <ToolTip content="How it works">
+            <ToolTip content="Take the tour">
               <button
                 type="button"
                 onClick={onHelp}
-                aria-label="Show the guided tour"
+                aria-label="Take the tour"
                 className={mapActionButtonClassName}
               >
                 <InfoIcon className="size-5" />

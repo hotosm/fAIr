@@ -87,6 +87,19 @@ def test_base_model_reports_its_own_usage_and_local_models(client, user, base_mo
     assert (body["map_request_count"], body["local_model_count"], body["prediction_runs"]) == (1, 2, 0)
 
 
+def test_models_order_by_try_now_runs_plus_map_requests(client, user, base_model):
+    tried = BaseModel.objects.create(
+        name="tried", user=user, status=BaseModel.Status.ACTIVE, visibility=Visibility.PUBLIC
+    )
+    BaseModel.objects.filter(pk=tried.pk).update(prediction_runs=2)
+    for _ in range(3):
+        _prediction(user, "trees-base", "trees")
+
+    body = client.get("/api/v1/base-models/?ordering=-total_runs").json()
+
+    assert [row["name"] for row in body["results"]] == ["trees", "tried"]
+
+
 def test_anyone_can_count_a_run_of_a_public_model(local_model):
     for _ in range(2):
         response = APIClient().post("/api/v1/prediction-runs/", {"stac_id": "freetown-v2"}, format="json")

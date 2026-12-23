@@ -31,7 +31,7 @@ export const MapRequestsActionsMenu = ({
 
   const menuItems: DropdownMenuItem[] = [
     {
-      label: "Download result",
+      label: "Download results",
       value: "download-result",
       disabled: !resultReady,
       onClick: () =>

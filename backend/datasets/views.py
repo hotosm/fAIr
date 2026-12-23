@@ -1,6 +1,7 @@
 import secrets
 import shutil
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -34,7 +35,11 @@ from accounts.permissions import (
     is_admin,
 )
 from shared.enums import Visibility
-from shared.exceptions import RunAlreadyFinishedException
+from shared.exceptions import (
+    ResourceInUseException,
+    RunAlreadyFinishedException,
+    ValidationException,
+)
 from shared.integrations.stac import (
     DATASETS_COLLECTION,
     FAIR_PINNED_PROPERTY,
@@ -46,7 +51,10 @@ from shared.storage import StoragePaths
 from .deletion import delete_dataset
 from .models import AOI, Dataset
 from .serializers import AOISerializer, DatasetCreateSerializer, DatasetSerializer
-from .tasks import build_dataset
+from .tasks import build_dataset, publish_dataset_to_hf
+
+# https://huggingface.co/docs/huggingface_hub/package_reference/utilities#huggingface_hub.utils.validate_repo_id
+HF_REPO_NAME_MAX_LENGTH = 96
 
 
 @extend_schema_view(
@@ -115,7 +123,7 @@ class DatasetViewSet(
         return annotate_stars(qs, self.request)
 
     def get_permissions(self):
-        if self.action == "pin":
+        if self.action in {"pin", "publish_hf"}:
             return [IsAuthenticated(), IsAdmin()]
         if self.action in {"publish", "unpublish", "build", "cancel"}:
             return [IsAuthenticated(), IsOwnerOrAdmin()]
@@ -154,6 +162,24 @@ class DatasetViewSet(
             raise RunAlreadyFinishedException(f"{dataset.title} is not building.")
         dataset.refresh_from_db()
         return Response(self.get_serializer(dataset).data, status=status.HTTP_200_OK)
+
+    @extend_schema(request=None, responses={202: None})
+    @action(detail=True, methods=["post"], url_path="publish-hf")
+    def publish_hf(self, request, pk: int | None = None) -> Response:
+        dataset = self.get_object()
+        if not (settings.HF_DATASET_ORG and settings.HF_TOKEN):
+            raise ValidationException("Publishing to Hugging Face is not set up on this server.")
+        if dataset.status != Dataset.Status.BUILT:
+            raise ResourceInUseException(f"{dataset.title} is not built.")
+        if len(dataset.stac_id) > HF_REPO_NAME_MAX_LENGTH:
+            raise ValidationException(
+                f"{dataset.stac_id} is longer than the {HF_REPO_NAME_MAX_LENGTH} characters "
+                "a Hugging Face repo name allows."
+            )
+        if len(dataset.imagery) != 1:
+            raise ValidationException("Only a dataset with one imagery input can be published.")
+        publish_dataset_to_hf.enqueue(dataset_id=dataset.id)
+        return Response(status=status.HTTP_202_ACCEPTED)
 
     @action(detail=True, methods=["patch"], url_path="pin")
     def pin(self, request, pk: int | None = None) -> Response:
@@ -278,11 +304,15 @@ class DatasetViewSet(
                     zoom=payload["zoom"],
                     geometry_type=payload["geometry_type"],
                     osm_tags=payload.get("osm_tags"),
+                    osm_source=payload["osm_source"],
                     labels_url=payload.get("labels_url"),
                     labels_file_uri=labels_file_uri,
+                    labels_license=payload.get("labels_license"),
                     class_property=payload["class_property"],
                     imagery_quality=payload["imagery_quality"],
                     tile_size=payload.get("tile_size"),
+                    neighbour_rings=payload["neighbour_rings"],
+                    negative_sample_percent=payload["negative_sample_percent"],
                 )
         except Exception:
             if labels_file_uri:

@@ -382,6 +382,16 @@ def test_local_model_retrieve_returns_record(client, local_model):
     assert body["stac"] is None
 
 
+def test_local_models_order_by_total_runs(client, local_model, user):
+    popular = LocalModel.objects.create(
+        name="popular", base_model=local_model.base_model, stac_item_id="popular", user=user
+    )
+    LocalModel.objects.filter(pk=popular.pk).update(prediction_runs=9)
+    response = client.get("/api/v1/local-models/?ordering=-total_runs")
+    assert response.status_code == 200
+    assert [row["name"] for row in response.json()["results"]] == ["popular", "my-finetuned"]
+
+
 def test_local_models_filter_by_is_pinned(admin_client, local_model, admin_user):
     base = local_model.base_model
     LocalModel.objects.create(

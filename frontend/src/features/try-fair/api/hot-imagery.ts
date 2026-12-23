@@ -1,5 +1,11 @@
+import bbox from "@turf/bbox";
 import axios from "axios";
 import { BBOX } from "@/types";
+import {
+  ImageryFootprint,
+  imageryMask,
+  traceFootprint,
+} from "@/features/try-fair/utils/imagery-footprint";
 import {
   HOT_IMAGERY_COLLECTION_ID,
   HOT_IMAGERY_RASTER_API_URL,
@@ -25,7 +31,14 @@ export type OAMImageryItem = {
   thumbnailUrl: string | null;
   /** Name of the renderable asset on the raster API (usually "visual"). */
   assetName: string;
+  collection: string;
+  /** The disaster the image was taken for, when the catalog names it (NOAA's `event`). */
+  event?: string;
+  /** Whether a disaster image was taken before or after the event (Vantor's `phase`). */
+  phase?: ImageryPhase;
 };
+
+export type ImageryPhase = "pre" | "post";
 
 export type GeocodeResult = {
   displayName: string;
@@ -33,8 +46,9 @@ export type GeocodeResult = {
   center: [number, number];
 };
 
-type StacImageryFeature = {
+export type StacImageryFeature = {
   id: string;
+  collection: string;
   bbox: BBOX;
   type: "Feature";
   geometry: GeoJSON.Geometry;
@@ -44,11 +58,14 @@ type StacImageryFeature = {
     gsd?: number;
     license?: string;
     created?: string;
+    datetime?: string;
     start_datetime?: string;
     end_datetime?: string;
     providers?: Array<{ name: string }>;
     "oam:platform_type"?: string;
     "oam:producer_name"?: string;
+    event?: string;
+    phase?: string;
   };
 };
 
@@ -57,14 +74,27 @@ type StacSearchResponse = {
   features: StacImageryFeature[];
 };
 
-const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
+// The HOT imagery catalog also holds an elevation model, so only these collections are imagery.
+export const IMAGERY_COLLECTIONS: Record<string, string> = {
+  [HOT_IMAGERY_COLLECTION_ID]: "OpenAerialMap",
+  "maxar-opendata": "Maxar",
+  "vantor-opendata": "Vantor",
+  "planet-opendata": "Planet",
+  "noaa-emergency-response": "NOAA",
+};
+
+export const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
   const { properties, assets } = feature;
+  // NOAA emergency imagery has a single "cog" asset and no "visual" one.
   const assetName = assets.visual
     ? "visual"
-    : (Object.keys(assets)[0] ?? "visual");
+    : assets.cog
+      ? "cog"
+      : (Object.keys(assets)[0] ?? "visual");
   return {
     id: feature.id,
-    bbox: feature.bbox,
+    // A catalog bbox can be invalid (south above north), which /search rejects with a 400.
+    bbox: bbox(feature.geometry) as BBOX,
     geometry: feature.geometry,
     title: properties.title ?? "Untitled Image",
     provider:
@@ -72,12 +102,37 @@ const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
       properties.providers?.[0]?.name ??
       "Unknown",
     gsd: properties.gsd ?? null,
-    acquiredAt: properties.end_datetime ?? properties.created ?? null,
+    acquiredAt:
+      properties.end_datetime ??
+      properties.datetime ??
+      properties.created ??
+      null,
     license: properties.license ?? null,
     platform: properties["oam:platform_type"] ?? null,
     thumbnailUrl: assets.thumbnail?.href ?? null,
     assetName,
+    collection: feature.collection,
+    ...(properties.event ? { event: properties.event } : {}),
+    ...(properties.phase === "pre" || properties.phase === "post"
+      ? { phase: properties.phase }
+      : {}),
   };
+};
+
+/** OpenAerialMap items keep their bare id so existing shared links still work. */
+export const imageryItemKey = ({
+  id,
+  collection,
+}: Pick<OAMImageryItem, "id" | "collection">): string =>
+  collection === HOT_IMAGERY_COLLECTION_ID ? id : `${collection}/${id}`;
+
+export const parseImageryItemKey = (
+  key: string,
+): { id: string; collection: string } => {
+  const separator = key.indexOf("/");
+  return separator === -1
+    ? { id: key, collection: HOT_IMAGERY_COLLECTION_ID }
+    : { id: key.slice(separator + 1), collection: key.slice(0, separator) };
 };
 
 // ── URL builders ──────────────────────────────────────────────────────────────
@@ -90,16 +145,29 @@ const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
 export const getImageryTileUrl = (
   itemId: string,
   assetName: string = "visual",
+  collection: string = HOT_IMAGERY_COLLECTION_ID,
 ): string =>
   // Note: no `@1x` scale suffix — this titiler rejects it with a 422
   // (it parses `{y}@1x` as the y coordinate). Plain {z}/{x}/{y} is correct.
-  `${HOT_IMAGERY_RASTER_API_URL}/collections/${HOT_IMAGERY_COLLECTION_ID}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&nodata=0`;
+  `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&tilesize=256&nodata=0`;
+
+// A TileJSON lists its tiles on this host, which has no CDN in front of it.
+const UNCACHED_RASTER_API_URL = "https://api.imagery.hotosm.org/raster/";
+
+/** MapLibre `transformRequest`: HOT imagery goes through the CDN host, with nodata=0 for transparent borders. */
+export const transformImageryRequest = (url: string): { url: string } => {
+  if (!url.startsWith(UNCACHED_RASTER_API_URL)) return { url };
+  const cached = `${HOT_IMAGERY_RASTER_API_URL}/${url.slice(UNCACHED_RASTER_API_URL.length)}`;
+  if (new URL(cached).searchParams.has("nodata")) return { url: cached };
+  return { url: `${cached}${cached.includes("?") ? "&" : "?"}nodata=0` };
+};
 
 export const getImageryPredictionTileUrl = (
   itemId: string,
   assetName: string = "visual",
+  collection: string = HOT_IMAGERY_COLLECTION_ID,
 ): string =>
-  `${HOT_IMAGERY_RASTER_API_URL}/collections/${HOT_IMAGERY_COLLECTION_ID}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&format=jpeg`;
+  `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&format=jpeg`;
 
 /**
  * TileJSON URL for an OpenAerialMap item. Preferred when applying imagery to a
@@ -111,8 +179,9 @@ export const getImageryPredictionTileUrl = (
 export const getImageryTileJSONUrl = (
   itemId: string,
   assetName: string = "visual",
+  collection: string = HOT_IMAGERY_COLLECTION_ID,
 ): string =>
-  `${HOT_IMAGERY_RASTER_API_URL}/collections/${HOT_IMAGERY_COLLECTION_ID}/items/${itemId}/WebMercatorQuad/tilejson.json?assets=${assetName}&tilesize=256`;
+  `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/WebMercatorQuad/tilejson.json?assets=${assetName}&tilesize=256`;
 
 // ── API calls ─────────────────────────────────────────────────────────────────
 
@@ -132,7 +201,155 @@ export const searchImagery = async ({
 }): Promise<OAMImageryItem[]> => {
   const { data } = await axios.post<StacSearchResponse>(
     `${HOT_IMAGERY_STAC_API_URL}/search`,
-    { collections: [HOT_IMAGERY_COLLECTION_ID], bbox, limit },
+    { collections: Object.keys(IMAGERY_COLLECTIONS), bbox, limit },
+    { signal },
+  );
+  return data.features.map(toImageryItem);
+};
+
+/** Fetches one imagery item by its key (see `imageryItemKey`). */
+export const getImageryItem = async (
+  key: string,
+  signal?: AbortSignal,
+): Promise<OAMImageryItem> => {
+  const { id, collection } = parseImageryItemKey(key);
+  const { data } = await axios.get<StacImageryFeature>(
+    `${HOT_IMAGERY_STAC_API_URL}/collections/${encodeURIComponent(collection)}/items/${encodeURIComponent(id)}`,
+    { signal },
+  );
+  return toImageryItem(data);
+};
+
+// Long side of the render the outline is traced from.
+const FOOTPRINT_RENDER_SIZE = 512;
+
+/** Renders the item over its bbox in EPSG:4326 and outlines the imagery in it. */
+export const getImageryFootprint = async (
+  item: OAMImageryItem,
+  signal?: AbortSignal,
+): Promise<ImageryFootprint | null> => {
+  const [west, south, east, north] = item.bbox;
+  const ratio = (east - west) / (north - south);
+  const width = Math.max(
+    1,
+    Math.round(FOOTPRINT_RENDER_SIZE * Math.min(1, ratio)),
+  );
+  const height = Math.max(
+    1,
+    Math.round(FOOTPRINT_RENDER_SIZE * Math.min(1, 1 / ratio)),
+  );
+  const { data } = await axios.get<Blob>(
+    `${HOT_IMAGERY_RASTER_API_URL}/collections/${encodeURIComponent(item.collection)}/items/${encodeURIComponent(item.id)}/bbox/${west},${south},${east},${north}/${width}x${height}.png?assets=${item.assetName}&nodata=0`,
+    // The map waits for the outline, so a slow render falls back to the bbox.
+    { responseType: "blob", signal, timeout: 4_000 },
+  );
+  const context = new OffscreenCanvas(width, height).getContext("2d");
+  if (!context) throw new Error("This browser can't read image pixels.");
+  const bitmap = await createImageBitmap(data);
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { data: rgba } = context.getImageData(0, 0, width, height);
+  return traceFootprint(
+    imageryMask(rgba, width, height),
+    width,
+    height,
+    item.bbox,
+  );
+};
+
+/** A disaster event in a provider's own catalog, which HOT's collection links to with `derived_from`. */
+export type ImageryEvent = { title: string; url: string; collection: string };
+
+type StacLink = { rel: string; href: string; title?: string };
+
+// Maxar events nest each acquisition in its own collection (30 requests for one event), so they are left out.
+const EVENT_COLLECTIONS = ["vantor-opendata", "planet-opendata"];
+
+export const getImageryEvents = async (): Promise<ImageryEvent[]> => {
+  const lists = await Promise.all(
+    EVENT_COLLECTIONS.map(async (collection) => {
+      const { data } = await axios.get<{ links: StacLink[] }>(
+        `${HOT_IMAGERY_STAC_API_URL}/collections/${collection}`,
+      );
+      const catalogUrl = data.links.find(
+        (link) => link.rel === "derived_from",
+      )?.href;
+      if (!catalogUrl)
+        throw new Error(`${collection} has no derived_from catalog.`);
+      const { data: catalog } = await axios.get<{ links: StacLink[] }>(
+        catalogUrl,
+      );
+      return catalog.links
+        .filter((link) => link.rel === "child")
+        .map((link) => {
+          const url = new URL(link.href, catalogUrl).href;
+          return {
+            // Every Planet title opens with the same "Planet Crisis Response" and a dash.
+            title: (link.title ?? url.split("/").slice(-2)[0]).replace(
+              /^Planet Crisis Response\W+/,
+              "",
+            ),
+            url,
+            collection,
+          };
+        });
+    }),
+  );
+  return lists.flat();
+};
+
+// Event catalogs may nest pre/post catalogs and collections; each item file is named by its HOT item id.
+const eventItemIds = async (
+  url: string,
+  signal?: AbortSignal,
+): Promise<string[]> => {
+  const { data } = await axios.get<{ links: StacLink[] }>(url, { signal });
+  const nested = await Promise.all(
+    data.links
+      .filter((link) => link.rel === "child")
+      .map((link) => eventItemIds(new URL(link.href, url).href, signal)),
+  );
+  const ids = data.links
+    .filter((link) => link.rel === "item")
+    .map((link) => link.href.replace(/^.*\//, "").replace(/\.json$/, ""));
+  // Some Vantor events list their items both at the top and under pre/post children.
+  return [...new Set([...ids, ...nested.flat()])];
+};
+
+export const searchImageryByEvent = async (
+  event: ImageryEvent,
+  signal?: AbortSignal,
+): Promise<OAMImageryItem[]> => {
+  const ids = await eventItemIds(event.url, signal);
+  // The STAC API rejects a search with limit 0.
+  if (ids.length === 0) return [];
+  const { data } = await axios.post<StacSearchResponse>(
+    `${HOT_IMAGERY_STAC_API_URL}/search`,
+    { collections: [event.collection], ids, limit: ids.length },
+    { signal },
+  );
+  return data.features.map(toImageryItem);
+};
+
+export const searchImageryByTitle = async (
+  query: string,
+  limit = 5,
+  signal?: AbortSignal,
+): Promise<OAMImageryItem[]> => {
+  const { data } = await axios.post<StacSearchResponse>(
+    `${HOT_IMAGERY_STAC_API_URL}/search`,
+    {
+      collections: Object.keys(IMAGERY_COLLECTIONS),
+      limit,
+      "filter-lang": "cql2-json",
+      filter: {
+        op: "like",
+        args: [
+          { op: "casei", args: [{ property: "title" }] },
+          { op: "casei", args: [`%${query.replace(/[%_\\]/g, "\\$&")}%`] },
+        ],
+      },
+    },
     { signal },
   );
   return data.features.map(toImageryItem);

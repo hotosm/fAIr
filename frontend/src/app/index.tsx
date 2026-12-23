@@ -9,9 +9,11 @@ import {
 import { TourProvider } from "@reactour/tour";
 import { APP_TOUR_STEPS } from "@/constants/site-tour";
 import { AuthProvider } from "./providers/auth-provider";
+import { queryConfig } from "@/services/react-query";
 
 export const App = () => {
   const queryClient = new QueryClient({
+    defaultOptions: queryConfig,
     queryCache: new QueryCache({
       onError: (error, query) => {
         // only show error toasts if we already have data in the cache

@@ -56,14 +56,6 @@ export const NODE_ENV: string = parseStringEnv(ENVS.NODE_ENV, "development");
 export const IS_DEV = NODE_ENV === "development";
 export const IS_PROD = NODE_ENV === "production";
 
-/**
- * When true, bypasses authentication checks on the Try fAIr page,
- * allowing access to imagery/location flows without signing in.
- * Default: false.
- */
-export const DISABLE_AUTH_ON_TRY_FAIR: boolean =
-  parseStringEnv(ENVS.DISABLE_AUTH_ON_TRY_FAIR, "false") === "true";
-
 // ==============================================================================================================================
 // API Endpoints
 // ==============================================================================================================================
@@ -184,16 +176,22 @@ export const HOT_FAIR_MODEL_PREDICTIONS_LOCAL_STORAGE_KEY = (
 ): string => `__hot_fair_model_predictions_for_model_${modelId}`;
 
 /**
+ * The key used to store the model input choices the user last applied for a model.
+ */
+export const TRY_FAIR_MODEL_INPUTS_LOCAL_STORAGE_KEY = (
+  modelId: string,
+): string => `__fAIr_try_fair_model_inputs_for_model_${modelId}`;
+
+/**
  * The key used to store the training area tour seen status in local storage for the application.
  */
 export const TRAINING_AREA_TOUR_LOCAL_STORAGE_KEY =
   "__fAIr_training_area_tour_seen";
 
 /**
- * The key used to store whether a user has seen Try fAIr tour start mapping button.
+ * The key used to store whether the Start Mapping tour offer was answered.
  */
-export const TRY_FAIR_TOUR_START_MAPPING_BUTTON_SEEN_LOCAL_STORAGE_KEY =
-  "__fAIr_try_fair_tour_start_mapping_button_seen";
+export const TRY_FAIR_TOUR_LOCAL_STORAGE_KEY = "__fAIr_try_fair_tour";
 
 // ==============================================================================================================================
 // Training Area Configurations
@@ -705,3 +703,7 @@ export const PREDICTION_HISTORY_LIMIT = Math.max(
 export const SAVED_PREDICTION_MAX_LENGTH = Math.floor(
   (2 * 1024 * 1024 * 0.9) / PREDICTION_HISTORY_LIMIT,
 );
+
+export const RAW_DATA_API_URL = "https://api-prod.raw-data.hotosm.org/v1";
+
+export const POSTPASS_API_URL = "https://postpass.geofabrik.de/api/interpreter";

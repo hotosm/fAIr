@@ -1,7 +1,10 @@
 import { InfoIcon } from "@/components/ui/icons";
 
 /** Why the Map button is turned off for lack of a model. */
-export type MapUnavailableReason = "no-samples" | "no-model-for-feature";
+export type MapUnavailableReason =
+  | "no-samples"
+  | "no-model-for-feature"
+  | "no-model-chosen";
 
 /**
  * Tells the user why Map is disabled when the chosen feature has no model,
@@ -11,13 +14,22 @@ export type MapUnavailableReason = "no-samples" | "no-model-for-feature";
 export const MapUnavailableNotice = ({
   featureLabel,
   onOpenModelPicker,
+  isAuthenticated = false,
+  isAdvancedMode = false,
 }: {
   featureLabel: string;
   onOpenModelPicker?: () => void;
+  isAuthenticated?: boolean;
+  isAdvancedMode?: boolean;
 }) => {
-  const title = `No model for ${featureLabel} yet`;
-  const body =
-    "There's no model available for this feature yet, so Map is turned off. Choose another feature to map.";
+  const title = `A model for ${featureLabel} isn't available yet`;
+  const body = `Map is turned off. ${
+    !isAuthenticated
+      ? "Choose another feature, or sign in to use any model."
+      : isAdvancedMode
+        ? "Choose another feature or another model."
+        : "Choose another feature, or switch to Advanced to use any model."
+  }`;
   return (
     <div
       role="status"

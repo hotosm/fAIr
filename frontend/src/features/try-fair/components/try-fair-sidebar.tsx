@@ -1,4 +1,8 @@
 import {
+  ModelInputRow,
+  type ModelInputSummary,
+} from "@/features/try-fair/components/model-input-row";
+import {
   DropdownPlacement,
   ToolTipPlacement,
   TryFairMapOutputType,
@@ -6,7 +10,6 @@ import {
 } from "@/enums";
 import { ModelPicker } from "@/features/try-fair/components/model-picker-modal";
 import { TRY_FAIR_PAGE_CONTENT } from "@/constants/ui-contents/try-fair-contents";
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { Button } from "@/components/ui/button";
 import { MapPlayIcon, MapStopIcon } from "@/components/ui/icons/map-play-icon";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
@@ -30,7 +33,8 @@ import {
 } from "@/features/try-fair/api/stac";
 import { cn } from "@/utils";
 import useScreenSize from "@/hooks/use-screen-size";
-import { InfoIcon, RefreshIcon } from "@/components/ui/icons";
+import { CheckIcon, RefreshIcon } from "@/components/ui/icons";
+import type { PredictStage } from "@/features/try-fair/hooks/use-fair-predict";
 import { ToolTip } from "@/components/ui/tooltip";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { AdvancedModelPicker } from "@/features/try-fair/components/model-picker/advanced-model-picker-dialog";
@@ -42,6 +46,7 @@ import {
   MapUnavailableNotice,
   type MapUnavailableReason,
 } from "@/features/try-fair/components/map-unavailable-notice";
+import { InfoTip } from "@/features/try-fair/components/info-tip";
 import { AdvancedSettingsPanel } from "@/features/try-fair/components/advanced-settings-panel";
 import type { AdvancedSettings } from "@/features/try-fair/hooks/use-try-fair-params";
 import { DropDown } from "@/components/ui/dropdown";
@@ -68,6 +73,7 @@ type TryFairSidebarProps = {
   onMap: () => void;
   onCancelPrediction: () => void;
   isPredicting: boolean;
+  predictStages: PredictStage[];
   isMapButtonDisabled: boolean;
   /** Set when Map is off because there's no model to map with. */
   mapUnavailableReason?: MapUnavailableReason | null;
@@ -76,6 +82,8 @@ type TryFairSidebarProps = {
   className?: string;
   openMobileModelPickerDialog?: () => void;
   openAdvancedModelPickerDialog?: () => void;
+  modelInput?: ModelInputSummary;
+  onChangeModelInput?: () => void;
 };
 
 export const TryFairSidebar = ({
@@ -97,12 +105,15 @@ export const TryFairSidebar = ({
   onMap,
   onCancelPrediction,
   isPredicting,
+  predictStages,
   isMapButtonDisabled,
   mapUnavailableReason = null,
   featureLabel = "",
   className,
   openMobileModelPickerDialog,
   openAdvancedModelPickerDialog,
+  modelInput,
+  onChangeModelInput,
 }: TryFairSidebarProps) => {
   const { isSmallViewport } = useScreenSize();
   const { mappingMode } = useTryFairParams();
@@ -115,6 +126,7 @@ export const TryFairSidebar = ({
   const discardAdvancedSettings = () =>
     setAdvancedSettingsClosings((count) => count + 1);
   const isAdvancedMode = isAuthenticated && mappingMode === "advanced";
+  const modelInputLabel = isAdvancedMode ? "Model input" : "Imagery";
 
   const supportsPolygon = selectedModel
     ? hasPolygonOutput(selectedModel)
@@ -151,6 +163,7 @@ export const TryFairSidebar = ({
     >
       <div className="flex items-stretch bg-gray-white border-[#687075] border rounded-lg overflow-hidden">
         <div
+          data-tour="model"
           onClick={isPredicting ? undefined : openMobileModelPickerDialog}
           className={cn(
             "flex-1 min-w-0 flex items-center",
@@ -174,13 +187,9 @@ export const TryFairSidebar = ({
         {/* Vertical divider */}
         <div className="w-px my-2 bg-gray-border shrink-0" />
 
-        <div
-          id={APP_TOUR_IDS.TRY_FAIR_MAP_BUTTON_TOOLTIP}
-          className="flex items-center gap-2 p-2.5"
-        >
+        <div data-tour="map" className="flex items-center gap-2 p-2.5">
           {isPredicting ? (
             <>
-              <Spinner />
               <Button
                 type="button"
                 size="medium"
@@ -211,10 +220,49 @@ export const TryFairSidebar = ({
         </div>
       </div>
 
+      {isPredicting && (
+        <ol
+          aria-label="Mapping progress"
+          aria-live="polite"
+          className="flex flex-col gap-2"
+        >
+          {predictStages.map((stage) => (
+            <li
+              key={stage.key}
+              className={cn(
+                "flex items-center gap-2 text-xs",
+                stage.pending
+                  ? "text-gray-disabled"
+                  : stage.done
+                    ? "text-grey"
+                    : "text-dark",
+              )}
+            >
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                {stage.done ? (
+                  <CheckIcon className="size-3.5 text-primary" />
+                ) : (
+                  !stage.pending && <Spinner style={{ fontSize: "14px" }} />
+                )}
+              </span>
+              {stage.label}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {mapUnavailableReason === "no-model-chosen" && (
+        <p role="status" className="text-xs text-grey">
+          Choose a model to start mapping.
+        </p>
+      )}
+
       {mapUnavailableReason === "no-model-for-feature" && (
         <MapUnavailableNotice
           featureLabel={featureLabel}
           onOpenModelPicker={openMobileModelPickerDialog}
+          isAuthenticated={isAuthenticated}
+          isAdvancedMode={isAdvancedMode}
         />
       )}
 
@@ -228,6 +276,18 @@ export const TryFairSidebar = ({
         />
       )}
 
+      {modelInput && (
+        <div data-tour="imagery">
+          <p className="text-dark text-xs mb-2">{modelInputLabel}</p>
+          <ModelInputRow
+            summary={modelInput}
+            label={modelInputLabel}
+            onChange={onChangeModelInput}
+            disabled={isPredicting}
+          />
+        </div>
+      )}
+
       <div className="">
         <p className="text-dark text-xs mb-2">
           {TRY_FAIR_PAGE_CONTENT.sidebar.mapOutput.label}
@@ -238,32 +298,29 @@ export const TryFairSidebar = ({
               isPredicting ||
               (type === TryFairMapOutputType.POLYGON && !supportsPolygon);
             return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => onOutputTypeChange(type)}
-                title={label}
-                disabled={optionDisabled}
-                aria-label={label}
-                className={cn(
-                  "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
-                  outputType === type
-                    ? "bg-secondary text-primary border-[#D63F4080] border"
-                    : "bg-off-white border border-transparent",
-                )}
-              >
-                {icon}
-              </button>
+              <ToolTip key={type} content={label}>
+                <button
+                  type="button"
+                  onClick={() => onOutputTypeChange(type)}
+                  disabled={optionDisabled}
+                  aria-label={label}
+                  className={cn(
+                    "flex-1 flex items-center justify-center py-2 rounded-lg disabled:cursor-not-allowed disabled:opacity-40",
+                    outputType === type
+                      ? "bg-secondary text-primary border-[#D63F4080] border"
+                      : "bg-off-white border border-transparent",
+                  )}
+                >
+                  {icon}
+                </button>
+              </ToolTip>
             );
           })}
         </div>
       </div>
 
       {/* ── Parameters ── */}
-      <div
-        id={APP_TOUR_IDS.TRY_FAIR_PARAMETERS}
-        className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col"
-      >
+      <div className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col">
         {/* Section header */}
         <div className="flex w-full justify-between items-center">
           <div className="flex items-center gap-2">
@@ -342,31 +399,41 @@ export const TryFairSidebar = ({
           >
             {RESOLUTIONS.map(({ value, label, cells }) => {
               const outOfRange = isOutOfRange(value);
+              // aria-disabled, not disabled: a disabled button can't take focus, so keyboard users would never see why.
               return (
-                <button
+                <ToolTip
                   key={value}
-                  type="button"
-                  disabled={isPredicting || outOfRange}
-                  aria-pressed={resolution === value}
-                  onClick={() => onResolutionChange(value)}
-                  className={`flex-1 gap-1 flex text-xs items-center justify-center py-2 rounded-lg ${
+                  content={
                     outOfRange
-                      ? "cursor-not-allowed opacity-40"
-                      : "disabled:cursor-wait"
-                  } ${
-                    resolution === value
-                      ? "bg-secondary border-[#D63F4080] border"
-                      : "bg-off-white border border-transparent"
-                  }`}
+                      ? `Not available: this model reads zoom ${modelZoom.min} to ${modelZoom.max}.`
+                      : null
+                  }
                 >
-                  <GridIcon
-                    cells={cells}
-                    width={16}
-                    height={16}
-                    aria-hidden="true"
-                  />
-                  {label}
-                </button>
+                  <button
+                    type="button"
+                    disabled={isPredicting}
+                    aria-disabled={outOfRange || undefined}
+                    aria-pressed={resolution === value}
+                    onClick={() => {
+                      if (!outOfRange) onResolutionChange(value);
+                    }}
+                    className={`flex-1 gap-1 flex text-xs items-center justify-center py-2 rounded-lg border ${
+                      outOfRange
+                        ? "cursor-not-allowed text-gray-disabled border-gray-border [&_svg]:opacity-40"
+                        : resolution === value
+                          ? "disabled:cursor-wait bg-secondary border-[#D63F4080]"
+                          : "disabled:cursor-wait bg-off-white border-transparent"
+                    }`}
+                  >
+                    <GridIcon
+                      cells={cells}
+                      width={16}
+                      height={16}
+                      aria-hidden="true"
+                    />
+                    {label}
+                  </button>
+                </ToolTip>
               );
             })}
           </div>
@@ -509,23 +576,3 @@ export const TryFairSidebar = ({
     </div>
   );
 };
-
-const InfoTip = ({
-  label,
-  content,
-  placement,
-}: {
-  label: string;
-  content: string;
-  placement: ToolTipPlacement;
-}) => (
-  <ToolTip content={content} placement={placement} pinOnClick>
-    <button
-      type="button"
-      aria-label={`About ${label}`}
-      className="flex items-center text-grey p-1.5 -m-1.5"
-    >
-      <InfoIcon className="size-3 text-grey" />
-    </button>
-  </ToolTip>
-);

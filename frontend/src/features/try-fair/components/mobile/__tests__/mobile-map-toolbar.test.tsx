@@ -8,7 +8,6 @@ const actions = vi.hoisted(() => ({
   showPredictionHistory: false,
   downloadResults: vi.fn(),
   mapLargeArea: vi.fn(),
-  changeImagery: vi.fn(),
   share: vi.fn(),
   togglePredictionHistory: vi.fn(),
 }));
@@ -34,25 +33,31 @@ describe("MobileMapToolbar", () => {
   });
 
   it.each([
-    ["Map an area", "mapLargeArea"],
-    ["Change imagery", "changeImagery"],
+    ["Request larger area", "mapLargeArea"],
     ["Share", "share"],
-    ["Prediction history", "togglePredictionHistory"],
+    ["Recent runs", "togglePredictionHistory"],
   ] as const)("runs %s from the menu", (label, action) => {
     render(<MobileMapToolbar />);
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(actions[action]).toHaveBeenCalledOnce();
   });
 
+  it("leaves changing the imagery to the sidebar's imagery row", () => {
+    render(<MobileMapToolbar />);
+    expect(
+      screen.queryByRole("button", { name: "Change imagery" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("only allows downloading once there are results", () => {
     const { rerender } = render(<MobileMapToolbar />);
     expect(
-      screen.getByRole("button", { name: "Download result" }),
+      screen.getByRole("button", { name: "Download results" }),
     ).toBeDisabled();
 
     actions.hasPredictions = true;
     rerender(<MobileMapToolbar />);
-    fireEvent.click(screen.getByRole("button", { name: "Download result" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download results" }));
     expect(actions.downloadResults).toHaveBeenCalledOnce();
   });
 });

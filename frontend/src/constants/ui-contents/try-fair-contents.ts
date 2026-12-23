@@ -42,5 +42,6 @@ export const TRY_FAIR_PAGE_CONTENT: TTryFairPageContent = {
   },
   map: {
     zoomPrompt: "Zoom in further to run predictions.",
+    startNotice: "Select a model and imagery to start",
   },
 };

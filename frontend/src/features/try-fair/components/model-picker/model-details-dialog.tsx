@@ -122,7 +122,7 @@ const PretrainedSource = ({ value }: { value?: string | null }) => {
             href={value}
             target="_blank"
             rel="noreferrer"
-            className="break-all underline hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="break-all underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {value}
           </a>
@@ -153,7 +153,8 @@ export const ModelDetailsDialog = ({
   source: "base" | "local";
   isSelected: boolean;
   onClose: () => void;
-  onUseModel: (model: APIBaseModelItem) => void;
+  /** Left out where the model can't be used, such as on a map request result. */
+  onUseModel?: (model: APIBaseModelItem) => void;
   onGoToArea?: (model: APIBaseModelItem, area: EvaluationArea) => void;
   onViewSample?: (model: APIBaseModelItem) => void;
 }) => {
@@ -219,7 +220,7 @@ export const ModelDetailsDialog = ({
                 status={model.status}
                 className="text-[11px]"
               />
-              <ExperimentalModelBadge category={category} />
+              <ExperimentalModelBadge category={category} focusable />
               <span className="flex items-center gap-1 text-xs text-grey">
                 <StarredIcon />({model.star_count})
               </span>
@@ -235,7 +236,7 @@ export const ModelDetailsDialog = ({
                           target="_blank"
                           rel="noreferrer"
                           title={producer.description ?? producer.name}
-                          className="underline hover:text-primary"
+                          className="underline"
                         >
                           {producer.name}
                         </a>
@@ -464,7 +465,7 @@ export const ModelDetailsDialog = ({
                     <button
                       type="button"
                       onClick={() => onViewSample(model)}
-                      className="text-left underline hover:text-primary"
+                      className="text-left underline"
                     >
                       {[
                         properties["fair:preview"].place?.name,
@@ -530,14 +531,16 @@ export const ModelDetailsDialog = ({
             >
               Close
             </button>
-            <button
-              type="button"
-              disabled={isSelected}
-              onClick={() => onUseModel(model)}
-              className="rounded-lg bg-primary px-5 py-2.5 text-sm text-white hover:bg-[#dd5f60] disabled:cursor-not-allowed disabled:bg-[#E3E5E8]"
-            >
-              {isSelected ? "In use" : "Use this model"}
-            </button>
+            {onUseModel && (
+              <button
+                type="button"
+                disabled={isSelected}
+                onClick={() => onUseModel(model)}
+                className="rounded-lg bg-primary px-5 py-2.5 text-sm text-white hover:bg-[#dd5f60] disabled:cursor-not-allowed disabled:bg-[#E3E5E8]"
+              >
+                {isSelected ? "In use" : "Use this model"}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -33,7 +33,7 @@ export const SignInPromptDialog = ({
         </div>
 
         <p className="text-dark text-lg text-center">
-          You must sign in to map an area.
+          Sign in to request a larger area.
         </p>
 
         <div className="flex items-center justify-between gap-3">
@@ -46,8 +46,13 @@ export const SignInPromptDialog = ({
           >
             Cancel
           </Button>
-          <Button rounded size="medium" onClick={handleHankoLogin}>
-            Sign In
+          <Button
+            rounded
+            size="medium"
+            capitalize={false}
+            onClick={handleHankoLogin}
+          >
+            Sign in
           </Button>
         </div>
       </div>

@@ -138,6 +138,13 @@ describe("advanced model picker", () => {
     }
   });
 
+  it("marks the first model card for the tour to point at", () => {
+    setup();
+    const marked = document.querySelectorAll('[data-tour="sample"]');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContainElement(card("buildings-1"));
+  });
+
   it("opens on the current model and applies nothing by itself", () => {
     const { onSelect, onClose } = setup();
     expect(card("buildings-1")).toHaveAttribute("aria-pressed", "true");
@@ -347,5 +354,17 @@ describe("advanced model picker", () => {
       screen.getByRole("button", { name: "View details of buildings-1" }),
     );
     expect(screen.getByRole("button", { name: "In use" })).toBeDisabled();
+  });
+});
+
+describe("advanced model picker help", () => {
+  it("explains base and local models next to the source switch", () => {
+    setup();
+    const tip = screen.getByRole("button", {
+      name: "About base and local models",
+    });
+    expect(tip.closest("sl-tooltip")).toHaveTextContent(
+      "A base model does one task in many places. A local model is a base model trained further on labels from one area.",
+    );
   });
 });

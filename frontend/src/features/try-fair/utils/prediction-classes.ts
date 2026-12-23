@@ -3,6 +3,7 @@ import type { LegendItem } from "@/features/start-mapping/components/map/legend-
 import type {
   BaseModelStacItem,
   ClassificationClass,
+  CubeVariable,
   ModelOutput,
 } from "@/features/try-fair/api/stac";
 
@@ -23,6 +24,8 @@ export type PredictionVariable = {
   name: string;
   label: string;
   isProbability: boolean;
+  /** The values the model declares for this variable, when it lists them. */
+  values?: CubeVariable["values"];
 };
 
 /** How predicted features are classed, coloured and described, read from the model's STAC item. */
@@ -105,6 +108,7 @@ export const getPredictionClassStyle = (
       label: name.replace(/_/g, " "),
       isProbability:
         declared[name]?.extent?.[0] === 0 && declared[name]?.extent?.[1] === 1,
+      values: declared[name]?.values,
     })),
     classes: classes.map((modelClass) => ({
       value: modelClass.value,
