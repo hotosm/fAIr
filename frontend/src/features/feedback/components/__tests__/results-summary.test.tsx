@@ -78,3 +78,23 @@ describe("ResultsSummary swatches", () => {
     ]);
   });
 });
+
+describe("ResultsSummary detected swatch", () => {
+  const detectedSwatch = () =>
+    screen.getAllByRole("listitem")[0].querySelector("span")?.className;
+
+  it("is a square for shapes and a dot for points", () => {
+    const { rerender } = render(
+      <ResultsSummary detectedCount={3} onProvideFeedback={() => {}} />,
+    );
+    expect(detectedSwatch()).not.toContain("rounded-full");
+    rerender(
+      <ResultsSummary
+        detectedCount={3}
+        onProvideFeedback={() => {}}
+        pointOutput
+      />,
+    );
+    expect(detectedSwatch()).toContain("rounded-full");
+  });
+});

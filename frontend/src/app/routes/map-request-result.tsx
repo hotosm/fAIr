@@ -282,6 +282,7 @@ export const ResultInfoCard = ({
           validCount={feedback?.validFeatures.features.length}
           invalidCount={feedback?.invalidFeatures.features.length}
           classColored={!!classStyle?.colored}
+          pointOutput={outputType === TryFairMapOutputType.POINTS}
           onProvideFeedback={() => {}}
           onDownloadDetected={
             geojsonUrl

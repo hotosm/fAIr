@@ -61,6 +61,7 @@ type ResultsSummaryProps = {
   onCollapse?: () => void;
   /** Swatches follow the map's marks over colour-coded classes: strong outline, grey. */
   classColored?: boolean;
+  pointOutput?: boolean;
 };
 
 /** Summary of a prediction run with per-category downloads and a feedback entry point. */
@@ -77,6 +78,7 @@ export const ResultsSummary = ({
   className,
   onCollapse,
   classColored = false,
+  pointOutput = false,
 }: ResultsSummaryProps) => {
   const { results } = FEEDBACK_CONTENT;
 
@@ -133,7 +135,11 @@ export const ResultsSummary = ({
       <ul className="flex flex-col gap-3 p-3 rounded-lg border border-gray-border bg-gray-white">
         <ResultRow
           label={results.detected(detectedCount)}
-          swatchClassName="bg-[#A243DC33] border-[#A243DC]"
+          swatchClassName={
+            pointOutput
+              ? "rounded-full bg-[#A147D8] border-white"
+              : "bg-[#A243DC33] border-[#A243DC]"
+          }
           onDownload={onDownloadDetected}
           disabled={disabled || detectedCount === 0}
         />

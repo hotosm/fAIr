@@ -1292,6 +1292,7 @@ export const TryFairPage = ({
           disabled: isPredicting,
           onClear: isAdvancedMapping ? handleClearResults : undefined,
           classColored: !!predictionClassStyle?.colored,
+          pointOutput: outputType === TryFairMapOutputType.POINTS,
         }
       : null;
 
@@ -1595,7 +1596,7 @@ export const TryFairPage = ({
           </div>
 
           {!isSmallViewport && (
-            <div className="absolute top-4 left-4 z-10 flex flex-col gap-3 w-[300px]">
+            <div className="absolute top-4 left-4 z-10 flex flex-col gap-3 w-[300px] max-h-[calc(100%-2rem)] overflow-y-auto">
               <TryFairSidebar
                 selectedModel={modelForMapping}
                 models={models}
