@@ -383,7 +383,7 @@ export const ModelPickerContent = ({
     }
   };
 
-  return (
+  const body = (
     <div className="flex  flex-col">
       {/* Portalled so it isn't trapped in the picker dialog or the phone sheet. */}
       {detailsSample &&
@@ -432,22 +432,6 @@ export const ModelPickerContent = ({
               {tab}
             </button>
           ))}
-          <span
-            className={cn(
-              "ml-auto flex items-center pb-3 pl-3",
-              activeTab === TAB_CHOOSE && !isSmallViewport && "pr-3",
-            )}
-          >
-            <StartTourButton
-              path={
-                activeTab === TAB_CHOOSE
-                  ? "setup"
-                  : isAdvancedMode
-                    ? "advanced"
-                    : "samples"
-              }
-            />
-          </span>
         </div>
         {activeTab === TAB_CHOOSE && !isSmallViewport && (
           <div className="pb-3" data-tour="setup-apply">
@@ -720,5 +704,23 @@ export const ModelPickerContent = ({
         </div>
       )}
     </div>
+  );
+
+  return (
+    <>
+      {/* Shoelace's slot beside the close button; the dialog reads only its direct children. */}
+      <span slot="header-actions" className="flex items-center sm:px-2">
+        <StartTourButton
+          path={
+            activeTab === TAB_CHOOSE
+              ? "setup"
+              : isAdvancedMode
+                ? "advanced"
+                : "samples"
+          }
+        />
+      </span>
+      {body}
+    </>
   );
 };
