@@ -37,7 +37,7 @@ describe("buildFeedbackOverlay", () => {
     const overlay = buildFeedbackOverlay(
       predictions,
       { 0: FeatureVerdict.VALID, 2: FeatureVerdict.INVALID },
-      0,
+      [0],
     );
     expect(overlay.features.map((f) => f.properties?.status)).toEqual([
       FeatureVerdict.VALID,
@@ -49,10 +49,30 @@ describe("buildFeedbackOverlay", () => {
     const overlay = buildFeedbackOverlay(
       predictions,
       { 9: FeatureVerdict.VALID },
-      1,
+      [1],
     );
     expect(overlay.features).toHaveLength(1);
     expect(overlay.features[0].properties?.status).toBe(SELECTED_STATUS);
+  });
+});
+
+describe("buildFeedbackOverlay selection", () => {
+  it("flags every selected feature, marked or not", () => {
+    const overlay = buildFeedbackOverlay(
+      predictions,
+      { 0: FeatureVerdict.VALID, 2: FeatureVerdict.INVALID },
+      [1, 2],
+    );
+    expect(
+      overlay.features.map((f) => [
+        f.properties?.status,
+        f.properties?.selected,
+      ]),
+    ).toEqual([
+      [FeatureVerdict.VALID, false],
+      [FeatureVerdict.INVALID, true],
+      [SELECTED_STATUS, true],
+    ]);
   });
 });
 

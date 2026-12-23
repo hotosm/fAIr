@@ -1,7 +1,13 @@
 import { TryFairMapOutputType } from "@/enums";
 import { errorMessages } from "@/constants";
 import { MapComponent, ZoomControls } from "@/components/map";
-import { useCallback, useDeferredValue, useEffect, useMemo } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { showErrorToast } from "@/utils";
 import { BBOX } from "@/types";
@@ -25,6 +31,10 @@ import {
   applyResultFilter,
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
+import {
+  FeatureFeedbackLayer,
+  type FeatureFeedbackState,
+} from "@/features/feedback";
 
 /**
  * Computes a tight [west, south, east, north] bbox from every coordinate in a
@@ -102,6 +112,20 @@ export const useResultFeatures = (geojsonUrl: string | undefined) =>
     refetchOnWindowFocus: false,
   });
 
+/** The result's features that pass the filter; the map and its marks share them. */
+export const useShownResultFeatures = (
+  geojsonUrl: string | undefined,
+  filter: ResultFilter,
+) => {
+  const { data: predictions = null } = useResultFeatures(geojsonUrl);
+  // Slider drags rebuild the map source, so they wait for the controls to settle.
+  const deferredFilter = useDeferredValue(filter);
+  return useMemo(
+    () => predictions && applyResultFilter(predictions, deferredFilter),
+    [predictions, deferredFilter],
+  );
+};
+
 export const MapRequestResultMap = ({
   geojsonUrl,
   imageryUrl,
@@ -110,7 +134,10 @@ export const MapRequestResultMap = ({
   gridZoom,
   modelStacId,
   inputImagery,
-  filter,
+  shownPredictions,
+  feedback,
+  canMark,
+  multiSelect = false,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -119,10 +146,15 @@ export const MapRequestResultMap = ({
   gridZoom?: number;
   modelStacId: string;
   inputImagery?: Record<string, string>;
-  filter: ResultFilter;
+  /** The features left after the result filters. */
+  shownPredictions: GeoJSON.FeatureCollection | null;
+  feedback: FeatureFeedbackState;
+  canMark: boolean;
+  multiSelect?: boolean;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const { mapContainerRef, map } = useMapInstance(false, false);
+  const mapWrapperRef = useRef<HTMLDivElement>(null);
   const { data: modelItem, error: modelItemError } =
     useStacModelItem(modelStacId);
   useEffect(() => {
@@ -135,12 +167,6 @@ export const MapRequestResultMap = ({
 
   const { data: predictions = null, isPending: resultsLoading } =
     useResultFeatures(geojsonUrl);
-  // Slider drags rebuild the map source, so they wait for the controls to settle.
-  const deferredFilter = useDeferredValue(filter);
-  const shownPredictions = useMemo(
-    () => predictions && applyResultFilter(predictions, deferredFilter),
-    [predictions, deferredFilter],
-  );
 
   // Derive a fallback bbox from the loaded predictions so the polygon/points
   // layers still have a usable extent even when prediction.bbox is absent.
@@ -175,7 +201,7 @@ export const MapRequestResultMap = ({
   useEffect(fitToResult, [fitToResult]);
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={mapWrapperRef} className="relative h-full w-full overflow-hidden">
       <MapComponent
         hasTileServiceLayer
         basemaps
@@ -227,7 +253,7 @@ export const MapRequestResultMap = ({
           predictionGridZoom={gridZoom}
           outputType={outputType}
           classStyle={classStyle}
-          alwaysShowFeatureDetails
+          isFeedbackOpen={feedback.selectedIds.length > 0}
         />
 
         {!isSmallViewport &&
@@ -243,6 +269,15 @@ export const MapRequestResultMap = ({
             />
           ) : null)}
       </MapComponent>
+
+      <FeatureFeedbackLayer
+        map={map}
+        containerRef={mapWrapperRef}
+        predictions={shownPredictions}
+        feedback={feedback}
+        enabled={canMark}
+        multiSelect={multiSelect}
+      />
 
       {/* Only show on first load — once predictions are cached this never shows again. */}
       {resultsLoading && !predictions && (

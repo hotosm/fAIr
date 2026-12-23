@@ -10,7 +10,7 @@ import {
 } from "@/features/try-fair/utils/prediction-classes";
 
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
-  useTryFairParams: () => ({ mappingMode: "basic" }),
+  useTryFairParams: () => ({ mappingMode: "advanced" }),
 }));
 vi.mock("@/app/providers/auth-provider", () => ({
   useAuth: () => ({ isAuthenticated: true }),
@@ -149,7 +149,6 @@ describe("TryFairPredictionsLayer polygon view", () => {
         predictionBBox={[0, 0, 1, 1]}
         outputType={TryFairMapOutputType.POLYGON}
         classStyle={damageStyle}
-        alwaysShowFeatureDetails
       />,
     );
     expect(map.on).toHaveBeenCalledWith(

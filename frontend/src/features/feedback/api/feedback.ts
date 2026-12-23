@@ -64,6 +64,32 @@ export const createFeatureFeedback = async ({
   return res.data;
 };
 
+export type TBulkFeatureFeedbackPayload = {
+  stacId: string;
+  action: FeedbackAction;
+  config?: FeedbackConfig;
+  geometries: GeoJSON.Geometry[];
+  /** The user's existing marks to set to `action`. */
+  ids: number[];
+};
+
+/** Marks many features in one request, so a large selection isn't throttled. */
+export const bulkFeatureFeedback = async ({
+  stacId,
+  action,
+  config = {},
+  geometries,
+  ids,
+}: TBulkFeatureFeedbackPayload): Promise<void> => {
+  await apiClient.post(API_ENDPOINTS.BULK_FEEDBACK, {
+    stac_id: stacId,
+    action,
+    config,
+    geometries,
+    ids,
+  });
+};
+
 export type TUpdateFeatureFeedbackPayload = {
   id: number;
   action: FeedbackAction;
@@ -94,6 +120,8 @@ export type TFeedbackRecordsParams = {
   stacId: string;
   bbox: BBOX;
   userId: number;
+  /** Only the marks made on this map request. */
+  predictionId?: number;
 };
 
 /** Page size used when reading back a run's records. */
@@ -107,6 +135,7 @@ export const getFeedbackRecords = async ({
   stacId,
   bbox,
   userId,
+  predictionId,
 }: TFeedbackRecordsParams): Promise<FeedbackRecord[]> => {
   const records: FeedbackRecord[] = [];
   let offset = 0;
@@ -118,6 +147,10 @@ export const getFeedbackRecords = async ({
           stac_id: stacId,
           user: userId,
           in_bbox: bbox.join(","),
+          config:
+            predictionId === undefined
+              ? undefined
+              : JSON.stringify({ prediction_id: predictionId }),
           limit: FEEDBACK_RECORDS_PAGE_SIZE,
           offset,
         },

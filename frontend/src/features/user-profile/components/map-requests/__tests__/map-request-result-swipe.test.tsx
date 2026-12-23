@@ -1,10 +1,31 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType } from "@/enums";
-import { MapRequestResultMap } from "@/features/user-profile/components/map-requests/map-request-result-map";
-import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-requests/result-filters";
+import type { FeatureFeedbackState } from "@/features/feedback";
+import {
+  MapRequestResultMap,
+  useShownResultFeatures,
+} from "@/features/user-profile/components/map-requests/map-request-result-map";
+
+vi.mock("@/features/feedback", () => ({
+  FeatureFeedbackLayer: ({ enabled }: { enabled: boolean }) => (
+    <div data-testid="marking" data-enabled={String(enabled)} />
+  ),
+}));
+
+const noMarks = {
+  verdicts: {},
+  selectedIds: [],
+  select: () => {},
+  addToSelection: () => {},
+  toggleVerdict: async () => {},
+  markSelected: async () => {},
+  isSaving: false,
+  validFeatures: { type: "FeatureCollection", features: [] },
+  invalidFeatures: { type: "FeatureCollection", features: [] },
+} as FeatureFeedbackState;
 
 const PREVIEW_POST = "https://tiles.example.com/post/{z}/{x}/{y}";
 const PREVIEW_PRE = "https://tiles.example.com/preview-pre/{z}/{x}/{y}";
@@ -63,10 +84,12 @@ vi.mock(
   () => ({
     TryFairPredictionsLayer: ({
       predictions,
+      isFeedbackOpen,
     }: {
       predictions: GeoJSON.FeatureCollection | null;
+      isFeedbackOpen?: boolean;
     }) => (
-      <div data-testid="layer">
+      <div data-testid="layer" data-feedback-open={String(isFeedbackOpen)}>
         {predictions?.features
           .map((feature) => feature.properties?.id)
           .join(",")}
@@ -75,7 +98,11 @@ vi.mock(
   }),
 );
 
-const renderResult = (inputImagery?: Record<string, string>) =>
+const renderResult = (
+  inputImagery?: Record<string, string>,
+  canMark = false,
+  feedback: FeatureFeedbackState = noMarks,
+) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MapRequestResultMap
@@ -83,9 +110,11 @@ const renderResult = (inputImagery?: Record<string, string>) =>
         imageryUrl={PREVIEW_POST}
         outputType={TryFairMapOutputType.POLYGON}
         bounds={null}
-        filter={NO_RESULT_FILTER}
         modelStacId="damage"
         inputImagery={inputImagery}
+        shownPredictions={null}
+        feedback={feedback}
+        canMark={canMark}
       />
     </QueryClientProvider>,
   );
@@ -114,10 +143,31 @@ describe("MapRequestResultMap swipe", () => {
   });
 });
 
-describe("MapRequestResultMap filter", () => {
+describe("MapRequestResultMap marking", () => {
   afterEach(cleanup);
 
-  it("draws only the features that pass the filter", () => {
+  it.each([true, false])(
+    "lets features be marked only when allowed (%s)",
+    (canMark) => {
+      renderResult(undefined, canMark);
+      expect(screen.getByTestId("marking")).toHaveAttribute(
+        "data-enabled",
+        String(canMark),
+      );
+    },
+  );
+
+  it("hides hover details while features are selected", () => {
+    renderResult(undefined, true, { ...noMarks, selectedIds: [3] });
+    expect(screen.getByTestId("layer")).toHaveAttribute(
+      "data-feedback-open",
+      "true",
+    );
+  });
+});
+
+describe("useShownResultFeatures", () => {
+  it("keeps only the features that pass the filter", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(
       ["geojson", "https://results.example.com/r.geojson"],
@@ -130,18 +180,22 @@ describe("MapRequestResultMap filter", () => {
         })),
       },
     );
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MapRequestResultMap
-          geojsonUrl="https://results.example.com/r.geojson"
-          imageryUrl={PREVIEW_POST}
-          outputType={TryFairMapOutputType.POLYGON}
-          bounds={null}
-          filter={{ minimums: { confidence: 0.5 }, hidden: {} }}
-          modelStacId="damage"
-        />
-      </QueryClientProvider>,
+    const { result } = renderHook(
+      () =>
+        useShownResultFeatures("https://results.example.com/r.geojson", {
+          minimums: { confidence: 0.5 },
+          hidden: {},
+        }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
     );
-    expect(screen.getByTestId("layer")).toHaveTextContent(/^f1$/);
+    expect(
+      result.current?.features.map((feature) => feature.properties?.id),
+    ).toEqual(["f1"]);
   });
 });
