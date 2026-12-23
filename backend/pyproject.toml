@@ -1,6 +1,6 @@
 [project]
 name = "fair-backend"
-version = "3.2.0"
+version = "3.4.0"
 description = "AI-Assisted Mapping backend"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,9 +21,9 @@ dependencies = [
   "djangorestframework>=3.15",
   "djangorestframework-gis>=1.1",
   "drf-spectacular>=0.29",
-  "fair-py-ops[bundle,k8s]==0.7.1",
+  "fair-py-ops[bundle,hf,k8s]==0.8.1",
   "fsspec>=2026.4.0",
-  "geomltoolkits>=2.1.0",
+  "geomltoolkits>=2.1.4",
   "geopandas>=1.2",
   "gpxpy>=1.6",
   "gunicorn>=23.0",

@@ -40,7 +40,7 @@ const columnDefinitions = ({
   {
     id: "name",
     header: ({ column }) => (
-      <SortableHeader title="Prediction Name" column={column} />
+      <SortableHeader title="Request name" column={column} />
     ),
     accessorFn: (row) => getPredictionName(row),
     cell: (ctx) => {

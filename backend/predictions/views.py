@@ -1,9 +1,17 @@
+import json
+import uuid
+
 import pystac
+from botocore.exceptions import ClientError
+from django.conf import settings
+from django.core.signing import BadSignature, Signer
 from django.db.models import Q
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import (
     OpenApiExample,
+    OpenApiParameter,
     extend_schema,
     extend_schema_view,
     inline_serializer,
@@ -13,9 +21,11 @@ from fair.stac.validators import batch_runtime, validate_inference_params
 from rest_framework import filters, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from accounts.permissions import (
     IsOwnerOrAdmin,
@@ -37,12 +47,19 @@ from shared.run_endpoints import mark_cancelled, stop_pipeline_run
 
 from .models import Prediction
 from .serializers import (
+    PREDICTION_INPUT_MAX_BYTES,
+    RESULT_INPUT_SALT,
+    PredictionInputSerializer,
+    PredictionInputUploadSerializer,
     PredictionResultSerializer,
     PredictionSerializer,
     PredictionSubmitSerializer,
     presigned_output_urls,
+    result_input_url,
 )
 from .tasks import delete_prediction_input_tiles, submit_prediction
+
+MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
 def _dataset_chip_size(model_item: pystac.Item) -> int | None:
@@ -54,13 +71,17 @@ def _dataset_chip_size(model_item: pystac.Item) -> int | None:
 
 
 def _require_public_url_params(params: dict, model_item: pystac.Item) -> None:
-    """The backend treats free-form `str` params (`values` unset) as URLs the model fetches, such
-    as a footprints GeoJSON, and requires each non-empty one to be a public http or https URL."""
+    """Checks that each non-empty free-form `*_uri` param is a public http(s) URL."""
     spec_entries = model_item.properties.get("fair:hyperparameters_spec", [])
     spec = {entry["key"]: entry for entry in spec_entries}
     for key, value in params.items():
         entry = spec[key]
-        if entry.get("type") == "str" and not entry.get("values") and value:
+        if (
+            key.endswith("_uri")
+            and entry.get("type") == "str"
+            and not entry.get("values")
+            and value
+        ):
             require_public_url(value, ("http", "https"))
 
 
@@ -255,7 +276,10 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
                 {"detail": "Result not ready; wait for post-run to finish."},
                 status=status.HTTP_409_CONFLICT,
             )
-        return Response(PredictionResultSerializer(presigned_output_urls(prediction)).data)
+        urls = presigned_output_urls(prediction)
+        if is_admin(request.user) or prediction.user_id == getattr(request.user, "osm_id", None):
+            urls["input_url"] = result_input_url(prediction)
+        return Response(PredictionResultSerializer(urls).data)
 
     @action(detail=True, methods=["post"], url_path="publish")
     def publish(self, request, pk: int | None = None) -> Response:
@@ -293,3 +317,109 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
             delete_prediction_input_tiles.enqueue(prediction_id=prediction.pk)
         prediction.refresh_from_db(fields=["status"])
         return Response({"run_id": run_id, "status": prediction.status})
+
+
+class PredictionInputUploadView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "prediction_submit"
+
+    def initial(self, request, *args, **kwargs) -> None:
+        super().initial(request, *args, **kwargs)
+        # Rejects an oversized body before Django reads and spools it.
+        max_body_bytes = PREDICTION_INPUT_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
+        if int(request.META.get("CONTENT_LENGTH") or 0) > max_body_bytes:
+            raise ValidationError(
+                {"file": [f"file is larger than {PREDICTION_INPUT_MAX_BYTES // 2**20} MiB"]}
+            )
+
+    @extend_schema(
+        request={"multipart/form-data": PredictionInputUploadSerializer},
+        responses={201: PredictionInputSerializer},
+        description=(
+            "Upload a GeoJSON FeatureCollection, up to 10 MiB, and get a URL to pass in a "
+            "prediction's params, such as buildings_geojson_uri."
+        ),
+    )
+    def post(self, request) -> Response:
+        from shared.storage import StoragePaths
+
+        serializer = PredictionInputUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        upload_id = str(uuid.uuid4())
+        settings.S3_CLIENT.put_object(
+            Bucket=settings.BUCKET_NAME,
+            Key=StoragePaths.prediction_upload_key(upload_id),
+            Body=json.dumps(serializer.validated_data["file"], separators=(",", ":")).encode(),
+            ContentType="application/geo+json",
+            Metadata={"user": str(request.user.pk)},
+        )
+        url = f"{settings.API_BASE_URL.rstrip('/')}/predictions/uploads/{upload_id}.geojson"
+        return Response(
+            PredictionInputSerializer({"url": url}).data, status=status.HTTP_201_CREATED
+        )
+
+
+class PredictionInputDownloadView(APIView):
+    """Redirects to a presigned download of an upload; anyone with its random id can read it."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        description="Redirect to a presigned download of an uploaded prediction input.",
+        responses={302: None, 404: None},
+    )
+    def get(self, request, upload_id: uuid.UUID) -> HttpResponseRedirect:
+        from shared.storage import StoragePaths, presigned_get_url
+
+        key = StoragePaths.prediction_upload_key(str(upload_id))
+        try:
+            settings.S3_CLIENT.head_object(Bucket=settings.BUCKET_NAME, Key=key)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey"}:
+                raise NotFound("Unknown upload.") from exc
+            raise
+        return HttpResponseRedirect(presigned_get_url(key))
+
+
+def _valid_result_token(pk: int, token: str) -> bool:
+    try:
+        Signer(salt=RESULT_INPUT_SALT).unsign(f"{pk}:{token}")
+    except BadSignature:
+        return False
+    return True
+
+
+class PredictionResultInputView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        description=(
+            "Redirect to a presigned download of a prediction's result GeoJSON, for a model to "
+            "read as an input. Needs the `token` from `/predictions/{id}/result/` unless the "
+            "prediction is public. 409 until `results_ready`."
+        ),
+        parameters=[OpenApiParameter("token", str, OpenApiParameter.QUERY, required=False)],
+        responses={302: None, 404: None, 409: None},
+    )
+    def get(self, request, pk: int) -> HttpResponse:
+        from shared.storage import StoragePaths, presigned_get_url
+
+        prediction = Prediction.objects.filter(pk=pk).first()
+        # An unknown id and a private one without its token answer alike, so ids can't be probed.
+        if prediction is None or (
+            prediction.visibility != Visibility.PUBLIC
+            and not _valid_result_token(pk, request.query_params.get("token", ""))
+        ):
+            raise NotFound("Unknown prediction.")
+        if not prediction.results_ready:
+            return Response(
+                {"detail": "Result not ready; wait for post-run to finish."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return HttpResponseRedirect(
+            presigned_get_url(StoragePaths.prediction_geojson_key(prediction.id))
+        )

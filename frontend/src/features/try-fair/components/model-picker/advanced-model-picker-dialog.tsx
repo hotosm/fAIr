@@ -27,6 +27,7 @@ import {
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import { InfoTip } from "@/features/try-fair/components/info-tip";
 import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
 import {
   formatMadeBy,
@@ -363,6 +364,11 @@ export const AdvancedModelPickerContent = ({
                 ))}
               </div>
             </DropDown>
+            <InfoTip
+              label="base and local models"
+              content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
+              placement={ToolTipPlacement.TOP}
+            />
 
             {/* Spacer */}
             <div className="flex-1" />
@@ -387,13 +393,17 @@ export const AdvancedModelPickerContent = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {pageModels.map((model) => {
+              {pageModels.map((model, index) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
                 const madeBy = formatMadeBy(model);
                 return (
                   // "Details" sits over the card's corner as a sibling:
                   // a button can't contain another button.
-                  <div key={model.id} className="relative">
+                  <div
+                    key={model.id}
+                    className="relative"
+                    data-tour={index === 0 ? "sample" : undefined}
+                  >
                     <button
                       type="button"
                       aria-pressed={isSelected}
@@ -456,7 +466,7 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       onClick={() => setDetailsModel(model)}
                       aria-label={`View details of ${model.stac.properties.title}`}
-                      className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(hover:hover)]:hover:border-primary [@media(hover:hover)]:hover:text-primary"
+                      className="absolute bottom-2 right-3 rounded-lg border border-gray-border bg-white px-4 py-1.5 text-xs font-medium leading-4 text-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       Details
                     </button>

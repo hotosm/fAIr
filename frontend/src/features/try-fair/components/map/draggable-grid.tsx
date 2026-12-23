@@ -15,6 +15,7 @@ import {
 import { GridOffScreenNudge } from "@/features/try-fair/components/map/grid-off-screen-nudge";
 import { computeCenteredAnchor } from "@/features/try-fair/utils/tile-math";
 import {
+  type GridScreenGeometry,
   useGridScreenGeometry,
   screenLineToPointsAttr,
 } from "@/features/try-fair/hooks/use-grid-screen-geometry";
@@ -25,6 +26,41 @@ const GRID_LINE_COLOR = "#EF4444";
 const CHOROPLETH_FILL_LAYER_ID = "try-fair-predictions-choropleth-fill";
 const PREDICTION_FILL_LAYER_ID = "try-fair-predictions-fill";
 const PREDICTION_CIRCLE_LAYER_ID = "try-fair-predictions-circle";
+
+/** The grid lines of the try-now area, drawn inside an `<svg>`. */
+export const TryFairGridLines = ({
+  verticalLines,
+  horizontalLines,
+}: Pick<GridScreenGeometry, "verticalLines" | "horizontalLines">) => (
+  <>
+    {verticalLines.map((line, index) => {
+      const isBorderLine = index === 0 || index === verticalLines.length - 1;
+      return (
+        <polyline
+          key={`grid-v-${index}`}
+          points={screenLineToPointsAttr(line)}
+          fill="none"
+          stroke={GRID_LINE_COLOR}
+          strokeOpacity={isBorderLine ? 1 : 0.75}
+          strokeWidth={isBorderLine ? 3 : 1}
+        />
+      );
+    })}
+    {horizontalLines.map((line, index) => {
+      const isBorderLine = index === 0 || index === horizontalLines.length - 1;
+      return (
+        <polyline
+          key={`grid-h-${index}`}
+          points={screenLineToPointsAttr(line)}
+          fill="none"
+          stroke={GRID_LINE_COLOR}
+          strokeOpacity={isBorderLine ? 1 : 0.75}
+          strokeWidth={isBorderLine ? 3 : 1}
+        />
+      );
+    })}
+  </>
+);
 
 type TryFairDraggableGridProps = {
   map: Map | null;
@@ -174,7 +210,6 @@ export const TryFairDraggableGrid = ({
   // Four corners of the grid boundary for the transparent drag polygon.
   // The right edge is the last vertical line (count varies by tile zoom).
   const lastVerticalIndex = verticalLines.length - 1;
-  const lastHorizontalIndex = horizontalLines.length - 1;
   const rightEdge = verticalLines[lastVerticalIndex];
   const dragSurfacePoints = [
     `${verticalLines[0].x1},${verticalLines[0].y1}`,
@@ -285,35 +320,10 @@ export const TryFairDraggableGrid = ({
           onWheel={handleDragSurfaceWheel}
         />
 
-        {/* Vertical grid lines */}
-        {verticalLines.map((line, index) => {
-          const isBorderLine = index === 0 || index === lastVerticalIndex;
-          return (
-            <polyline
-              key={`grid-v-${index}`}
-              points={screenLineToPointsAttr(line)}
-              fill="none"
-              stroke={GRID_LINE_COLOR}
-              strokeOpacity={isBorderLine ? 1 : 0.75}
-              strokeWidth={isBorderLine ? 3 : 1}
-            />
-          );
-        })}
-
-        {/* Horizontal grid lines */}
-        {horizontalLines.map((line, index) => {
-          const isBorderLine = index === 0 || index === lastHorizontalIndex;
-          return (
-            <polyline
-              key={`grid-h-${index}`}
-              points={screenLineToPointsAttr(line)}
-              fill="none"
-              stroke={GRID_LINE_COLOR}
-              strokeOpacity={isBorderLine ? 1 : 0.75}
-              strokeWidth={isBorderLine ? 3 : 1}
-            />
-          );
-        })}
+        <TryFairGridLines
+          verticalLines={verticalLines}
+          horizontalLines={horizontalLines}
+        />
       </svg>
 
       {/* Nudge to bring the grid back when it's been panned off-screen */}

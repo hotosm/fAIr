@@ -6,6 +6,7 @@ import {
 } from "nuqs/adapters/testing";
 import {
   TRY_FAIR_PARAM_DEFAULTS,
+  useDefaultSampleInLink,
   useTryFairParams,
 } from "@/features/try-fair/hooks/use-try-fair-params";
 import {
@@ -15,7 +16,10 @@ import {
   TryFairResolution,
 } from "@/enums";
 import React from "react";
+import { BASE_API_URL } from "@/config";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+
+const BUILDINGS = "dinov3s-buildings";
 
 const catalogue = vi.hoisted(() => ({
   base: [] as BaseModelStacItem[],
@@ -27,6 +31,7 @@ const catalogue = vi.hoisted(() => ({
   categoriesLoading: false,
   categoriesFailed: false,
   buildingsDefault: null as string | null,
+  treesDefault: null as string | null,
   localRows: [] as {
     stac_item_id: string;
     category: string;
@@ -65,6 +70,7 @@ beforeEach(() => {
   catalogue.categoriesLoading = false;
   catalogue.categoriesFailed = false;
   catalogue.buildingsDefault = null;
+  catalogue.treesDefault = null;
 });
 
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
@@ -88,6 +94,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
         : {
             results: [
               { slug: "buildings", default_model: catalogue.buildingsDefault },
+              { slug: "trees", default_model: catalogue.treesDefault },
             ],
           },
   }),
@@ -149,7 +156,7 @@ describe("useTryFairParams", () => {
 
   it.each([
     ["advanced", "chesapeake-rsc-v2"],
-    ["basic", null],
+    ["basic", "chesapeake-rsc-v2"],
   ])(
     "in %s mode, a link with only `model` gives selectedModelId %s",
     (mappingMode, expected) => {
@@ -164,35 +171,32 @@ describe("useTryFairParams", () => {
     },
   );
 
-  it("restores the pinned default in basic mode for an old unpinned URL", () => {
-    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+  it("keeps a link's unpinned model in basic mode", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    const unpinned = { ...stacModel(), id: "sklearn-rgb-segmentation" };
     catalogue.base = [building];
-    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
+    catalogue.buildingsDefault = BUILDINGS;
+    catalogue.unpinned = [unpinned];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper({
         model: "sklearn-rgb-segmentation",
         mappingMode: "basic",
       }),
     });
-    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.selectedModel).toBe(unpinned);
   });
 
-  it("selects the default building model on a clean visit", () => {
-    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
-    catalogue.base = [building];
-    catalogue.unpinned = [{ ...stacModel(), id: "sklearn-rgb-segmentation" }];
+  it("selects no model on a clean visit when the category has no default", () => {
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
-    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.selectedModel).toBeNull();
   });
 
   it("opens the buildings category's default model on a clean visit", () => {
     const chosen = { ...stacModel(), id: "chosen-buildings" };
-    catalogue.base = [
-      { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model },
-      chosen,
-    ];
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }, chosen];
     catalogue.buildingsDefault = "chosen-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
@@ -201,19 +205,82 @@ describe("useTryFairParams", () => {
     expect(result.current.modelId).toBe("chosen-buildings");
   });
 
+  it("reports the default sample without writing it to the URL itself", async () => {
+    catalogue.base = [{ ...stacModel(), id: "chosen-buildings" }];
+    catalogue.buildingsDefault = "chosen-buildings";
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({}, onUrlUpdate),
+    });
+    expect(result.current.isDefaultModel).toBe(true);
+    expect(result.current.modelId).toBe("chosen-buildings");
+    // Profile pages use this hook too; only the Start Mapping page writes the model.
+    await act(async () => {});
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      mode: ModelType.DEMO,
+      isDefaultModel: true,
+      loading: false,
+      writes: true,
+    },
+    {
+      mode: ModelType.IMAGERY,
+      isDefaultModel: true,
+      loading: false,
+      writes: false,
+    },
+    {
+      mode: ModelType.DEMO,
+      isDefaultModel: false,
+      loading: false,
+      writes: false,
+    },
+    {
+      mode: ModelType.DEMO,
+      isDefaultModel: true,
+      loading: true,
+      writes: false,
+    },
+  ])(
+    "writes the default sample into the link only for a bare sample link (%o)",
+    ({ writes, ...state }) => {
+      const setModelId = vi.fn();
+      renderHook(() =>
+        useDefaultSampleInLink({
+          ...state,
+          sampleId: "chosen-buildings",
+          setModelId,
+        }),
+      );
+      expect(setModelId.mock.calls).toEqual(
+        writes ? [["chosen-buildings"]] : [],
+      );
+    },
+  );
+
+  it("knows when the link names its model", () => {
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: BUILDINGS }),
+    });
+    expect(result.current.isDefaultModel).toBe(false);
+  });
+
   it("ignores a category default that isn't a sample", () => {
-    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
-    catalogue.base = [building];
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
     catalogue.buildingsDefault = "unpinned-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
-    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.selectedModel).toBeNull();
   });
 
   it("holds a clean visit until the categories load", () => {
     catalogue.categoriesLoading = true;
-    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
@@ -222,32 +289,31 @@ describe("useTryFairParams", () => {
   });
 
   it("keeps the URL's model over the category default", () => {
-    const linked = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
+    const linked = { ...stacModel(), id: BUILDINGS };
     catalogue.base = [linked, { ...stacModel(), id: "chosen-buildings" }];
     catalogue.buildingsDefault = "chosen-buildings";
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+      wrapper: createWrapper({ model: BUILDINGS }),
     });
     expect(result.current.selectedModel).toBe(linked);
   });
 
-  it("reports failed categories and keeps the fallback while they refetch", () => {
+  it("reports failed categories and selects no model while they refetch", () => {
     catalogue.categoriesFailed = true;
-    const building = { ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model };
-    catalogue.base = [building];
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
     const { result } = renderHook(() => useTryFairParams(), {
       wrapper: createWrapper(),
     });
     expect(result.current.categoriesFailed).toBe(true);
-    expect(result.current.selectedModel).toBe(building);
+    expect(result.current.selectedModel).toBeNull();
     expect(result.current.linkedModelLoading).toBe(false);
   });
 
   it("does not wait on the categories when the URL names a model", () => {
     catalogue.categoriesLoading = true;
-    catalogue.base = [{ ...stacModel(), id: TRY_FAIR_PARAM_DEFAULTS.model }];
+    catalogue.base = [{ ...stacModel(), id: BUILDINGS }];
     const { result } = renderHook(() => useTryFairParams(), {
-      wrapper: createWrapper({ model: TRY_FAIR_PARAM_DEFAULTS.model }),
+      wrapper: createWrapper({ model: BUILDINGS }),
     });
     expect(result.current.linkedModelLoading).toBe(false);
   });
@@ -404,7 +470,7 @@ describe("useTryFairParams", () => {
       wrapper: createWrapper(),
     });
 
-    expect(result.current.modelId).toBe(TRY_FAIR_PARAM_DEFAULTS.model);
+    expect(result.current.modelId).toBeNull();
     expect(result.current.outputType).toBe(TryFairMapOutputType.POLYGON);
     expect(result.current.resolution).toBe(TryFairResolution.MID);
     expect(result.current.confidence).toBe(TRY_FAIR_PARAM_DEFAULTS.confidence);
@@ -502,6 +568,66 @@ describe("useTryFairParams", () => {
     expect(result.current.linkedModelProblem).toBe("not-found");
   });
 
+  it("in basic mode, falls back to the category default when the link's model is not found", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "no-such-model", mappingMode: "basic" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("not-found");
+    expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("in basic mode, falls back to the default of the link's own category", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    const trees = { ...stacModel(), id: "trees-sample" };
+    catalogue.base = [building, trees];
+    catalogue.buildingsDefault = BUILDINGS;
+    catalogue.treesDefault = "trees-sample";
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        feature: "trees",
+        mappingMode: "basic",
+      }),
+    });
+    expect(result.current.selectedModel).toBe(trees);
+  });
+
+  it("in basic mode, falls back to the buildings default when the link's category has none", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        model: "no-such-model",
+        feature: "trees",
+        mappingMode: "basic",
+      }),
+    });
+    expect(result.current.selectedModel).toBe(building);
+  });
+
+  it("in basic mode, keeps the link's model when its lookup failed, so a reload retries it", () => {
+    const building = { ...stacModel(), id: BUILDINGS };
+    catalogue.base = [building];
+    catalogue.buildingsDefault = BUILDINGS;
+    catalogue.lookupFailed = true;
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ model: "my-trees", mappingMode: "basic" }),
+    });
+    expect(result.current.linkedModelProblem).toBe("failed");
+    expect(result.current.selectedModel).toBeNull();
+  });
+
+  it("does not report a missing default model when the link names none", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ mappingMode: "advanced" }),
+    });
+    expect(result.current.linkedModelProblem).toBeNull();
+  });
+
   it("does not look a linked model up while the sample list is loading", () => {
     catalogue.stacLoading = true;
     catalogue.lookupLoading = true;
@@ -577,6 +703,7 @@ describe("useTryFairParams", () => {
       imageryType: "XYZ",
       oamItem: "item-123",
       inputImagery: { pre: "https://pre.example/{z}/{x}/{y}" },
+      inputSources: null,
       chooseLocation: true,
       mappingMode: "advanced",
       selectedModelId: "chosen-model",
@@ -673,6 +800,106 @@ describe("useTryFairParams", () => {
     );
     expect(result.current.imageryTileServiceType).toBe(TileServiceType.TMS);
     expect(result.current.oamItemId).toBe("oam-999");
+  });
+
+  it("keeps only non-default GeoJSON input sources in the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", {
+        source: "postpass",
+      });
+    });
+    expect(result.current.inputSources).toEqual({
+      buildings_geojson_uri: { source: "postpass" },
+    });
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", {
+        source: "raw-data",
+      });
+    });
+    expect(result.current.inputSources).toEqual({});
+    expect(result.current.urlState.inputSources).toBeNull();
+  });
+
+  it("keeps edited OpenStreetMap tags and a map request in the URL", () => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper(),
+    });
+    const edited = {
+      source: "raw-data" as const,
+      tags: { building: ["*"], "ruins:building": ["*"] },
+    };
+    const request = {
+      source: "map-request" as const,
+      id: 12,
+      name: "Trishuli",
+    };
+
+    act(() => {
+      result.current.setInputSource("buildings_geojson_uri", edited);
+      result.current.setInputSource("roads_geojson_uri", request);
+    });
+
+    expect(result.current.inputSources).toEqual({
+      buildings_geojson_uri: edited,
+      roads_geojson_uri: request,
+    });
+    expect(result.current.urlState.inputSources).toEqual({
+      buildings_geojson_uri: edited,
+      roads_geojson_uri: request,
+    });
+  });
+
+  it.each([
+    ["an http link", { source: "link", url: "http://example.org/b.geojson" }],
+    ["empty tags", { source: "raw-data", tags: {} }],
+    ["a tag without values", { source: "raw-data", tags: { building: [] } }],
+    ["a tag given as text", { source: "postpass", tags: { building: "yes" } }],
+    ["tags given as a list", { source: "raw-data", tags: ["building"] }],
+    ["a map request without an id", { source: "map-request", name: "x" }],
+    [
+      "a map request with a text id",
+      { source: "map-request", id: "12", name: "x" },
+    ],
+    [
+      "a file served elsewhere",
+      {
+        source: "file",
+        url: "https://attacker.example/predictions/uploads/x.geojson",
+        name: "osm.geojson",
+      },
+    ],
+  ])("ignores shared input sources with %s", (_, source) => {
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({
+        inputSources: JSON.stringify({ buildings_geojson_uri: source }),
+      }),
+    });
+
+    expect(result.current.inputSources).toEqual({});
+  });
+
+  it("keeps a shared https link and an upload served by the fAIr API", () => {
+    const sources = {
+      buildings_geojson_uri: {
+        source: "link",
+        url: "https://example.org/b.geojson",
+      },
+      roads_geojson_uri: {
+        source: "file",
+        url: new URL("predictions/uploads/x.geojson", BASE_API_URL).href,
+        name: "roads.geojson",
+      },
+    };
+    const { result } = renderHook(() => useTryFairParams(), {
+      wrapper: createWrapper({ inputSources: JSON.stringify(sources) }),
+    });
+
+    expect(result.current.inputSources).toEqual(sources);
   });
 
   it("clears input imagery when the main imagery changes", () => {

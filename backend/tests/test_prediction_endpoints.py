@@ -26,11 +26,13 @@ def _damage_model(*input_names: str) -> pystac.Item:
         "inference.confidence_threshold": 0.5,
         "inference.buildings_geojson_uri": "",
         "inference.mode": "fast",
+        "inference.exclude_tags": "",
     }
     model.properties["fair:hyperparameters_spec"] = [
         {"key": "confidence_threshold", "type": "float", "default": 0.5, "description": "score"},
         {"key": "buildings_geojson_uri", "type": "str", "default": "", "description": "footprints"},
         {"key": "mode", "type": "str", "default": "fast", "values": ["fast", "full"]},
+        {"key": "exclude_tags", "type": "str", "default": "", "description": "OSM tags to skip"},
     ]
     model.add_asset("mlm:training", pystac.Asset("ghcr.io/hotosm/fair-models/damage:latest"))
     return model
@@ -697,3 +699,24 @@ def test_prediction_submit_accepts_an_area_ending_on_the_antimeridian(
     )
 
     assert response.status_code == 202, response.json()
+
+
+@patch("predictions.views.get_item", return_value=_damage_model())
+@patch("predictions.views.item_exists", return_value=True)
+@patch("predictions.views.submit_prediction")
+def test_prediction_submit_accepts_free_form_text_that_is_not_a_uri_param(
+    mock_task, mock_item_exists, mock_get_item, client
+):
+    response = client.post(
+        "/api/v1/predictions/submit/",
+        data={
+            "model_stac_id": "damage",
+            "image_uri": _TMS_URL,
+            "bbox": _BBOX,
+            "zoom": 19,
+            "params": {"exclude_tags": "footway=sidewalk,footway=crossing"},
+        },
+        format="json",
+    )
+    assert response.status_code == 202
+    mock_task.enqueue.assert_called_once()

@@ -11,6 +11,7 @@ import { SolarPanelIcon } from "@/components/ui/icons/solar-panel-icon";
 import { TreesIcon } from "@/components/ui/icons/trees-icon";
 import {
   ArchivedModelBadge,
+  ExperimentalModelBadge,
   getFeatureIcon,
   PrivateModelBadge,
 } from "../model-picker-badges";
@@ -75,5 +76,25 @@ describe("ArchivedModelBadge", () => {
   it("shows nothing for an active model", () => {
     render(<ArchivedModelBadge status="active" />);
     expect(screen.queryByText("Archived")).not.toBeInTheDocument();
+  });
+});
+
+describe("ExperimentalModelBadge", () => {
+  afterEach(cleanup);
+
+  it("says what experimental means", () => {
+    render(<ExperimentalModelBadge category="building-damage" />);
+    expect(
+      screen.getByText("Experimental").closest("sl-tooltip"),
+    ).toHaveTextContent(
+      "Still being tested. Check the results before you use them.",
+    );
+  });
+  it("can be reached by keyboard where it is not inside a button", () => {
+    render(<ExperimentalModelBadge category="building-damage" focusable />);
+    expect(screen.getByText("Experimental")).toHaveAttribute("tabindex", "0");
+    cleanup();
+    render(<ExperimentalModelBadge category="building-damage" />);
+    expect(screen.getByText("Experimental")).not.toHaveAttribute("tabindex");
   });
 });

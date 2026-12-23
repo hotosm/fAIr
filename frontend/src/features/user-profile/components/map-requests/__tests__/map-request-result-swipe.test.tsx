@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType } from "@/enums";
 import { MapRequestResultMap } from "@/features/user-profile/components/map-requests/map-request-result-map";
+import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-requests/result-filters";
 
 const PREVIEW_POST = "https://tiles.example.com/post/{z}/{x}/{y}";
 const PREVIEW_PRE = "https://tiles.example.com/preview-pre/{z}/{x}/{y}";
@@ -59,7 +60,19 @@ vi.mock(
 );
 vi.mock(
   "@/features/try-fair/components/map/try-fair-prediction-results",
-  () => ({ TryFairPredictionsLayer: () => null }),
+  () => ({
+    TryFairPredictionsLayer: ({
+      predictions,
+    }: {
+      predictions: GeoJSON.FeatureCollection | null;
+    }) => (
+      <div data-testid="layer">
+        {predictions?.features
+          .map((feature) => feature.properties?.id)
+          .join(",")}
+      </div>
+    ),
+  }),
 );
 
 const renderResult = (inputImagery?: Record<string, string>) =>
@@ -70,6 +83,7 @@ const renderResult = (inputImagery?: Record<string, string>) =>
         imageryUrl={PREVIEW_POST}
         outputType={TryFairMapOutputType.POLYGON}
         bounds={null}
+        filter={NO_RESULT_FILTER}
         modelStacId="damage"
         inputImagery={inputImagery}
       />
@@ -97,5 +111,37 @@ describe("MapRequestResultMap swipe", () => {
   it("hides the swipe when the request sent only the first input, even on the preview imagery", () => {
     renderResult({ post: PREVIEW_POST });
     expect(screen.queryByTestId("swipe")).toBeNull();
+  });
+});
+
+describe("MapRequestResultMap filter", () => {
+  afterEach(cleanup);
+
+  it("draws only the features that pass the filter", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      ["geojson", "https://results.example.com/r.geojson"],
+      {
+        type: "FeatureCollection",
+        features: [0.2, 0.9].map((confidence, index) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [0, 0] },
+          properties: { id: `f${index}`, confidence },
+        })),
+      },
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MapRequestResultMap
+          geojsonUrl="https://results.example.com/r.geojson"
+          imageryUrl={PREVIEW_POST}
+          outputType={TryFairMapOutputType.POLYGON}
+          bounds={null}
+          filter={{ minimums: { confidence: 0.5 }, hidden: {} }}
+          modelStacId="damage"
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("layer")).toHaveTextContent(/^f1$/);
   });
 });

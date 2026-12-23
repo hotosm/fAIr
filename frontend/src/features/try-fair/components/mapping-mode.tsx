@@ -1,11 +1,10 @@
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { AdvanceIcon } from "@/components/ui/icons/advance-icon";
 import { ModeIcon } from "@/components/ui/icons/mode-icon";
 import { FeatureCheckIcon } from "@/components/ui/icons/feature-check-icon";
 import { DropDown } from "@/components/ui/dropdown";
 import { ToolTip } from "@/components/ui/tooltip";
-import { DropdownPlacement } from "@/enums";
+import { DropdownPlacement, ToolTipPlacement } from "@/enums";
 import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
 import { useAuth } from "@/app/providers/auth-provider";
 import {
@@ -25,18 +24,24 @@ const BASIC_PROFILE_PAGES: string[] = [
 ];
 
 const MODES = {
-  basic: { label: "Basic", Icon: ModeIcon },
-  advanced: { label: "Advanced", Icon: AdvanceIcon },
+  basic: {
+    label: "Basic",
+    description: "Sample models and imagery, ready to try.",
+    Icon: ModeIcon,
+  },
+  advanced: {
+    label: "Advanced",
+    description: "Any model, imagery and settings.",
+    Icon: AdvanceIcon,
+  },
 } as const;
 
 type ModeKey = keyof typeof MODES;
 
 const MappingMode = ({
-  tourTarget = true,
   fullWidth = false,
   variant = "pill",
 }: {
-  tourTarget?: boolean;
   fullWidth?: boolean;
   /** "chip" is the white floating button used on the mobile map. */
   variant?: "pill" | "chip";
@@ -57,7 +62,6 @@ const MappingMode = ({
     <button
       type="button"
       aria-haspopup="menu"
-      id={tourTarget ? APP_TOUR_IDS.TRY_FAIR_MAPPING_MODE : undefined}
       aria-disabled={!isAuthenticated || undefined}
       className={cn(
         "flex h-8 items-center justify-between gap-2 rounded-[55px] px-3",
@@ -83,7 +87,7 @@ const MappingMode = ({
 
   // Signed out: shown but disabled; Advanced needs an account.
   if (!isAuthenticated) {
-    return <ToolTip content="Log in to use Advanced mode">{trigger}</ToolTip>;
+    return <ToolTip content="Sign in to use Advanced mode">{trigger}</ToolTip>;
   }
 
   return (
@@ -101,27 +105,32 @@ const MappingMode = ({
           fullWidth ? "w-full" : "w-[155px]",
         )}
       >
-        {Object.entries(MODES).map(([key, { label, Icon }]) => {
+        {Object.entries(MODES).map(([key, { label, description, Icon }]) => {
           const isSelected = key === mode;
           return (
-            <button
+            <ToolTip
               key={key}
-              type="button"
-              onClick={() => {
-                setMappingMode(key as MappingModeType);
-                onDropdownHide();
-                if (key === "basic" && isOtherProfilePage) {
-                  navigate(APPLICATION_ROUTES.PROFILE_BASE);
-                }
-              }}
-              className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-light-gray transition-colors"
+              content={description}
+              placement={ToolTipPlacement.RIGHT}
             >
-              <div className="flex items-center gap-2">
-                <Icon className="size-5" />
-                <span className="text-dark text-xs">{label}</span>
-              </div>
-              {isSelected && <FeatureCheckIcon className="size-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMappingMode(key as MappingModeType);
+                  onDropdownHide();
+                  if (key === "basic" && isOtherProfilePage) {
+                    navigate(APPLICATION_ROUTES.PROFILE_BASE);
+                  }
+                }}
+                className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-light-gray transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <Icon className="size-5" />
+                  <span className="text-dark text-xs">{label}</span>
+                </div>
+                {isSelected && <FeatureCheckIcon className="size-4" />}
+              </button>
+            </ToolTip>
           );
         })}
       </div>

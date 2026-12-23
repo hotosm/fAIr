@@ -95,3 +95,18 @@ describe("MappingMode switching to Basic", () => {
     expect(screen.getByTestId("path")).toHaveTextContent(path);
   });
 });
+
+describe("MappingMode options", () => {
+  it.each([
+    ["Basic", "Sample models and imagery, ready to try."],
+    ["Advanced", "Any model, imagery and settings."],
+  ])("shows what %s mode is in the option's tooltip", (name, description) => {
+    renderAt("/try-fair");
+    const options = screen.getAllByRole("button", { name });
+    const tooltip = options[options.length - 1].closest("sl-tooltip");
+    expect(tooltip?.querySelector('[slot="content"]')).toHaveTextContent(
+      description,
+    );
+    expect(screen.getAllByText(description)).toHaveLength(1);
+  });
+});

@@ -8,9 +8,11 @@ import { cn } from "@/utils";
 export const OverviewEmptyState = ({
   message,
   className,
+  children,
 }: {
   message: string;
   className?: string;
+  children?: React.ReactNode;
 }) => {
   return (
     <div
@@ -23,6 +25,7 @@ export const OverviewEmptyState = ({
         <EmptyGridIcon />
       </div>
       <p className="text-[#687075] text-sm">{message}</p>
+      {children}
     </div>
   );
 };

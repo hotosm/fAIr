@@ -85,6 +85,13 @@ same server.
 | `AWS_ENDPOINT_URL`      | no               | `null`      | Set for non-AWS S3 (MinIO, Cloudflare R2, etc.). |
 | `PRESIGNED_URL_EXPIRY`  | no               | `900`       | Presigned-URL TTL in seconds.                    |
 
+### Hugging Face Hub
+
+| Name             | Required   | Default | Description                                                                                                     |
+| ---------------- | ---------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `HF_TOKEN`       | to publish | `null`  | Access token with write access to `HF_DATASET_ORG`.                                                   |
+| `HF_DATASET_ORG` | to publish | `null`  | User or organisation that owns the published dataset repos. See `POST /datasets/{id}/publish-hf/` in [API](../architecture/api.md). |
+
 ### Rate limits and database pool
 
 DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool or PgBouncer, not both.
@@ -103,11 +110,13 @@ DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool o
 | `DB_POOL_MAX_SIZE`      | no       | `20`     | Pool maximum.                                          |
 | `DB_POOL_TIMEOUT`       | no       | `30`     | Seconds to wait for a free connection.                 |
 
-### OSM raw-data API
+### OSM Raw Data API and Postpass
 
-| Name               | Required | Default                                   | Description            |
-| ------------------ | -------- | ----------------------------------------- | ---------------------- |
-| `RAW_DATA_API_URL` | no       | `https://api-prod.raw-data.hotosm.org/v1` | HOT Raw Data API root. |
+| Name                | Required | Default                                         | Description                                                                         |
+| ------------------- | -------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `RAW_DATA_API_URL`  | no       | `https://api-prod.raw-data.hotosm.org/v1`       | HOT Raw Data API root.                                                              |
+| `POSTPASS_API_URL`  | no       | `https://postpass.geofabrik.de/api/interpreter` | Postpass query endpoint.                                                            |
+| `OSM_FETCH_TIMEOUT` | no       | `600`                                           | Seconds a dataset build waits for the OSM query, retries included, before it fails. |
 
 ### Email
 

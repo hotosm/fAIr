@@ -77,4 +77,26 @@ describe("ImagerySourceToggle", () => {
     expect(screen.queryByText("Custom Imagery")).not.toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(1);
   });
+
+  it("checks only Recent while the recent list is open, and opens it on click", () => {
+    const onChange = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <ImagerySourceToggle
+        value={ImagerySource.OPEN_AERIAL_MAP}
+        onChange={onChange}
+        recent={{ selected: true, onSelect }}
+      />,
+    );
+    expect(screen.getByRole("radio", { name: "Recent" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(
+      screen.getByRole("radio", { name: "OpenAerialMap" }),
+    ).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("radio", { name: "Recent" }));
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

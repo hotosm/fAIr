@@ -62,7 +62,9 @@ describe("waitForModel", () => {
 
     await expect(
       waitForModel(ENDPOINT, undefined, { intervalMs: 0, timeoutMs: 0 }),
-    ).rejects.toThrow("The model didn’t start in time. Try again later.");
+    ).rejects.toThrow(
+      "The model took too long to start. Try again in a few minutes.",
+    );
   });
 
   it("stops at once when the run is cancelled between polls", async () => {

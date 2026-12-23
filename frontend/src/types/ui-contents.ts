@@ -844,6 +844,7 @@ export type TTryFairPageContent = {
   };
   map: {
     zoomPrompt: string;
+    startNotice: string;
   };
 };
 

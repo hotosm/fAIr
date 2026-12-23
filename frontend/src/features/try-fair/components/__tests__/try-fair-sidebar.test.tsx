@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { TryFairSidebar } from "@/features/try-fair/components/try-fair-sidebar";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
@@ -69,12 +70,16 @@ vi.mock("@/components/ui/dialog", () => ({
 const renderSidebar = ({
   selectedModel = null,
   paramValues = {},
+  mapUnavailableReason = null,
 }: {
   selectedModel?: BaseModelStacItem | null;
   paramValues?: Record<string, number>;
+  mapUnavailableReason?: MapUnavailableReason | null;
 } = {}) => {
   const onApplyAdvancedSettings = vi.fn();
   const onParamChange = vi.fn();
+  const onChangeModelInput = vi.fn();
+  const onResolutionChange = vi.fn();
   const sidebar = (isPredicting: boolean) => (
     <TryFairSidebar
       selectedModel={selectedModel}
@@ -84,7 +89,7 @@ const renderSidebar = ({
       outputType={TryFairMapOutputType.POLYGON}
       onOutputTypeChange={vi.fn()}
       resolution={TryFairResolution.MID}
-      onResolutionChange={vi.fn()}
+      onResolutionChange={onResolutionChange}
       groundLatitude={27.93}
       inferenceParams={[
         {
@@ -108,13 +113,30 @@ const renderSidebar = ({
       onMap={vi.fn()}
       onCancelPrediction={vi.fn()}
       isPredicting={isPredicting}
+      predictStages={[
+        { key: "model", label: "Starting the model", done: true },
+        {
+          key: "buildings_geojson_uri",
+          label: "Fetching building footprints",
+          done: false,
+        },
+      ]}
       isMapButtonDisabled={false}
+      modelInput={{
+        title: "Freetown drone",
+        subtext: "OpenAerialMap",
+        thumbnails: [],
+      }}
+      onChangeModelInput={onChangeModelInput}
+      mapUnavailableReason={mapUnavailableReason}
     />
   );
   const { rerender } = render(sidebar(false));
   return {
     onApplyAdvancedSettings,
     onParamChange,
+    onChangeModelInput,
+    onResolutionChange,
     setPredicting: (isPredicting: boolean) => rerender(sidebar(isPredicting)),
   };
 };
@@ -124,6 +146,29 @@ const typeZoom = (zoom: string) =>
 
 describe("TryFairSidebar Advanced Settings", () => {
   afterEach(cleanup);
+
+  it("asks for a model when none is chosen", () => {
+    renderSidebar({ mapUnavailableReason: "no-model-chosen" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Choose a model to start mapping.",
+    );
+  });
+
+  it("lists the try-now stages only while mapping", () => {
+    const { setPredicting } = renderSidebar();
+    expect(
+      screen.queryByRole("list", { name: "Mapping progress" }),
+    ).not.toBeInTheDocument();
+
+    setPredicting(true);
+    const stages = screen.getAllByRole("listitem");
+    expect(stages.map((stage) => stage.textContent)).toEqual([
+      "Starting the model",
+      "Fetching building footprints",
+    ]);
+    expect(stages[0].querySelector("svg")).not.toBeNull();
+    expect(stages[1].querySelector("sl-spinner")).not.toBeNull();
+  });
 
   it("drops an unapplied edit when the desktop panel closes", () => {
     screenSize.isSmallViewport = false;
@@ -229,17 +274,35 @@ describe("TryFairSidebar Parameters", () => {
   ])(
     "disables the resolution presets outside zoom range %o",
     (zoom, enabled, disabled) => {
-      renderSidebar({ selectedModel: modelWithZoom(zoom) });
+      const { onResolutionChange } = renderSidebar({
+        selectedModel: modelWithZoom(zoom),
+      });
       for (const name of enabled) {
-        expect(
-          presets("Resolution").getByRole("button", { name }),
-        ).toBeEnabled();
+        const button = presets("Resolution").getByRole("button", { name });
+        expect(button).toBeEnabled();
+        expect(button).not.toHaveAttribute("aria-disabled");
       }
+      fireEvent.click(
+        presets("Resolution").getByRole("button", { name: enabled[0] }),
+      );
+      expect(onResolutionChange).toHaveBeenCalledExactlyOnceWith(
+        enabled[0].toLowerCase(),
+      );
+      onResolutionChange.mockClear();
       for (const name of disabled) {
-        expect(
-          presets("Resolution").getByRole("button", { name }),
-        ).toBeDisabled();
+        const button = presets("Resolution").getByRole("button", { name });
+        expect(button).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(button);
       }
+      expect(onResolutionChange).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          `Not available: this model reads zoom ${zoom.min} to ${zoom.max}.`,
+          {
+            selector: "span",
+          },
+        ),
+      ).toBeInTheDocument();
     },
   );
 
@@ -251,7 +314,8 @@ describe("TryFairSidebar Parameters", () => {
     (zoom, named) => {
       renderSidebar({ selectedModel: modelWithZoom(zoom) });
       expect(
-        screen.queryByText(/This model reads zoom \d+ to \d+\./) !== null,
+        screen.queryByText(/slower\. This model reads zoom \d+ to \d+\./) !==
+          null,
       ).toBe(named);
     },
   );
@@ -282,5 +346,39 @@ describe("TryFairSidebar Parameters", () => {
     renderSidebar({ paramValues: { confidence_threshold: 0.62 } });
     expect(screen.queryByRole("button", { name: "Zoom 19" })).toBeNull();
     expect(screen.queryByText("0.62")).toBeNull();
+  });
+});
+
+describe("TryFairSidebar imagery input", () => {
+  afterEach(() => {
+    cleanup();
+    params.mappingMode = "advanced";
+  });
+
+  it.each([
+    ["basic", "Imagery", "Change imagery: Freetown drone, OpenAerialMap"],
+    [
+      "advanced",
+      "Model input",
+      "Change model input: Freetown drone, OpenAerialMap",
+    ],
+  ])("opens the imagery from the %s row labelled %s", (mode, label, name) => {
+    params.mappingMode = mode;
+    const { onChangeModelInput } = renderSidebar();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(onChangeModelInput).toHaveBeenCalledOnce();
+  });
+});
+
+describe("TryFairSidebar Map Output", () => {
+  afterEach(cleanup);
+
+  it("shows each icon-only output's name in a visible tooltip", () => {
+    renderSidebar();
+    for (const label of ["Points", "Polygons", "Clusters"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.closest("sl-tooltip")).toHaveTextContent(label);
+    }
   });
 });

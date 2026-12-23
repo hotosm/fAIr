@@ -6,7 +6,7 @@ export const SHARED_CONTENT: TSharedContent = {
     logoAlt: "fAIr logo",
     loginButton: "Start Mapping",
     /** The sign-in button in the mobile menu. */
-    mobileLoginButton: "Login",
+    mobileLoginButton: "Sign in",
     hamburgerMenuAlt: "Hamburger Menu Icon",
     hamburgerMenuTitle: "Toggle Menu",
     routes: {
@@ -21,8 +21,8 @@ export const SHARED_CONTENT: TSharedContent = {
       datasets: "My Datasets",
       models: "My Models",
       settings: "Settings",
-      logout: "Log Out",
-      offlinePredictions: "Prediction Requests",
+      logout: "Sign out",
+      offlinePredictions: "Map Requests",
     },
   },
   footer: {
@@ -173,8 +173,8 @@ export const SHARED_CONTENT: TSharedContent = {
     },
   },
   protectedPage: {
-    ctaButton: "login",
-    messageParagraph: "To access this page you have to login.",
+    ctaButton: "Sign in",
+    messageParagraph: "Sign in to open this page.",
     messageTitle: "This page is private",
   },
   errorBoundary: {
@@ -185,5 +185,5 @@ export const SHARED_CONTENT: TSharedContent = {
     message: "This page is under construction. Please check back.",
     button: "Go home",
   },
-  loginButtonLoading: "Logging in...",
+  loginButtonLoading: "Signing in...",
 };

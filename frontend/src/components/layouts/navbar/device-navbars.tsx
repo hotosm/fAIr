@@ -3,7 +3,6 @@ import styles from "@/components/layouts/navbar/navbar.module.css";
 import { HankoAuthComponent } from "@/components/layouts/navbar/hanko-auth";
 import { AUTH_PROVIDER, HANKO_URL, IS_DEV } from "@/config";
 import { MobileAccountMenu } from "@/components/layouts/navbar/mobile-account-menu";
-import { APP_TOUR_IDS } from "@/constants/site-tour";
 import { StartMappingNavlinks } from "@/features/try-fair/components/try-fair-nav-links";
 // import { UserNotifications } from "@/features/user-profile/components/notifications/user-notifications";
 import { APPLICATION_ROUTES, SHARED_CONTENT } from "@/constants";
@@ -27,7 +26,7 @@ type AuthSectionProps = {
 
 /**
  * Account part of the mobile menu: the user's account (avatar, email, My HOT
- * Account, Log Out) when signed in, otherwise a Login button.
+ * Account, Sign out) when signed in, otherwise a Sign in button.
  */
 export const MobileAuthSection = ({
   isAuthenticated,
@@ -58,6 +57,7 @@ export const MobileAuthSection = ({
       size="large"
       rounded
       className="!w-60"
+      capitalize={false}
       onClick={login}
     >
       {SHARED_CONTENT.navbar.mobileLoginButton}
@@ -116,12 +116,7 @@ export const DesktopAuthSection = ({
   }
 
   return (
-    <div
-      className="relative flex items-center gap-x-2"
-      id={
-        isTryFairPage ? APP_TOUR_IDS.TRY_FAIR_START_MAPPING_BUTTON : undefined
-      }
-    >
+    <div className="relative flex items-center gap-x-2">
       {isTryFairPage && <StartMappingNavlinks />}
       {!isTryFairPage && (
         <div

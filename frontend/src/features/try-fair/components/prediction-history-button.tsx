@@ -8,10 +8,10 @@ export function PredictionHistoryButton() {
     (state) => state.setShowPredictionHistory,
   );
   return (
-    <ToolTip content="Prediction History">
+    <ToolTip content="Recent runs">
       <button
         type="button"
-        aria-label="Prediction History"
+        aria-label="Recent runs"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="prediction-history"

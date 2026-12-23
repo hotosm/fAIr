@@ -1,49 +1,11 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
-import { HOT_IMAGERY_COLLECTION_ID, HOT_IMAGERY_STAC_API_URL } from "@/config";
-import { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
-
-type StacItemRaw = {
-  id: string;
-  bbox: [number, number, number, number];
-  geometry: GeoJSON.Geometry;
-  assets: Record<string, { href: string } | undefined>;
-  properties: {
-    title?: string;
-    gsd?: number;
-    license?: string;
-    created?: string;
-    end_datetime?: string;
-    providers?: Array<{ name: string }>;
-    "oam:platform_type"?: string;
-    "oam:producer_name"?: string;
-  };
-};
-
-const toOAMItem = (raw: StacItemRaw): OAMImageryItem => {
-  const assetName = raw.assets.visual
-    ? "visual"
-    : (Object.keys(raw.assets)[0] ?? "visual");
-  return {
-    id: raw.id,
-    bbox: raw.bbox,
-    geometry: raw.geometry,
-    title: raw.properties.title ?? "Untitled Image",
-    provider:
-      raw.properties["oam:producer_name"] ??
-      raw.properties.providers?.[0]?.name ??
-      "Unknown",
-    gsd: raw.properties.gsd ?? null,
-    acquiredAt: raw.properties.end_datetime ?? raw.properties.created ?? null,
-    license: raw.properties.license ?? null,
-    platform: raw.properties["oam:platform_type"] ?? null,
-    thumbnailUrl: raw.assets.thumbnail?.href ?? null,
-    assetName,
-  };
-};
+import {
+  getImageryItem,
+  OAMImageryItem,
+} from "@/features/try-fair/api/hot-imagery";
 
 /**
- * Fetches a single OpenAerialMap STAC item by its ID.
+ * Fetches a single imagery STAC item by its key (see `imageryItemKey`).
  * Used to hydrate the imagery selection from a shared URL on page load.
  *
  * Returns `null` while loading or if the item cannot be found.
@@ -66,14 +28,10 @@ export const useOAMItem = (
     setLoading(true);
     setError(false);
 
-    axios
-      .get<StacItemRaw>(
-        `${HOT_IMAGERY_STAC_API_URL}/collections/${HOT_IMAGERY_COLLECTION_ID}/items/${encodeURIComponent(itemId)}`,
-        { signal: controller.signal },
-      )
-      .then(({ data }) => {
+    getImageryItem(itemId, controller.signal)
+      .then((data) => {
         if (!controller.signal.aborted) {
-          setItem(toOAMItem(data));
+          setItem(data);
         }
       })
       .catch(() => {

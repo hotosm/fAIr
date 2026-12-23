@@ -17,7 +17,7 @@ type UseImageryMappingModelOptions = {
   feature: string;
   confidence: number;
   selectedModel: BaseModelStacItem | null;
-  /** The stac_item_id of the model explicitly chosen by the user (from the advanced picker). */
+  /** The stac_item_id of the model in the link or picked in the Advanced picker. */
   selectedModelId?: string | null;
   allowUnpinned?: boolean;
 };
@@ -25,9 +25,12 @@ type UseImageryMappingModelOptions = {
 /**
  * Resolves the model used for a mapping run.
  *
- * Imagery mode: if the user has explicitly selected a model via the advanced
- * picker (selectedModelId), that model is used; otherwise the category's
- * default model when pinned, else the first compatible pinned model.
+ * Imagery mode: the model named by the link or the Advanced picker
+ * (selectedModelId) is used when it is a sample; Advanced also accepts any
+ * model of that feature. With no model named, the category's default when it
+ * is a sample. Basic mode, which has no model picker, also falls back to the
+ * default and then the first sample when the named model is not a sample;
+ * Advanced leaves the choice to the user.
  * Demo mode: uses the model selected from the STAC catalogue.
  */
 export const useImageryMappingModel = ({
@@ -56,7 +59,7 @@ export const useImageryMappingModel = ({
   const firstPinned = categoriesPending
     ? undefined
     : (pinnedModels.find((model) => model.stac_item_id === defaultModelId) ??
-      pinnedModels[0]);
+      (allowUnpinned ? undefined : pinnedModels[0]));
   const pinnedModel =
     (selectedModelId
       ? pinnedModels.find((model) => model.stac_item_id === selectedModelId)
@@ -92,7 +95,12 @@ export const useImageryMappingModel = ({
   const mappingModelId = isImageryMode
     ? (imageryModel?.stac_item_id ?? null)
     : (selectedModel?.id ?? null);
-  const hasNoModelsForFeature = isImageryMode && modelsReady && !imageryModel;
+  // Advanced with samples but no pick is not a missing model: the user picks one.
+  const hasNoModelsForFeature =
+    isImageryMode &&
+    modelsReady &&
+    !imageryModel &&
+    (Boolean(selectedModelId) || pinnedModels.length === 0);
   const inferenceParams = useMemo(
     () => (modelForMapping ? getInferenceParams(modelForMapping) : []),
     [modelForMapping],

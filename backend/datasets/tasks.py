@@ -1,16 +1,20 @@
 import asyncio
+import itertools
 import json
 import logging
+import shutil
 import tempfile
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 
+import mercantile
 from django.conf import settings
 from django.utils import timezone
 from django_tasks import task
 from fair.bundle import (
     DEFAULT_IMAGERY_QUALITY,
+    chip_bounds,
     index_chips,
     read_labels,
     write_bundle,
@@ -19,10 +23,10 @@ from fair.datasets import (
     DEFAULT_CLASS_PROPERTY,
     MaterializedDataset,
     label_classes_of,
-    osm_filters,
     osm_label_features,
     select_labels,
 )
+from fair.osm import Bounds, Engine, OSMFetchError, features_on_chips, fetch_osm
 from shapely.geometry import shape
 from upath import UPath
 
@@ -33,16 +37,31 @@ from shared.chips import (
     upload_chips,
     with_tile_size,
 )
-from shared.integrations.stac import DATASETS_COLLECTION, invalidate_stac_cache
+from shared.integrations.stac import DATASETS_COLLECTION, get_dataset, invalidate_stac_cache
 from shared.integrations.zenml import for_user, get_master_client
-from shared.storage import BackendDatasetPaths, StoragePaths
+from shared.storage import BackendDatasetPaths, StoragePaths, bundle_files
 
 from .label_sources import download_labels
 from .models import AOI, Dataset
+from .tile_selection import (
+    DEFAULT_NEGATIVE_SAMPLE_PERCENT,
+    DEFAULT_NEIGHBOUR_RINGS,
+    area_tiles,
+    chip_name,
+    footprints,
+    select_tiles,
+    tiles_area,
+)
 
 logger = logging.getLogger(__name__)
 
 OSM_LICENSE = "ODbL-1.0"
+CUSTOM_LABELS_LICENSE = "CC-BY-4.0"
+HF_BUNDLE_ASSETS = ("labels_parquet", "tiles_parquet", "imagery_pmtiles")
+# geomltoolkits starts every tile of a call at once; large calls time out waiting for a connection
+TILE_DOWNLOAD_BATCH = 2000
+# Imagery servers fill places without imagery with nodata, black or white.
+BLANK_DARK, BLANK_LIGHT, BLANK_SHARE = 8, 247, 0.99
 
 
 class BuildCancelledError(Exception):
@@ -68,11 +87,15 @@ def build_dataset(
     zoom: int,
     geometry_type: str,
     osm_tags: dict[str, list[str]] | None = None,
+    osm_source: Engine = "raw-data",
     labels_url: str | None = None,
     labels_file_uri: str | None = None,
+    labels_license: str | None = None,
     class_property: str = DEFAULT_CLASS_PROPERTY,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
     tile_size: int | None = None,
+    neighbour_rings: int = DEFAULT_NEIGHBOUR_RINGS,
+    negative_sample_percent: int = DEFAULT_NEGATIVE_SAMPLE_PERCENT,
 ) -> None:
     """Materialize chips + labels for the AOIs attached to `dataset_id`,
     upload to S3, and register the result as a STAC dataset item.
@@ -89,12 +112,15 @@ def build_dataset(
                     zoom=zoom,
                     geometry_type=geometry_type,
                     osm_tags=osm_tags,
+                    osm_source=osm_source,
                     labels_url=labels_url,
                     labels_file_uri=labels_file_uri,
                     class_property=class_property,
                     bundle_dir=Path(bundle_dir),
                     imagery_quality=imagery_quality,
                     tile_size=tile_size,
+                    neighbour_rings=neighbour_rings,
+                    negative_sample_percent=negative_sample_percent,
                 )
                 params = DatasetItemParams(
                     label_type=cast(Literal["vector", "raster"], label_type),
@@ -114,8 +140,11 @@ def build_dataset(
                     geometry=built.geometry,
                     bbox=built.bbox,
                     geometry_type=cast(Literal["point", "line", "polygon"], geometry_type),
-                    license_id=OSM_LICENSE if osm_tags else None,
+                    license_id=OSM_LICENSE if osm_tags else labels_license or CUSTOM_LABELS_LICENSE,
                     bundle_hrefs={key: str(path) for key, path in bundle.items()},
+                    neighbour_rings=neighbour_rings,
+                    negative_sample_percent=negative_sample_percent,
+                    labels_outside_imagery=built.labels_outside_imagery,
                 )
                 _ensure_build_continues(dataset)
                 client = for_user(str(dataset.user.osm_id))
@@ -150,6 +179,31 @@ def build_dataset(
             UPath(labels_file_uri).unlink(missing_ok=True)
 
 
+@task()
+def publish_dataset_to_hf(*, dataset_id: int) -> None:
+    """Publish a built dataset to the Hugging Face Hub as a private repo named after it."""
+    from fair.hf import publish_dataset
+
+    dataset = Dataset.objects.get(id=dataset_id, status=Dataset.Status.BUILT)
+    item = get_dataset(dataset.stac_id)
+    files = bundle_files(item.assets, HF_BUNDLE_ASSETS)
+    if files is None:
+        raise ValueError(f"Dataset {dataset_id} has no {', '.join(HF_BUNDLE_ASSETS)} to publish")
+    with tempfile.TemporaryDirectory(prefix=f"fair-hf-{dataset_id}-") as tmp:
+        bundle = {}
+        for key, source in files.items():
+            bundle[key] = Path(tmp) / key
+            with source.open("rb") as reader, bundle[key].open("wb") as writer:
+                shutil.copyfileobj(reader, writer)
+        url = publish_dataset(
+            item,
+            bundle,
+            f"{settings.HF_DATASET_ORG}/{dataset.stac_id}",
+            token=settings.HF_TOKEN,
+        )
+    logger.info("dataset %s published to %s", dataset_id, url)
+
+
 def _materialize_dataset_assets(
     dataset: Dataset,
     *,
@@ -162,9 +216,11 @@ def _materialize_dataset_assets(
     bundle_dir: Path,
     imagery_quality: str,
     tile_size: int | None,
+    osm_source: Engine = "raw-data",
+    neighbour_rings: int = DEFAULT_NEIGHBOUR_RINGS,
+    negative_sample_percent: int = DEFAULT_NEGATIVE_SAMPLE_PERCENT,
 ) -> tuple[MaterializedDataset, dict[str, Path]]:
     from django.contrib.gis.db.models import Union as GeomUnion
-    from geomltoolkits.downloader.osm import download_osm_data
 
     aois: list[AOI] = list(dataset.aois.all())
     if not aois:
@@ -173,8 +229,6 @@ def _materialize_dataset_assets(
     stac_id = str(dataset.stac_id)
     imagery: dict[str, str] = dataset.imagery  # type: ignore[assignment]
     prefixes = {name: UPath(StoragePaths.dataset_chips_dir_uri(stac_id, name)) for name in imagery}
-    chip_names: set[str] = set()
-    local_chips: dict[str, dict[str, Path]] = {name: {} for name in imagery}
     labels_prefix = UPath(StoragePaths.dataset_labels_dir_uri(stac_id))
     labels_file = labels_prefix / StoragePaths.LABELS_GEOJSON_FILENAME
 
@@ -184,63 +238,105 @@ def _materialize_dataset_assets(
         geometry = {"type": "MultiPolygon", "coordinates": [geometry["coordinates"]]}
     bbox = [float(v) for v in union.extent]
 
-    # Dedupe overlapping-AOI features by OSM identity. Chip filenames are
-    # tile-coord-deterministic so overlapping writes are idempotent.
-    osm_features: dict[tuple[Any, Any], dict[str, Any]] = {}
     if not (labels_url or labels_file_uri or osm_tags):
         raise ValueError(f"Dataset {dataset.id} needs osm_tags, labels_url or labels_file_uri")
     tags = osm_tags or {}
+    candidates = area_tiles(shape(geometry), zoom)
+    tile_bounds: list[Bounds] = [tuple(mercantile.bounds(t)) for t in candidates]
+    area = tiles_area(candidates)
     with tempfile.TemporaryDirectory(prefix=f"fair-build-{dataset.id}-") as tmp:
-        # Read and checked first so unusable labels fail before any chip is downloaded.
+        # Unusable labels fail before any download.
         selected = _select_source_labels(
-            labels_url, labels_file_uri, Path(tmp), geometry, geometry_type, class_property
+            labels_url,
+            labels_file_uri,
+            Path(tmp),
+            area,
+            geometry_type,
+            class_property,
         )
-        for aoi in aois:
-            aoi_geojson = aoi.geom.geojson
-            downloads = {
-                name: _download_chips(
-                    url, zoom, tile_size, aoi_geojson, Path(tmp) / f"aoi-{aoi.id}-{name}"
-                )
-                for name, url in imagery.items()
-            }
-            shared = chips_every_input_has(downloads, f"Dataset {dataset.id} AOI {aoi.id}")
-            for name, files in downloads.items():
-                upload_chips(files, shared, prefixes[name])
-                local_chips[name].update({chip: files[chip] for chip in shared})
-            chip_names |= shared
-            _ensure_build_continues(dataset)
-
-            if selected is not None:
-                continue
-            osm = asyncio.run(
-                download_osm_data(
-                    geojson=aoi_geojson,
-                    api_url=str(settings.RAW_DATA_API_URL),
-                    filters=osm_filters(tags, geometry_type),
-                    geometry_types=[geometry_type],
-                )
+        if selected is None:
+            fetched = _fetch_osm_features(
+                osm_source, tags, geometry_type, area, Path(tmp) / "osm.geojson"
             )
-            for feat in osm.get("features", []):
-                props = feat.get("properties") or {}
-                key = (props.get("osm_id"), props.get("osm_type"))
-                osm_features.setdefault(key, feat)
-
-        if not chip_names:
-            raise RuntimeError(
-                f"Dataset {dataset.id}: no tile has imagery for every input {sorted(imagery)}"
-            )
-
-        if selected is not None:
-            features = selected
-            names = class_property.split(",")
+            source_features = features_on_chips(osm_label_features(fetched, tags), tile_bounds)
         else:
-            features = osm_label_features(list(osm_features.values()), tags)
-            names = list(tags)
-        if not features:
-            raise ValueError(f"Dataset {dataset.id}: no label inside the AOIs")
-        label_classes = label_classes_of(features, names)
+            source_features = selected
+        labelled, ring, negatives = select_tiles(
+            candidates, source_features, neighbour_rings, negative_sample_percent, stac_id
+        )
+        if not labelled:
+            raise ValueError(f"Dataset {dataset.id}: no label touches a tile of the AOIs")
+        logger.info(
+            "Dataset %s: %d of %d tiles selected: %d with labels, %d around them, %d sampled",
+            dataset.id,
+            len(labelled) + len(ring) + len(negatives),
+            len(candidates),
+            len(labelled),
+            len(ring),
+            len(negatives),
+        )
+        downloads, blanks = {}, {}
+        for name, url in imagery.items():
+            downloads[name], blanks[name] = _download_chips(
+                url, zoom, tile_size, labelled | ring | negatives, Path(tmp) / name
+            )
+        for name, files in downloads.items():
+            blank = blanks[name]
+            done = files.keys() | blank
+            missing = [t for t in labelled if chip_name(t) not in done]
+            outside = _outside_imagery(imagery[name], tile_size, missing) if missing else set()
+            outside |= {chip_name(t) for t in labelled} & blank
+            if failed := sorted({chip_name(t) for t in missing} - outside):
+                raise RuntimeError(
+                    f"Dataset {dataset.id}: {len(failed)} tiles with labels failed to "
+                    f"download from {name}, such as {', '.join(failed[:5])}"
+                )
+            if len(outside) == len(labelled):
+                raise ValueError(f"Dataset {dataset.id}: no tile with labels has imagery in {name}")
+            if outside:
+                logger.warning(
+                    "Dataset %s: %d tiles with labels lie outside the imagery of %s",
+                    dataset.id,
+                    len(outside),
+                    name,
+                )
+            if blank:
+                logger.warning(
+                    "Dataset %s: %d tiles from %s are blank and left out",
+                    dataset.id,
+                    len(blank),
+                    name,
+                )
+            if lost := len({chip_name(t) for t in ring | negatives} - set(files) - blank):
+                logger.warning(
+                    "Dataset %s: %d tiles without labels failed to download from %s",
+                    dataset.id,
+                    lost,
+                    name,
+                )
+        _ensure_build_continues(dataset)
+        shared = chips_every_input_has(downloads, f"Dataset {dataset.id}")
+        local_chips = {
+            name: {chip: files[chip] for chip in shared} for name, files in downloads.items()
+        }
+        for name, files in local_chips.items():
+            upload_chips(files, shared, prefixes[name])
 
         chips_by_input = {name: index_chips(files.values()) for name, files in local_chips.items()}
+        bounds = list(chip_bounds(next(iter(chips_by_input.values()))).values())
+        features = features_on_chips(source_features, bounds)
+        names = list(tags) if selected is None else class_property.split(",")
+        if not features:
+            raise ValueError(f"Dataset {dataset.id}: the labels don't intersect any chip")
+        left_out = len(source_features) - len(features)
+        if left_out:
+            logger.warning(
+                "Dataset %s: %d labels lie only on tiles outside the imagery and are left out",
+                dataset.id,
+                left_out,
+            )
+        label_classes = label_classes_of(features, names)
+
         bundle = write_bundle(
             chips_by_input,
             features,
@@ -256,7 +352,7 @@ def _materialize_dataset_assets(
         "Dataset %s: %d AOIs, %d chip files per input -> chips %s, labels %s (%d features)",
         dataset.id,
         len(aois),
-        len(chip_names),
+        len(shared),
         chips_hrefs,
         labels_prefix,
         len(features),
@@ -268,8 +364,34 @@ def _materialize_dataset_assets(
         bbox=bbox,
         label_properties=[cls["name"] for cls in label_classes],
         label_classes=label_classes,
+        labels_outside_imagery=left_out,
     )
     return materialized, bundle
+
+
+def _fetch_osm_features(
+    engine: Engine,
+    tags: dict[str, list[str]],
+    geometry_type: str,
+    area: dict[str, Any],
+    target: Path,
+) -> list[dict[str, Any]]:
+    """The OSM features matching `tags` that intersect `area`, in one query."""
+    try:
+        fetch_osm(
+            engine,
+            tags,
+            geometry_type,
+            area,
+            target,
+            raw_data_api_url=settings.RAW_DATA_API_URL,
+            postpass_api_url=settings.POSTPASS_API_URL,
+            timeout_s=settings.OSM_FETCH_TIMEOUT,
+        )
+    except OSMFetchError as exc:
+        # The engine's error can quote the query, so the dataset's error is only a summary.
+        raise RuntimeError(f"Fetching the OSM labels from {engine} failed") from exc
+    return json.loads(target.read_bytes()).get("features", [])
 
 
 def _select_source_labels(
@@ -295,22 +417,106 @@ def _select_source_labels(
 
 
 def _download_chips(
-    tms: str, zoom: int, tile_size: int | None, aoi_geojson: str, local_dir: Path
-) -> dict[str, Path]:
-    """Download the AOI's tiles from `tms`; returns each file by its path within the download."""
+    tms: str, zoom: int, tile_size: int | None, tiles: set[mercantile.Tile], local_dir: Path
+) -> tuple[dict[str, Path], set[str]]:
+    """Download `tiles` in batches, retrying failed ones once; returns files and blank chips."""
     from geomltoolkits.downloader.tms import download_tiles
 
-    local_chips = Path(
-        asyncio.run(
-            download_tiles(
-                tms=with_tile_size(tms, tile_size),
-                zoom=zoom,
-                out=str(local_dir),
-                geojson=aoi_geojson,
-                georeference=True,
+    files: dict[str, Path] = {}
+    blank: set[str] = set()
+    for _attempt in range(2):
+        done = files.keys() | blank
+        pending = sorted(t for t in tiles if chip_name(t) not in done)
+        for batch in itertools.batched(pending, TILE_DOWNLOAD_BATCH):
+            chips_dir = asyncio.run(
+                download_tiles(
+                    tms=with_tile_size(tms, tile_size),
+                    zoom=zoom,
+                    out=str(local_dir),
+                    geojson=footprints(list(batch)),
+                    georeference=True,
+                )
             )
-        )
-    )
-    files = chip_files(local_chips)
+            new = {n: path for n, path in chip_files(Path(chips_dir)).items() if n not in files}
+            readable, empty = _readable(new)
+            files |= readable
+            blank |= empty
     require_tile_size(files, tile_size, tms)
-    return files
+    return files, blank
+
+
+def _outside_imagery(tms: str, tile_size: int | None, tiles: list[mercantile.Tile]) -> set[str]:
+    """Chip names of `tiles` the server answers with 204 or 404: tiles outside its imagery."""
+    import aiohttp
+    from geomltoolkits.downloader.tms import TileSource
+    from geomltoolkits.geometry.crs import detect_scheme_from_url
+
+    url = with_tile_size(tms, tile_size)
+    source = TileSource(url, scheme=detect_scheme_from_url(url))
+    gate = asyncio.Semaphore(20)
+
+    async def status(session: aiohttp.ClientSession, tile: mercantile.Tile) -> int:
+        try:
+            async with gate, session.get(source.get_tile_url(tile)) as response:
+                return response.status
+        except (aiohttp.ClientError, TimeoutError):
+            # A tile that doesn't answer isn't known to lie outside, so the build fails on it.
+            return 0
+
+    async def probe() -> list[int]:
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=60)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            return await asyncio.gather(*(status(session, t) for t in tiles))
+
+    return {
+        chip_name(t)
+        for t, code in zip(tiles, asyncio.run(probe()), strict=True)
+        if code in (204, 404)
+    }
+
+
+def _blank(chip: Any) -> bool:
+    import numpy as np
+
+    empty = chip.dataset_mask() == 0
+    if chip.colorinterp[0].name == "palette":
+        palette = np.zeros((256, 3), dtype="uint8")
+        for index, rgba in chip.colormap(1).items():
+            palette[index] = rgba[:3]
+        colour = np.moveaxis(palette[chip.read(1)], -1, 0)
+    else:
+        bands = [i for i, c in enumerate(chip.colorinterp, 1) if c.name != "alpha"]
+        colour = chip.read(bands[:3]) if chip.dtypes[0] == "uint8" else None
+    if colour is not None:
+        empty |= (colour <= BLANK_DARK).all(axis=0) | (colour >= BLANK_LIGHT).all(axis=0)
+    return bool(empty.mean() >= BLANK_SHARE)
+
+
+def _readable(files: dict[str, Path]) -> tuple[dict[str, Path], set[str]]:
+    """`files` without non-image and blank chips, which are deleted, and the blank chip names."""
+    import rasterio
+
+    kept, blank = {}, set()
+    with rasterio.Env():
+        for name, path in files.items():
+            if name.endswith(".tif"):
+                try:
+                    with rasterio.open(path) as chip:
+                        usable = chip.crs is not None
+                        empty = usable and _blank(chip)
+                except rasterio.errors.RasterioIOError:
+                    # A tile server can answer 200 with an error page; that tile counts as failed.
+                    usable = False
+                if not usable:
+                    logger.warning(
+                        "Tile %s is not a georeferenced image; it counts as failed", name
+                    )
+                    path.unlink()
+                    continue
+                if empty:
+                    blank.add(name)
+                    path.unlink()
+                    path.with_name(f"{name}.aux.xml").unlink(missing_ok=True)
+                    continue
+            kept[name] = path
+    return {n: p for n, p in kept.items() if n.removesuffix(".aux.xml") not in blank}, blank

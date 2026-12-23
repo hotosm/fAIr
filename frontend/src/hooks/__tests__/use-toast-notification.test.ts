@@ -26,4 +26,23 @@ describe("useToastNotification", () => {
     expect(alert?.querySelector("img, h1")).toBeNull();
     expect(toastSpy).toHaveBeenCalledOnce();
   });
+
+  it("shows one toast for a message repeated while it is on screen", () => {
+    const SlAlert = customElements.get("sl-alert");
+    if (!SlAlert) throw new Error("sl-alert is not registered");
+    const shown = vi
+      .spyOn(SlAlert.prototype, "toast")
+      .mockResolvedValue(undefined);
+    const toast = useToastNotification();
+
+    toast("Couldn't save.", "danger");
+    toast("Couldn't save.", "danger");
+    expect(shown).toHaveBeenCalledTimes(1);
+
+    // Shoelace removes an alert once it has hidden.
+    const [alert] = shown.mock.contexts as HTMLElement[];
+    alert.remove();
+    toast("Couldn't save.", "danger");
+    expect(shown).toHaveBeenCalledTimes(2);
+  });
 });

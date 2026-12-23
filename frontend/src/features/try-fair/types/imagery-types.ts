@@ -1,3 +1,4 @@
+import type { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
 import { TileServiceType, ImagerySource } from "@/enums";
 import { BBOX } from "@/types";
 
@@ -17,6 +18,7 @@ export type OAMImageryItem = {
   thumbnailUrl: string | null;
   /** Name of the renderable asset on the raster API (usually "visual"). */
   assetName: string;
+  collection: string;
 };
 
 export type AppliedCustomImagery = {
@@ -38,6 +40,8 @@ export type ImagerySelection =
       tileUrl: string;
       tileServiceType: TileServiceType;
       bounds: BBOX | null;
+      /** An area file dropped on the preview, for the larger area request. */
+      area?: AreaFromFile | null;
     };
 export type DatePreset = "" | "week" | "month" | "year";
 export type ResolutionPreset = "" | "lt05" | "05to2" | "2to10" | "gt10";

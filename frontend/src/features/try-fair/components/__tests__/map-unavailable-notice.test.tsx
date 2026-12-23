@@ -14,7 +14,9 @@ describe("MapUnavailableNotice", () => {
       />,
     );
     const notice = screen.getByRole("status");
-    expect(notice).toHaveTextContent("No model for buildings yet");
+    expect(notice).toHaveTextContent(
+      "A model for buildings isn't available yet",
+    );
     expect(notice).toHaveTextContent("Map is turned off");
 
     fireEvent.click(screen.getByRole("button", { name: "Open model picker" }));
@@ -24,10 +26,34 @@ describe("MapUnavailableNotice", () => {
   it("names the feature when it has no model", () => {
     render(<MapUnavailableNotice featureLabel="solar panels" />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "No model for solar panels yet",
+      "A model for solar panels isn't available yet",
     );
     expect(
       screen.queryByRole("button", { name: "Open model picker" }),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    [false, false, "Choose another feature, or sign in to use any model."],
+    [
+      true,
+      false,
+      "Choose another feature, or switch to Advanced to use any model.",
+    ],
+    [true, true, "Choose another feature or another model."],
+  ])(
+    "gives a way out (signed in: %s, Advanced: %s)",
+    (signedIn, advanced, line) => {
+      render(
+        <MapUnavailableNotice
+          featureLabel="roads"
+          isAuthenticated={signedIn}
+          isAdvancedMode={advanced}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `Map is turned off. ${line}`,
+      );
+    },
+  );
 });

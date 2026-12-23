@@ -11,11 +11,14 @@ export const ImagerySourceToggle = ({
   isCustomImageryEnabled = true,
   value,
   onChange,
+  recent,
 }: {
   expanded?: boolean;
   isCustomImageryEnabled?: boolean;
   value: ImagerySource;
   onChange: (source: ImagerySource) => void;
+  /** Adds a "Recent" option for imagery used before. */
+  recent?: { selected: boolean; onSelect: () => void };
 }) => (
   <div
     role="radiogroup"
@@ -27,18 +30,27 @@ export const ImagerySourceToggle = ({
           "flex items-center max-w-[500px] w-full mx-auto justify-center gap-2 sm:gap-3"
     }
   >
-    {IMAGERY_SOURCES.filter(
-      (source) =>
-        source.value !== ImagerySource.CUSTOM || isCustomImageryEnabled,
-    ).map((source) => {
-      const isSelected = value === source.value;
+    {[
+      ...IMAGERY_SOURCES.filter(
+        (source) =>
+          source.value !== ImagerySource.CUSTOM || isCustomImageryEnabled,
+      ),
+      // Recent has no source of its own: it lists imagery from either.
+      ...(recent ? [{ value: null, label: "Recent" }] : []),
+    ].map((source) => {
+      const isRecent = source.value === null;
+      const isSelected = isRecent
+        ? Boolean(recent?.selected)
+        : !recent?.selected && value === source.value;
       return (
         <button
-          key={source.value}
+          key={source.label}
           type="button"
           role="radio"
           aria-checked={isSelected}
-          onClick={() => onChange(source.value)}
+          onClick={() =>
+            isRecent ? recent?.onSelect() : onChange(source.value)
+          }
           className={
             expanded
               ? cn(

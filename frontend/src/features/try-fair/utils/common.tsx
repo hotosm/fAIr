@@ -28,11 +28,6 @@ import type { IconProps } from "@/types";
 
 export const TRY_FAIR_INITIAL_MAP_ZOOM = 18;
 
-export const FALLBACK_FAIR_IMAGERY =
-  "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/62d86c65d8499800053796c4/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual";
-export const FALLBACK_FAIR_IMAGERY_CENTER: [number, number] = [
-  85.5228, 27.6337,
-];
 export const DEFAULT_FAIR_IMAGERY_CENTER: [number, number] = [
   -13.237922723117881, 8.474166946427818,
 ];
@@ -112,12 +107,12 @@ export const OUTPUT_TYPES: {
   },
   {
     type: TryFairMapOutputType.POLYGON,
-    label: "Polygon",
+    label: "Polygons",
     icon: <PolygonIcon />,
   },
   {
     type: TryFairMapOutputType.CLUSTER,
-    label: "Cluster",
+    label: "Clusters",
     icon: <ClusterIcon />,
   },
 ];
@@ -262,6 +257,7 @@ export const getModelImagery = (
   inputImagery: Record<string, string> = {},
 ): Record<string, string> => {
   const [first, ...others] = model.properties["mlm:input"];
+  if (!imageUri) throw new Error(`Choose imagery for: ${inputLabel(first)}.`);
   const imagery: Record<string, string> = {
     [first.name]: imageUri,
     ...Object.fromEntries(
@@ -347,6 +343,11 @@ export const withinDate = (iso: string | null, preset: DatePreset): boolean => {
   if (!iso) return false;
   const days = preset === "week" ? 7 : preset === "month" ? 30 : 365;
   return new Date(iso).getTime() >= Date.now() - days * DAY_MS;
+};
+
+export const formatGsd = (gsd: number | null): string => {
+  if (gsd == null) return "N/A";
+  return gsd < 1 ? `${Math.round(gsd * 100)} cm` : `${gsd.toFixed(1)} m`;
 };
 
 export const withinResolution = (

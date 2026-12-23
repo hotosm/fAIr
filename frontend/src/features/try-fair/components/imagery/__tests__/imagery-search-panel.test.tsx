@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ComponentProps, ReactNode } from "react";
+import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 
 // jsdom has no layout, so framer-motion's (shared layout) animations never
 // finish here: render motion elements as plain ones.
@@ -25,6 +25,31 @@ vi.mock("framer-motion", () => {
     },
   };
 });
+// Shoelace inputs don't fire their events in jsdom; plain ones stand in.
+vi.mock("@/components/ui/form", () => ({
+  Select: ({ placeholder }: { placeholder?: string }) => (
+    <select aria-label={placeholder} />
+  ),
+  Switch: ({
+    checked,
+    handleSwitchChange,
+    children,
+  }: {
+    checked: boolean;
+    handleSwitchChange: (event: ChangeEvent<HTMLInputElement>) => void;
+    children?: ReactNode;
+  }) => (
+    <label>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        onChange={handleSwitchChange}
+      />
+      {children}
+    </label>
+  ),
+}));
 import { OAMImageryPanel } from "@/features/try-fair/components/imagery/imagery-search-panel";
 import { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
 
@@ -42,6 +67,7 @@ describe("OAMImageryPanel", () => {
       platform: "uav",
       thumbnailUrl: "https://example.com/thumb1.png",
       assetName: "visual",
+      collection: "openaerialmap",
     },
     {
       id: "img-2",
@@ -55,6 +81,7 @@ describe("OAMImageryPanel", () => {
       platform: null,
       thumbnailUrl: null, // No preview
       assetName: "visual",
+      collection: "openaerialmap",
     },
   ];
 
@@ -65,7 +92,7 @@ describe("OAMImageryPanel", () => {
     selectedItem: null,
     onSelect: vi.fn(),
     onClose: vi.fn(),
-    handleApplyOAMItem: vi.fn(),
+    nameFilter: "",
   };
 
   beforeEach(() => {
@@ -94,7 +121,7 @@ describe("OAMImageryPanel", () => {
     expect(screen.getByText("2 images in this area")).toBeInTheDocument();
     expect(screen.getByText("Nairobi High Res")).toBeInTheDocument();
     expect(screen.getByText("Mombasa Survey")).toBeInTheDocument();
-    expect(screen.getByText("HOT Kenya")).toBeInTheDocument();
+    expect(screen.getByText("HOT Kenya · OpenAerialMap")).toBeInTheDocument();
 
     // GSD formatting: 0.25m -> 25 cm, 1.5m -> 1.5 m
     expect(screen.getByText(/25 cm/)).toBeInTheDocument();
@@ -112,26 +139,17 @@ describe("OAMImageryPanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("should disable Use this image button when no image is selected", () => {
-    render(<OAMImageryPanel {...defaultProps} selectedItem={null} />);
-    expect(screen.getByText("Select an image first")).toBeInTheDocument();
-  });
-
-  it("should enable Use this image button and fire handleApplyOAMItem when image is selected", () => {
-    const handleApply = vi.fn();
-    render(
-      <OAMImageryPanel
-        {...defaultProps}
-        selectedItem={mockImages[0]}
-        handleApplyOAMItem={handleApply}
-      />,
+  it("filters the list by the search text and says so when nothing matches", () => {
+    const { rerender } = render(
+      <OAMImageryPanel {...defaultProps} nameFilter="red cross" />,
     );
+    expect(screen.getByText("1 image in this area")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Search by name")).toBeNull();
 
-    expect(screen.queryByText("Select an image first")).not.toBeInTheDocument();
-
-    const button = screen.getByText("Use this image");
-    fireEvent.click(button);
-    expect(handleApply).toHaveBeenCalled();
+    rerender(<OAMImageryPanel {...defaultProps} nameFilter="no such scene" />);
+    expect(
+      screen.getByText("No imagery matches the selected filters."),
+    ).toBeInTheDocument();
   });
 
   it("should trigger onClose when close button is clicked", () => {
@@ -193,5 +211,45 @@ describe("OAMImageryPanel", () => {
         screen.queryByRole("dialog", { name: "Nairobi High Res" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  describe("disaster imagery", () => {
+    const post: OAMImageryItem = {
+      ...mockImages[0],
+      id: "B030",
+      collection: "vantor-opendata",
+      title: "Nepal-Flooding-Aug-2026 - [POST] Vantor WV02 Image B030",
+      phase: "post",
+    };
+
+    it("shows the phase as a badge and leaves it out of the name", () => {
+      render(<OAMImageryPanel {...defaultProps} images={[post]} />);
+      expect(
+        screen.getByRole("button", {
+          name: /^post Nepal-Flooding/,
+          pressed: false,
+        }),
+      ).toHaveTextContent(
+        "postNepal-Flooding-Aug-2026 - Vantor WV02 Image B030",
+      );
+    });
+
+    it("finds NOAA images by their event name", () => {
+      const noaa = {
+        ...mockImages[0],
+        id: "N1",
+        collection: "noaa-emergency-response",
+        title: "Untitled Image",
+        event: "Nashville Tornado",
+      };
+      render(
+        <OAMImageryPanel
+          {...defaultProps}
+          images={[noaa, ...mockImages]}
+          nameFilter="nashville"
+        />,
+      );
+      expect(screen.getByText("1 image in this area")).toBeInTheDocument();
+    });
   });
 });

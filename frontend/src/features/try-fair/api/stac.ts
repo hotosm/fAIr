@@ -1,5 +1,6 @@
 import axios, { CanceledError } from "axios";
 import { BBOX } from "@/types";
+import { isGeoJSONInputParam } from "@/features/try-fair/utils/model-inputs";
 
 // ── STAC types ────────────────────────────────────────────────────────────────
 
@@ -45,7 +46,7 @@ export type ModelOutput = {
 /** Datacube extension Variable Object, as referenced by an MLM output's `variables`. */
 export type CubeVariable = {
   description?: string;
-  values?: (number | string)[];
+  values?: (number | string | boolean)[];
   extent?: [number | null, number | null];
   nodata?: number | string;
 };
@@ -196,7 +197,8 @@ export const getInferenceParams = (
     .flatMap(([k, value]) => {
       const paramKey = k.replace("inference.", "");
       const spec = specs.find((s) => s.key === paramKey);
-      if (!spec) return [];
+      // GeoJSON inputs have their own picker.
+      if (!spec || isGeoJSONInputParam(spec)) return [];
       return [
         {
           key: paramKey,
@@ -254,7 +256,9 @@ export const waitForModel = async (
     } catch (error) {
       if (signal?.aborted || !isModelStarting(error)) throw error;
       if (Date.now() >= deadline) {
-        throw new Error("The model didn’t start in time. Try again later.");
+        throw new Error(
+          "The model took too long to start. Try again in a few minutes.",
+        );
       }
     }
     await pause(intervalMs, signal);

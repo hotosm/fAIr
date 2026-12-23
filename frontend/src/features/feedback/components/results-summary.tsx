@@ -51,6 +51,8 @@ type ResultsSummaryProps = {
   onDownloadValid?: () => void;
   onDownloadInvalid?: () => void;
   disabled?: boolean;
+  /** Shapes on the map can be marked valid or invalid right now. */
+  canMark?: boolean;
   className?: string;
   /**
    * Mobile layout: shows a collapse button in the header and moves
@@ -69,6 +71,7 @@ export const ResultsSummary = ({
   onDownloadValid,
   onDownloadInvalid,
   disabled = false,
+  canMark = false,
   className,
   onCollapse,
 }: ResultsSummaryProps) => {
@@ -134,6 +137,9 @@ export const ResultsSummary = ({
           />
         )}
       </ul>
+      {canMark && detectedCount > 0 && (
+        <p className="text-xs text-grey">{results.markHint}</p>
+      )}
       {/* {onCollapse && provideFeedbackLink} */}
     </section>
   );

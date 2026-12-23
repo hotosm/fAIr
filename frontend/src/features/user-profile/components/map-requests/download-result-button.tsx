@@ -41,7 +41,7 @@ export const DownloadResultButton = ({ className }: { className?: string }) => {
       )}
     >
       <CloudDownloadIcon className="size-3.5 " />
-      Download result
+      Download results
     </SolidButton>
   );
 };

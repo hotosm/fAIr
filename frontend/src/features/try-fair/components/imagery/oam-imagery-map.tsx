@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
+import {
+  Map as MapLibreMap,
+  MapMouseEvent,
+  MapSourceDataEvent,
+} from "maplibre-gl";
 import { MapComponent } from "@/components/map";
 import { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
 import { useImageryModalMap } from "@/features/try-fair/hooks/use-imagery-modal-map";
 import {
   addImageryLayers,
   clearImageryPreview,
+  COVERAGE_SOURCE_ID,
   highlightCell,
   readCellAt,
   showImageryPreview,
   SelectedCell,
 } from "./imagery-modal-map.layers";
-import { SearchIcon } from "@/components/ui/icons";
-import { ToolTip } from "@/components/ui/tooltip";
 import Spinner from "@/components/ui/spinner/spinner";
 
 export type { SelectedCell };
@@ -27,9 +30,6 @@ type Props = {
   onCellSelect: (cell: SelectedCell | null) => void;
   /** Handed the map once ready, e.g. so the dialog can drive fitBounds on search. */
   onMapReady?: (map: MapLibreMap) => void;
-  /** Fired when the map's search button is clicked to toggle location search. */
-  onToggleSearch?: () => void;
-  searchIconTooltipContent: string;
 };
 
 /**
@@ -45,8 +45,6 @@ export const OamImageryMap = ({
   selectedItem,
   onCellSelect,
   onMapReady,
-  onToggleSearch,
-  searchIconTooltipContent,
 }: Props) => {
   const { map, mapContainerRef } = useImageryModalMap();
   const [tilesLoading, setTilesLoading] = useState(true);
@@ -70,14 +68,12 @@ export const OamImageryMap = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
 
-  // Track density tile loading via MapLibre's sourcedata / idle events.
+  // Track the coverage grid's tiles only; the basemap and image preview show up as they load.
   useEffect(() => {
     if (!map) return;
 
-    const handleSourceData = () => {
-      if (typeof map.areTilesLoaded === "function" && !map.areTilesLoaded()) {
-        setTilesLoading(true);
-      }
+    const handleSourceData = (e: MapSourceDataEvent) => {
+      if (e.sourceId === COVERAGE_SOURCE_ID) setTilesLoading(!e.isSourceLoaded);
     };
     const handleIdle = () => {
       setTilesLoading(false);
@@ -118,18 +114,6 @@ export const OamImageryMap = ({
         map={map}
         mapContainerRef={mapContainerRef}
         zoomControls
-        extraControls={
-          <ToolTip content={searchIconTooltipContent}>
-            <button
-              type="button"
-              aria-label="Toggle location search"
-              onClick={onToggleSearch}
-              className="mt-2 bg-white p-2 hover:bg-off-white"
-            >
-              <SearchIcon className="size-5" />
-            </button>
-          </ToolTip>
-        }
       />
 
       {/* Loading overlay for density tiles */}

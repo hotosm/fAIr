@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OamImageryMap } from "@/features/try-fair/components/imagery/oam-imagery-map";
 import {
@@ -10,6 +10,7 @@ import {
 import React from "react";
 
 let mockClickCallback: (e: any) => void;
+let mockSourceDataCallback: (e: any) => void;
 let mockMapInstance: any;
 
 vi.mock("@/features/try-fair/hooks/use-imagery-modal-map", () => ({
@@ -24,6 +25,7 @@ vi.mock("../imagery-modal-map.layers", () => ({
   highlightCell: vi.fn(),
   showImageryPreview: vi.fn(),
   clearImageryPreview: vi.fn(),
+  COVERAGE_SOURCE_ID: "modal-oam-density",
   readCellAt: vi.fn(() => ({
     bbox: [10, 20, 30, 40],
     count: 5,
@@ -53,6 +55,7 @@ describe("OamImageryMap", () => {
     mockMapInstance = {
       on: vi.fn((event: string, cb: any) => {
         if (event === "click") mockClickCallback = cb;
+        if (event === "sourcedata") mockSourceDataCallback = cb;
       }),
       off: vi.fn(),
       areTilesLoaded: vi.fn(() => true),
@@ -73,7 +76,6 @@ describe("OamImageryMap", () => {
         selectedItem={null}
         onCellSelect={mockOnCellSelect}
         onMapReady={mockOnMapReady}
-        searchIconTooltipContent="Toggle location search"
       />,
     );
 
@@ -94,6 +96,42 @@ describe("OamImageryMap", () => {
     });
   });
 
+  it("shows the coverage spinner only while the coverage grid loads", () => {
+    render(
+      <OamImageryMap
+        highlightGeometry={null}
+        selectedItem={null}
+        onCellSelect={vi.fn()}
+      />,
+    );
+    const spinnerText = "Loading imagery coverage…";
+    mockMapInstance.areTilesLoaded.mockReturnValue(false);
+
+    act(() =>
+      mockSourceDataCallback({
+        sourceId: "modal-basemap",
+        isSourceLoaded: false,
+      }),
+    );
+    expect(screen.queryByText(spinnerText)).not.toBeInTheDocument();
+
+    act(() =>
+      mockSourceDataCallback({
+        sourceId: "modal-oam-density",
+        isSourceLoaded: false,
+      }),
+    );
+    expect(screen.getByText(spinnerText)).toBeInTheDocument();
+
+    act(() =>
+      mockSourceDataCallback({
+        sourceId: "modal-oam-density",
+        isSourceLoaded: true,
+      }),
+    );
+    expect(screen.queryByText(spinnerText)).not.toBeInTheDocument();
+  });
+
   it("should highlight cell polygon when highlightGeometry changes", () => {
     const geometry: GeoJSON.Geometry = { type: "Polygon", coordinates: [] };
 
@@ -102,7 +140,6 @@ describe("OamImageryMap", () => {
         highlightGeometry={geometry}
         selectedItem={null}
         onCellSelect={vi.fn()}
-        searchIconTooltipContent="Toggle location search"
       />,
     );
 
@@ -117,7 +154,6 @@ describe("OamImageryMap", () => {
         highlightGeometry={null}
         selectedItem={mockSelectedItem}
         onCellSelect={vi.fn()}
-        searchIconTooltipContent="Toggle location search"
       />,
     );
 
@@ -133,31 +169,23 @@ describe("OamImageryMap", () => {
         highlightGeometry={null}
         selectedItem={null}
         onCellSelect={vi.fn()}
-        searchIconTooltipContent="Toggle location search"
       />,
     );
 
     expect(clearImageryPreview).toHaveBeenCalledWith(mockMapInstance);
   });
 
-  it("should trigger onToggleSearch when search button is clicked", () => {
-    const handleToggleSearch = vi.fn();
-
+  it("has no button that hides the location search", () => {
     render(
       <OamImageryMap
         highlightGeometry={null}
         selectedItem={null}
         onCellSelect={vi.fn()}
-        onToggleSearch={handleToggleSearch}
-        searchIconTooltipContent="Toggle location search"
       />,
     );
 
-    const button = screen.getAllByRole("button", {
-      name: /toggle location search/i,
-    })[0];
-    fireEvent.click(button);
-
-    expect(handleToggleSearch).toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: /toggle location search/i }),
+    ).not.toBeInTheDocument();
   });
 });

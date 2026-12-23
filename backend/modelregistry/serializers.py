@@ -10,9 +10,28 @@ from shared.serializers import TMS_PLACEHOLDERS, StacFacetSerializer
 from .models import BaseModel, Category, LocalModel
 
 
+@extend_schema_field(str)
+class CategoryDefaultModelField(serializers.RelatedField):
+    """An active public sample of the category, by STAC item id (unique only per category)."""
+
+    def to_representation(self, value: BaseModel) -> str:
+        return str(value.stac_item_id)
+
+    def to_internal_value(self, data: str) -> BaseModel:
+        serializer = cast(serializers.Serializer, self.parent)
+        instance = cast(Category | None, serializer.instance)
+        slug = serializer.initial_data.get("slug", instance.slug if instance else None)
+        rows = list(Category.default_model_candidates(slug).filter(stac_item_id=data)[:2])
+        if not rows:
+            raise serializers.ValidationError("Choose an active public sample from this category.")
+        if len(rows) > 1:
+            raise serializers.ValidationError("More than one model in this category has this id.")
+        return rows[0]
+
+
 class CategorySerializer(serializers.ModelSerializer):
-    default_model = serializers.CharField(
-        source="default_model.stac_item_id", read_only=True, default=None
+    default_model = CategoryDefaultModelField(
+        queryset=BaseModel.objects.all(), allow_null=True, required=False
     )
 
     class Meta:

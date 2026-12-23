@@ -15,7 +15,7 @@ import {
   useStacBaseModels,
   useStacLocalModels,
 } from "@/features/try-fair/hooks/use-base-models";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   useGetAPIBaseModelById,
   useGetAPILocalModelById,
@@ -23,6 +23,12 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import { getSelectedModel } from "@/features/try-fair/utils/models";
 import { getInferenceParams } from "@/features/try-fair/api/stac";
+import {
+  DEFAULT_GEOJSON_SOURCE,
+  type GeoJSONSource,
+  isHttpsUrl,
+  isUploadUrl,
+} from "@/features/try-fair/utils/model-inputs";
 import {
   TRY_FAIR_RESOLUTION_ZOOM,
   getModelDefaultResolution,
@@ -35,7 +41,6 @@ const VALID_RESOLUTIONS = Object.values(TryFairResolution) as string[];
 
 /** Default values for all Try fAIr parameters. */
 export const TRY_FAIR_PARAM_DEFAULTS = {
-  model: "dinov3s-buildings",
   output: TryFairMapOutputType.POLYGON,
   resolution: TryFairResolution.MID,
   confidence: 0.7,
@@ -102,6 +107,51 @@ const parseInputImagery = (value: unknown): Record<string, string> | null =>
     ? (value as Record<string, string>)
     : null;
 
+const isOSMTags = (value: unknown) =>
+  value === undefined ||
+  (Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value as object).length > 0 &&
+    Object.values(value as object).every(
+      (values) =>
+        Array.isArray(values) &&
+        values.length > 0 &&
+        values.every((tag) => typeof tag === "string"),
+    ));
+
+export const isGeoJSONSource = (source: unknown): source is GeoJSONSource => {
+  if (!source || typeof source !== "object") return false;
+  const value = source as Record<string, unknown>;
+  switch (value.source) {
+    case "raw-data":
+    case "postpass":
+      return isOSMTags(value.tags);
+    case "map-request":
+      return Number.isInteger(value.id) && typeof value.name === "string";
+    case "link":
+      return typeof value.url === "string" && isHttpsUrl(value.url);
+    case "file":
+      return (
+        typeof value.url === "string" &&
+        typeof value.name === "string" &&
+        isUploadUrl(value.url)
+      );
+    default:
+      return false;
+  }
+};
+
+const parseInputSources = (
+  value: unknown,
+): Record<string, GeoJSONSource> | null =>
+  value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.values(value).every(isGeoJSONSource)
+    ? (value as Record<string, GeoJSONSource>)
+    : null;
+
 /** Values set in Advanced Settings: a zoom, and model parameters by key. */
 export type AdvancedSettings = {
   resolution?: number;
@@ -122,6 +172,7 @@ export type AdvancedSettings = {
  *   imageryType    — selected custom imagery service type
  *   oamItem        — OpenAerialMap item ID; its URL and bbox are hydrated on load
  *   inputImagery   : tile URLs of the model inputs after the first, by input name
+ *   inputSources   : where each GeoJSON input of the model comes from, by parameter key
  *   chooseLocation — boolean indicating whether the change location imagery modal is open
  *   params         — advanced inference parameter overrides
  *   area           : grid centre as lng,lat
@@ -142,6 +193,8 @@ export const useTryFairParams = () => {
       imageryType: parseAsString,
       oamItem: parseAsString,
       inputImagery: parseAsJson<Record<string, string>>(parseInputImagery),
+      inputSources:
+        parseAsJson<Record<string, GeoJSONSource>>(parseInputSources),
       chooseLocation: parseAsBoolean.withDefault(false),
       selectedModelId: parseAsString,
       params: parseAsJson<InferenceParamValues>(parseInferenceParamValues),
@@ -171,25 +224,21 @@ export const useTryFairParams = () => {
   const categories = useGetFeaturesToMap();
   const categoriesPending =
     categories.isPending && categories.errorUpdateCount === 0;
-  const categoryDefault = categories.data?.results.find(
-    (category) => category.slug === TRY_FAIR_PARAM_DEFAULTS.feature,
-  )?.default_model;
-  const defaultModelId = categoriesPending
-    ? null
-    : categoryDefault && models.some((model) => model.id === categoryDefault)
-      ? categoryDefault
-      : TRY_FAIR_PARAM_DEFAULTS.model;
+  const categoryDefault = (slug: string) => {
+    const id = categories.data?.results.find(
+      (category) => category.slug === slug,
+    )?.default_model;
+    return !categoriesPending && id && models.some((model) => model.id === id)
+      ? id
+      : null;
+  };
+  const defaultModelId = categoryDefault(TRY_FAIR_PARAM_DEFAULTS.feature);
   const modelId = params.model ?? defaultModelId;
 
   const pinnedModel = getSelectedModel(models, modelId);
-  // Advanced selections can be absent from the pinned Samples catalogue.
-  // Resolve the URL's model independently without changing the sample list.
+  // The link's model can be absent from the samples.
   const needsSelectedModel =
-    mappingMode === "advanced" &&
-    !stacBaseLoading &&
-    !stacLocalLoading &&
-    !pinnedModel &&
-    Boolean(modelId);
+    !stacBaseLoading && !stacLocalLoading && !pinnedModel && Boolean(modelId);
   const baseLookup = useGetAPIBaseModelById(modelId, needsSelectedModel);
   // Local-model STAC items lack fair:category; their API rows carry it.
   const localLookup = useGetAPILocalModelById(
@@ -217,11 +266,15 @@ export const useTryFairParams = () => {
     return lookedUp && linkedModels.length === 0 ? "not-found" : null;
   };
   const selectedModel =
-    mappingMode === "advanced"
-      ? (pinnedModel ??
-        linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
-        null)
-      : (pinnedModel ?? getSelectedModel(models, defaultModelId));
+    pinnedModel ??
+    linkedModels.find((model) => model.stac_item_id === modelId)?.stac ??
+    (mappingMode === "basic" && linkedModelProblem() === "not-found"
+      ? getSelectedModel(
+          models,
+          categoryDefault(params.feature ?? TRY_FAIR_PARAM_DEFAULTS.feature) ??
+            defaultModelId,
+        )
+      : null);
   const feature =
     params.feature ??
     linkedModels.find((model) => model.stac_item_id === selectedModel?.id)
@@ -331,9 +384,9 @@ export const useTryFairParams = () => {
       mappingMode,
     },
     modelId,
-    selectedModelId:
-      params.selectedModelId ??
-      (mappingMode === "advanced" ? params.model : null),
+    /** The link names no model, so the page shows the default sample. */
+    isDefaultModel: !params.model,
+    selectedModelId: params.selectedModelId ?? params.model,
     selectedModel,
     inferenceParams,
     outputType,
@@ -346,6 +399,7 @@ export const useTryFairParams = () => {
     imageryTileServiceType,
     oamItemId: params.oamItem,
     inputImagery: params.inputImagery ?? {},
+    inputSources: params.inputSources ?? {},
     chooseLocation: params.chooseLocation,
     parameterOverrides: params.params ?? {},
 
@@ -376,6 +430,15 @@ export const useTryFairParams = () => {
       setParams((current) => ({
         inputImagery: { ...(current.inputImagery ?? {}), [name]: url },
       })),
+    setInputSource: (key: string, source: GeoJSONSource) =>
+      setParams((current) => {
+        const { [key]: _previous, ...others } = current.inputSources ?? {};
+        const next =
+          JSON.stringify(source) === JSON.stringify(DEFAULT_GEOJSON_SOURCE)
+            ? others
+            : { ...others, [key]: source };
+        return { inputSources: Object.keys(next).length > 0 ? next : null };
+      }),
     setChooseLocation: (show: boolean) =>
       setParams({ chooseLocation: show ? true : null }),
     setImagery: ({
@@ -421,4 +484,25 @@ export const useTryFairParams = () => {
       categories.errorUpdateCount > 0 && categories.data === undefined,
     resetParameters,
   };
+};
+
+/** Writes the default sample into the link, so a copied link keeps showing it. */
+export const useDefaultSampleInLink = ({
+  isDefaultModel,
+  mode,
+  loading,
+  sampleId,
+  setModelId,
+}: {
+  isDefaultModel: boolean;
+  mode: ModelType;
+  loading: boolean;
+  sampleId: string | null;
+  setModelId: (id: string) => void;
+}) => {
+  const id =
+    isDefaultModel && mode === ModelType.DEMO && !loading ? sampleId : null;
+  useEffect(() => {
+    if (id) setModelId(id);
+  }, [id, setModelId]);
 };

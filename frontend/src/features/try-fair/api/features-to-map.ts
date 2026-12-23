@@ -1,6 +1,7 @@
 import { API_ENDPOINTS, apiClient } from "@/services";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import {
+  APIBaseModelItem,
   APIBaseModelsResponse,
   FeaturesToMapResponse,
 } from "@/features/try-fair/types/data-types";
@@ -101,6 +102,28 @@ export const useGetAllAPILocalModels = (category: string, enabled = true) => {
     enabled: enabled && Boolean(category),
   });
 };
+
+export const usePinnedModelStats = () =>
+  useQuery({
+    queryKey: ["pinned-model-stats"],
+    queryFn: async () => {
+      const responses = await Promise.all(
+        [
+          API_ENDPOINTS.GET_PINNED_API_BASE_MODELS,
+          API_ENDPOINTS.GET_PINNED_API_LOCAL_MODELS,
+        ].map((endpoint) =>
+          apiClient.get<{ results: Omit<APIBaseModelItem, "stac">[] }>(
+            endpoint,
+          ),
+        ),
+      );
+      return new Map(
+        responses
+          .flatMap((response) => response.data.results)
+          .map((model) => [model.stac_item_id, model]),
+      );
+    },
+  });
 
 const getAPIModelsAt = async (
   endpoint: string,

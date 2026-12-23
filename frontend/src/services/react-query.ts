@@ -1,9 +1,13 @@
+import { isAxiosError } from "axios";
 import { DefaultOptions, UseMutationOptions } from "@tanstack/react-query";
 
 export const queryConfig = {
   queries: {
     refetchOnWindowFocus: false,
-    retry: false,
+    // One retry for a passing blip; a client error or throttling won't change on retry.
+    retry: (failureCount, error) =>
+      failureCount < 1 &&
+      !(isAxiosError(error) && (error.response?.status ?? 500) < 500),
     staleTime: 1000 * 60,
   },
 } satisfies DefaultOptions;

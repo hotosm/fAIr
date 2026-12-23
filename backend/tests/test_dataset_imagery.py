@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import mercantile
 import pytest
 from django.conf import settings
 from django.contrib.gis.geos import Polygon
@@ -14,6 +15,16 @@ from datasets.tasks import _download_chips, _materialize_dataset_assets, build_d
 
 POST_TMS = "https://tiles.example/post/{z}/{x}/{y}.png"
 PRE_TMS = "https://tiles.example/pre/{z}/{x}/{y}.png"
+_AOI_BOUNDS = (85.5, 27.6, 85.51, 27.61)
+
+
+@pytest.fixture(autouse=True)
+def _chips_cover_the_aoi():
+    # The chips here are stand-in paths, so each one is given the AOI's bounds.
+    with patch(
+        "datasets.tasks.chip_bounds", side_effect=lambda chips: {c: _AOI_BOUNDS for c in chips}
+    ):
+        yield
 
 
 @pytest.fixture
@@ -143,8 +154,12 @@ def _materialize(dataset: Dataset):
     return built
 
 
-def _downloads(files_by_url: dict[str, list[str]]):
-    return lambda url, *args: {name: Path(name) for name in files_by_url[url]}
+def _downloads(extra_by_url: dict[str, list[str]]):
+    def download(url, _zoom, _tile_size, tiles, _local_dir):
+        names = [f"OAM-{t.x}-{t.y}-{t.z}.tif" for t in tiles] + extra_by_url[url]
+        return {name: Path(name) for name in names}, set()
+
+    return download
 
 
 _BUILDING = {
@@ -158,10 +173,10 @@ _BUILDING = {
 
 
 @patch("datasets.tasks.UPath", side_effect=lambda uri: MagicMock(name=uri))
-@patch("geomltoolkits.downloader.osm.download_osm_data", AsyncMock(return_value={"features": [_BUILDING]}))
+@patch("datasets.tasks._fetch_osm_features", MagicMock(return_value=[_BUILDING]))
 def test_materialize_keeps_the_tiles_every_input_has(mock_upath, user, aoi):
     dataset = _dataset(user, aoi)
-    files = {POST_TMS: ["OAM-1-2-19.tif", "OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-2-19.tif", "OAM-1-4-19.tif"]}
+    files = {POST_TMS: ["OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-4-19.tif"]}
     with (
         patch("datasets.tasks._download_chips", side_effect=_downloads(files)) as download,
         patch("datasets.tasks.upload_chips") as upload,
@@ -171,20 +186,22 @@ def test_materialize_keeps_the_tiles_every_input_has(mock_upath, user, aoi):
     assert {call.args[0] for call in download.call_args_list} == {POST_TMS, PRE_TMS}
     first_call, second_call = download.call_args_list
     assert first_call.args[1:4] == second_call.args[1:4]
-    assert [call.args[1] for call in upload.call_args_list] == [{"OAM-1-2-19.tif"}, {"OAM-1-2-19.tif"}]
+    requested = {f"OAM-{t.x}-{t.y}-{t.z}.tif" for t in first_call.args[3]}
+    assert [call.args[1] for call in upload.call_args_list] == [requested, requested]
     assert set(chips_hrefs) == {"post", "pre"}
     assert "datasets/pokhara-damage/chips-pre" in chips_hrefs["pre"]
 
 
 @patch("datasets.tasks.UPath", MagicMock())
-@patch("geomltoolkits.downloader.osm.download_osm_data", AsyncMock(return_value={"features": []}))
-def test_materialize_fails_when_no_tile_has_every_input(user, aoi):
+@patch("datasets.tasks._fetch_osm_features", MagicMock(return_value=[_BUILDING]))
+def test_materialize_fails_when_an_input_misses_a_label_tile(user, aoi):
     dataset = _dataset(user, aoi)
-    files = {POST_TMS: ["OAM-1-2-19.tif"], PRE_TMS: ["OAM-1-3-19.tif"]}
+    files = [({"OAM-1-2-19.tif": Path("a")}, set()), ({"OAM-1-3-19.tif": Path("b")}, set())]
     with (
-        patch("datasets.tasks._download_chips", side_effect=_downloads(files)),
+        patch("datasets.tasks._download_chips", side_effect=files),
+        patch("datasets.tasks._outside_imagery", return_value=set()),
         patch("datasets.tasks.upload_chips"),
-        pytest.raises(RuntimeError, match="no tile has imagery for every input"),
+        pytest.raises(RuntimeError, match="tiles with labels failed to download from post"),
     ):
         _materialize(dataset)
 
@@ -242,6 +259,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
             bbox=[0, 0, 1, 1],
             label_properties=["building"],
             label_classes=[{"name": "building", "classes": ["yes"]}],
+            labels_outside_imagery=2,
         ),
         {"labels_parquet": Path("/tmp/b/labels.parquet")},
     )
@@ -265,6 +283,8 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
     assert params.label_classes == [{"name": "building", "classes": ["yes"]}]
     assert params.license_id == "ODbL-1.0"
     assert params.bundle_hrefs == {"labels_parquet": "/tmp/b/labels.parquet"}
+    assert (params.neighbour_rings, params.negative_sample_percent) == (1, 10)
+    assert params.labels_outside_imagery == 2
 
 
 @patch("datasets.tasks._materialize_dataset_assets", side_effect=RuntimeError("no tile has every input"))
@@ -288,12 +308,12 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
 
 
 @patch("datasets.tasks.UPath", MagicMock())
-@patch("geomltoolkits.downloader.osm.download_osm_data", AsyncMock(return_value={"features": [_BUILDING]}))
+@patch("datasets.tasks._fetch_osm_features", MagicMock(return_value=[_BUILDING]))
 def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
     dataset = _dataset(user, aoi)
-    files = {POST_TMS: ["OAM-1-2-19.tif", "OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-2-19.tif", "OAM-1-4-19.tif"]}
+    files = {POST_TMS: ["OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-4-19.tif"]}
     with (
-        patch("datasets.tasks._download_chips", side_effect=_downloads(files)),
+        patch("datasets.tasks._download_chips", side_effect=_downloads(files)) as download,
         patch("datasets.tasks.upload_chips"),
         patch("datasets.tasks.write_bundle", return_value={}) as write,
     ):
@@ -312,10 +332,8 @@ def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
 
     chips_by_input = write.call_args.args[0]
     assert sorted(chips_by_input) == ["post", "pre"]
-    assert {name: list(chips) for name, chips in chips_by_input.items()} == {
-        "post": ["OAM-1-2-19"],
-        "pre": ["OAM-1-2-19"],
-    }
+    requested = {f"OAM-{t.x}-{t.y}-{t.z}" for t in download.call_args.args[3]}
+    assert {name: set(chips) for name, chips in chips_by_input.items()} == {"post": requested, "pre": requested}
 
 
 def _chip(directory: Path, size: int) -> None:
@@ -329,14 +347,14 @@ def _chip(directory: Path, size: int) -> None:
     profile = {"driver": "GTiff", "width": size, "height": size, "count": 3, "dtype": "uint8"}
     profile |= {"crs": "EPSG:4326", "transform": transform}
     with rasterio.open(directory / "OAM-1-2-19.tif", "w", **profile) as chip:
-        chip.write(np.zeros((3, size, size), dtype="uint8"))
+        chip.write(np.full((3, size, size), 120, dtype="uint8"))
 
 
 def _download(tms: str, tile_size: int | None, chip_size: int, tmp_path: Path) -> tuple[dict, AsyncMock]:
     _chip(tmp_path / "chips", chip_size)
     download = AsyncMock(return_value=str(tmp_path / "chips"))
     with patch("geomltoolkits.downloader.tms.download_tiles", download):
-        files = _download_chips(tms, 19, tile_size, "{}", tmp_path)
+        files, _ = _download_chips(tms, 19, tile_size, {mercantile.Tile(1, 2, 19)}, tmp_path)
     return files, download
 
 
@@ -364,7 +382,7 @@ def test_a_chip_of_another_size_fails_the_download(tmp_path):
 def test_an_imagery_url_that_sets_tilesize_is_refused(tmp_path):
     size = settings.TILE_SIZE_MIN
     with pytest.raises(ValueError, match="already sets tilesize"):
-        _download_chips(f"{POST_TMS}?tilesize={size}", 19, size, "{}", tmp_path)
+        _download_chips(f"{POST_TMS}?tilesize={size}", 19, size, {mercantile.Tile(1, 2, 19)}, tmp_path)
 
 
 @pytest.mark.parametrize(("sent", "queued"), [({}, None), ({"tile_size": settings.TILE_SIZE_MIN}, settings.TILE_SIZE_MIN)])

@@ -17,6 +17,7 @@ import {
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
+import { useTourStore } from "@/features/try-fair/utils/tour-store";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 
@@ -31,8 +32,14 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
 vi.mock("@/features/try-fair/hooks/use-imagery-country", () => ({
   useImageryCountry: () => null,
 }));
+vi.mock("@/app/providers/auth-provider", () => ({
+  useAuth: () => ({ isAuthenticated: false }),
+}));
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetFeaturesToMap: () => ({ data: { results: [] } }),
+  useGetAPIBaseModelById: () => ({ data: undefined }),
+  useGetAPILocalModelById: () => ({ data: undefined }),
+  usePinnedModelStats: () => ({ data: undefined }),
 }));
 vi.mock(
   "@/features/try-fair/components/model-picker/imagery-preview-card",
@@ -170,8 +177,8 @@ describe("Recent imagery", () => {
       screen.getByRole("button", { name: TAB_CHOOSE }),
     ];
     expect(customTabs.map((tab) => tab.textContent)).toEqual([
-      TAB_SAMPLES,
-      TAB_CHOOSE,
+      "Try samples",
+      "Setup",
     ]);
     expect(screen.getByText("Imagery preview")).toBeInTheDocument();
     customView.unmount();
@@ -182,7 +189,33 @@ describe("Recent imagery", () => {
       selectedImagery: null,
     });
     render(<Picker />);
-    expect(screen.getByText("No samples available")).toBeInTheDocument();
+    expect(screen.getByText("Samples are unavailable")).toBeInTheDocument();
+  });
+
+  it("offers recent imagery in Setup before any imagery is chosen", () => {
+    tryFairParams.mode = ModelType.DEMO;
+    useStartMappingStore.setState({
+      currentModelType: ModelType.DEMO,
+      selectedImagery: null,
+    });
+    const onApplyRecentImagery = vi.fn();
+    render(
+      <ModelPickerContent
+        selectedModel={sample}
+        models={[sample]}
+        onSelect={vi.fn()}
+        recentImageries={[entry]}
+        onApplyRecentImagery={onApplyRecentImagery}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: TAB_CHOOSE }));
+    expect(screen.getByText(/Choose imagery to map/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recent" }));
+    fireEvent.click(screen.getByRole("button", { name: /Test imagery/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onApplyRecentImagery).toHaveBeenCalledWith(entry);
   });
 
   it("replaces an unapplied recent choice with the newer browser selection", () => {
@@ -292,6 +325,26 @@ describe("Recent imagery", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("moves the Setup tour on when Apply is selected", () => {
+    localStorage.setItem("fair:skip-sample-switch-warning", "true");
+    useTourStore.setState({ welcomed: true, step: 2, path: "setup" });
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        models={[]}
+        onSelect={vi.fn()}
+        stagedImagery={{
+          ...entry.selection,
+          tileUrl: "https://example.com/new/{z}/{x}/{y}.png",
+        }}
+        onApplyStagedImagery={vi.fn()}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(useTourStore.getState().step).toBe(3);
+  });
+
   it("labels the back button with its destination and returns to the preview", () => {
     render(<Picker />);
     fireEvent.click(screen.getByRole("button", { name: "Recent" }));
@@ -353,7 +406,10 @@ describe("Recent imagery", () => {
 });
 
 describe("Sample switching", () => {
-  function renderSamples(selectedModel: BaseModelStacItem | null = sample) {
+  function renderSamples(
+    selectedModel: BaseModelStacItem | null = sample,
+    { hasProgress = true } = {},
+  ) {
     tryFairParams.mode = ModelType.DEMO;
     useStartMappingStore.setState({
       currentModelType: ModelType.DEMO,
@@ -368,6 +424,7 @@ describe("Sample switching", () => {
         onSelect={onSelect}
         onClose={onClose}
         onClearRecentImageries={vi.fn()}
+        hasProgress={hasProgress}
       />,
     );
     return { ...view, onSelect, onClose };
@@ -400,13 +457,14 @@ describe("Sample switching", () => {
     expect(card).not.toHaveTextContent("Imagery Co");
   });
 
-  it("hides Apply only on Samples and ignores the current sample", () => {
-    const { onSelect } = renderSamples();
+  it("hides Apply only on Samples and closes on the current sample without reapplying it", () => {
+    const { onSelect, onClose } = renderSamples();
     expect(
       screen.queryByRole("button", { name: "Apply" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Sample one/ }));
     expect(onSelect).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: TAB_CHOOSE }));
     expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();
@@ -449,6 +507,13 @@ describe("Sample switching", () => {
     const second = renderSamples();
     fireEvent.click(screen.getByRole("button", { name: /Sample two/ }));
     expect(second.onSelect).toHaveBeenCalledWith(otherSample);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("switches without warning when there are no predictions to clear", () => {
+    const { onSelect } = renderSamples(sample, { hasProgress: false });
+    fireEvent.click(screen.getByRole("button", { name: /Sample two/ }));
+    expect(onSelect).toHaveBeenCalledWith(otherSample);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

@@ -18,6 +18,8 @@ type InputProps = {
   type?: INPUT_TYPES;
   showBorder?: boolean;
   label?: string;
+  /** An accessible name for an input without a visible label. */
+  ariaLabel?: string;
   size?: SHOELACE_SIZES;
   helpText?: string;
   labelWithTooltip?: boolean;
@@ -47,6 +49,7 @@ const Input: React.FC<InputProps> = ({
   type = INPUT_TYPES.TEXT,
   showBorder = false,
   label,
+  ariaLabel,
   size,
   helpText,
   labelWithTooltip = false,
@@ -87,14 +90,14 @@ const Input: React.FC<InputProps> = ({
       }}
       // @ts-expect-error bad type definition
       value={value}
-      className={`${className} ${styles.customInput} ${disableOutline && styles.disableOutline} ${showBorder && styles.showBorder} ${isValid === false ? styles.invalidInput : ""}`}
+      className={`${className} ${styles.customInput} ${disableOutline && styles.disableOutline} ${showBorder && styles.showBorder} ${isValid === false ? styles.invalidInput : ""} ${!label && ariaLabel ? styles.hiddenLabel : ""}`}
       placeholder={placeholder}
       clearable={clearable}
       disabled={disabled}
       type={type}
       // @ts-expect-error bad type definition
       ref={inputRef}
-      label={label}
+      label={label || ariaLabel}
       // @ts-expect-error bad type definition
       size={
         size ? size : isMobile ? SHOELACE_SIZES.MEDIUM : SHOELACE_SIZES.LARGE

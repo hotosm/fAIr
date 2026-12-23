@@ -184,8 +184,18 @@ the base model. Try fAIr reads local models from STAC, so pinned ones built on t
 stay listed. The request returns `409` while the model is registering.
 
 Retiring leaves the inference service deployed, so try-now keeps working for local models
-built on the model. `reconcile_knative` stops re-applying the service, and a run with
-`--prune` releases it, after which try-now fails for those local models.
+built on the model. `reconcile_knative` skips retired models, so it does not re-apply the
+service. To release the service of a retired model:
+
+```bash
+curl -X POST https://<host>/api/v1/base-models/<id>/release-service/ \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+Try-now then fails for the local models built on the model. The response gives `released`
+and `local_model_count`, the number of those local models. `released` is `false` when the
+model doesn't have a service to release, as on a stack without a Kubernetes cluster. The
+request returns `409` unless the model is retired.
 
 ## Remove a model
 

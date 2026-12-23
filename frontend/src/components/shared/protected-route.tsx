@@ -58,7 +58,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
               </p>
             </div>
           </div>
-          <Button onClick={handleLogin} className="max-w-[300px]">
+          <Button
+            onClick={handleLogin}
+            className="max-w-[300px]"
+            capitalize={false}
+          >
             {SHARED_CONTENT.protectedPage.ctaButton}
           </Button>
         </section>

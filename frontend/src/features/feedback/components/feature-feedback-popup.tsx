@@ -55,6 +55,9 @@ export const FeatureFeedbackPopup = ({
         aria-busy={isPending}
         className="relative flex items-center gap-1.5 rounded-lg bg-white p-1.5 shadow-lg"
       >
+        <span aria-hidden className="pl-1 pr-0.5 text-xs text-dark">
+          Correct?
+        </span>
         {withTooltip(
           "Mark as valid",
           <button
