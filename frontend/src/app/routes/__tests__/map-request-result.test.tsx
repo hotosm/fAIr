@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TryFairMapOutputType } from "@/enums";
 import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-requests/result-filters";
 import type { FeatureFeedbackState } from "@/features/feedback";
@@ -16,7 +17,10 @@ vi.mock("@/utils/geo/geo-utils", async (importOriginal) => ({
 const showSuccessToast = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ isAuthenticated: true }));
 vi.mock("@/app/providers/auth-provider", () => ({
-  useAuth: () => ({ isAuthenticated: auth.isAuthenticated }),
+  useAuth: () => ({
+    isAuthenticated: auth.isAuthenticated,
+    user: { osm_id: 7 },
+  }),
 }));
 vi.mock("@/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils")>()),
@@ -26,16 +30,43 @@ vi.mock("@/utils", async (importOriginal) => ({
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({ mappingMode: mappingMode.value }),
 }));
+const mapProps = vi.hoisted(() => ({ canMark: false }));
+const stacItem = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
-  useStacModelItem: () => ({ data: undefined }),
+  useStacModelItem: () => ({ data: stacItem.value }),
 }));
 vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
   () => ({
-    MapRequestResultMap: () => null,
+    MapRequestResultMap: (props: { canMark: boolean }) => {
+      mapProps.canMark = props.canMark;
+      return null;
+    },
     useResultFeatures: () => ({ data: results.value }),
+    useShownResultFeatures: () => results.value ?? null,
+    resultFitBox: () => [0, 0, 1, 1],
   }),
 );
+const prediction = vi.hoisted(() => ({ value: undefined as unknown }));
+vi.mock("@/features/user-profile/hooks/use-predictions", () => ({
+  useGetSinglePrediction: () => ({
+    data: prediction.value,
+    isPending: false,
+    isError: false,
+  }),
+}));
+vi.mock("@/features/try-fair/hooks/use-oam-item", () => ({
+  useOAMItem: () => ({ item: null }),
+}));
+const feedbackContexts = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/features/feedback", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/feedback")>()),
+  useFeatureFeedback: (_: unknown, context: unknown) => {
+    feedbackContexts.push(context);
+    const none = { type: "FeatureCollection", features: [] };
+    return { validFeatures: none, invalidFeatures: none, selectedIds: [] };
+  },
+}));
 const lookups = vi.hoisted(() => ({
   base: vi.fn(() => ({
     data: { results: [{ stac_item_id: "trees-base", name: "Trees" }] },
@@ -65,7 +96,8 @@ vi.mock(
   }),
 );
 
-const { ResultInfoCard } = await import("@/app/routes/map-request-result");
+const { ResultInfoCard, MapRequestResultPage } =
+  await import("@/app/routes/map-request-result");
 
 const renderCard = (imageryLink = "") =>
   render(
@@ -93,6 +125,10 @@ afterEach(() => {
   mappingMode.value = "advanced";
   auth.isAuthenticated = true;
   results.value = undefined;
+  stacItem.value = undefined;
+  prediction.value = undefined;
+  feedbackContexts.length = 0;
+  mapProps.canMark = false;
 });
 
 describe("ResultInfoCard model", () => {
@@ -197,5 +233,49 @@ describe("ResultInfoCard results", () => {
       }),
     );
     expect(geoJSONDowloader).toHaveBeenCalledWith(valid, "prediction-94-valid");
+  });
+});
+
+describe("MapRequestResultPage marking", () => {
+  it("lets a signed-in user mark a building damage result", () => {
+    results.value = { type: "FeatureCollection", features: [] };
+    stacItem.value = {
+      id: "damage-local",
+      properties: {
+        "fair:category": "building-damage",
+        keywords: [],
+        "mlm:input": [],
+        "mlm:output": [
+          {
+            name: "damage",
+            variables: ["damage_class"],
+            "classification:classes": [
+              { name: "destroyed", value: 3, color_hint: "e53935" },
+            ],
+          },
+        ],
+        "cube:variables": { damage_class: { values: [3] } },
+      },
+    };
+    prediction.value = {
+      id: 134,
+      local_model_stac_id: "damage-local",
+      assets: { geojson: "https://example.com/result.geojson" },
+      bbox: [0, 0, 1, 1],
+      zoom: 18,
+    };
+    render(
+      <MemoryRouter initialEntries={["/map-requests/134"]}>
+        <Routes>
+          <Route path="/map-requests/:id" element={<MapRequestResultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(feedbackContexts[feedbackContexts.length - 1]).toMatchObject({
+      stacId: "damage-local",
+      predictionId: 134,
+      classProperty: "damage_class",
+    });
+    expect(mapProps.canMark).toBe(true);
   });
 });

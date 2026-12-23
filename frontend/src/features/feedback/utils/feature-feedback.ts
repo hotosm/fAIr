@@ -43,7 +43,11 @@ export const buildFeedbackOverlay = (
         {
           type: "Feature",
           geometry: feature.geometry,
-          properties: { status, selected: selectedIds.includes(id) },
+          properties: {
+            ...feature.properties,
+            status,
+            selected: selectedIds.includes(id),
+          },
         },
       ];
     }),

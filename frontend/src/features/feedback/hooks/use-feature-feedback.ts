@@ -34,6 +34,8 @@ export type FeatureFeedbackContext = {
   config?: FeedbackConfig;
   /** Set for a map request: its marks are kept apart from try-now's. */
   predictionId?: number;
+  /** The property predicted classes are read from; each mark keeps its value. */
+  classProperty?: string;
 };
 
 const VERDICT_TO_ACTION = {
@@ -53,6 +55,18 @@ const markConfig = (context: FeatureFeedbackContext) =>
   context.predictionId === undefined
     ? context.config
     : { ...context.config, prediction_id: context.predictionId };
+
+const featureConfig = (
+  context: FeatureFeedbackContext,
+  feature: GeoJSON.Feature | undefined,
+) =>
+  context.classProperty === undefined
+    ? markConfig(context)
+    : {
+        ...markConfig(context),
+        [context.classProperty]:
+          feature?.properties?.[context.classProperty] ?? null,
+      };
 
 /**
  * 👍/👎 marks on predicted features.
@@ -168,7 +182,7 @@ export const useFeatureFeedback = (
           stacId: context.stacId,
           geometry,
           action: VERDICT_TO_ACTION[next],
-          config: markConfig(context),
+          config: featureConfig(context, predictions?.features[id]),
         });
       }
       // Wait for the refreshed list so the mark doesn't flicker back.
@@ -188,32 +202,50 @@ export const useFeatureFeedback = (
     if (!context || saving) return;
 
     const pending = selectedIds.filter((id) => verdicts[id] !== verdict);
-    const ids = pending.flatMap(
-      (id) => recordByFeature.get(id)?.properties.id ?? [],
-    );
-    const geometries = pending
-      .filter((id) => !recordByFeature.has(id))
-      .flatMap((id) => predictions?.features[id]?.geometry ?? []);
-    if (ids.length + geometries.length === 0) return;
+    // A bulk request has one config, so new marks are sent per shown class.
+    const batches = new Map<
+      string,
+      { config?: FeedbackConfig; ids: number[]; geometries: GeoJSON.Geometry[] }
+    >();
+    const batchFor = (config?: FeedbackConfig) => {
+      const key = JSON.stringify(config ?? {});
+      if (!batches.has(key))
+        batches.set(key, { config, ids: [], geometries: [] });
+      return batches.get(key)!;
+    };
+    for (const id of pending) {
+      const recordId = recordByFeature.get(id)?.properties.id;
+      const feature = predictions?.features[id];
+      if (recordId !== undefined)
+        batchFor(markConfig(context)).ids.push(recordId);
+      else if (feature?.geometry) {
+        batchFor(featureConfig(context, feature)).geometries.push(
+          feature.geometry,
+        );
+      }
+    }
+    if (batches.size === 0) return;
     setSaving({ ids: pending, verdict });
 
     try {
-      for (
-        let start = 0;
-        start < ids.length + geometries.length;
-        start += BULK_MAX_MARKS
-      ) {
-        const end = start + BULK_MAX_MARKS;
-        await bulkFeedback({
-          stacId: context.stacId,
-          action: VERDICT_TO_ACTION[verdict],
-          config: markConfig(context),
-          ids: ids.slice(start, end),
-          geometries: geometries.slice(
-            Math.max(0, start - ids.length),
-            Math.max(0, end - ids.length),
-          ),
-        });
+      for (const { config, ids, geometries } of batches.values()) {
+        for (
+          let start = 0;
+          start < ids.length + geometries.length;
+          start += BULK_MAX_MARKS
+        ) {
+          const end = start + BULK_MAX_MARKS;
+          await bulkFeedback({
+            stacId: context.stacId,
+            action: VERDICT_TO_ACTION[verdict],
+            config,
+            ids: ids.slice(start, end),
+            geometries: geometries.slice(
+              Math.max(0, start - ids.length),
+              Math.max(0, end - ids.length),
+            ),
+          });
+        }
       }
       setSelectedIds([]);
     } catch (error) {

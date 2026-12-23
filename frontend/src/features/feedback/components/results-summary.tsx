@@ -59,6 +59,9 @@ type ResultsSummaryProps = {
    * "Provide Feedback" to the bottom of the card.
    */
   onCollapse?: () => void;
+  /** Swatches follow the map's marks over colour-coded classes: strong outline, grey. */
+  classColored?: boolean;
+  pointOutput?: boolean;
 };
 
 /** Summary of a prediction run with per-category downloads and a feedback entry point. */
@@ -74,6 +77,8 @@ export const ResultsSummary = ({
   onClear,
   className,
   onCollapse,
+  classColored = false,
+  pointOutput = false,
 }: ResultsSummaryProps) => {
   const { results } = FEEDBACK_CONTENT;
 
@@ -130,7 +135,11 @@ export const ResultsSummary = ({
       <ul className="flex flex-col gap-3 p-3 rounded-lg border border-gray-border bg-gray-white">
         <ResultRow
           label={results.detected(detectedCount)}
-          swatchClassName="bg-[#A243DC33] border-[#A243DC]"
+          swatchClassName={
+            pointOutput
+              ? "rounded-full bg-[#A147D8] border-white"
+              : "bg-[#A243DC33] border-[#A243DC]"
+          }
           onDownload={onDownloadDetected}
           disabled={disabled || detectedCount === 0}
         />
@@ -138,7 +147,11 @@ export const ResultsSummary = ({
         {validCount > 0 && (
           <ResultRow
             label={results.valid(validCount)}
-            swatchClassName="bg-[#23C16B33] border-[#23C16B]"
+            swatchClassName={
+              classColored
+                ? "bg-white border-2 border-dark"
+                : "bg-[#23C16B33] border-[#23C16B]"
+            }
             onDownload={onDownloadValid}
             disabled={disabled}
           />
@@ -146,7 +159,11 @@ export const ResultsSummary = ({
         {invalidCount > 0 && (
           <ResultRow
             label={results.invalid(invalidCount)}
-            swatchClassName="bg-[#D63F4033] border-[#D63F40]"
+            swatchClassName={
+              classColored
+                ? "bg-[#A6A6A6B3] border-[#A6A6A6]"
+                : "bg-[#D63F4033] border-[#D63F40]"
+            }
             onDownload={onDownloadInvalid}
             disabled={disabled}
           />

@@ -43,6 +43,14 @@ vi.mock(
   }),
 );
 
+const overlayProps: { map: unknown; enabled: boolean }[] = [];
+vi.mock("@/features/feedback", () => ({
+  FeatureFeedbackOverlay: (props: { map: unknown; enabled: boolean }) => {
+    overlayProps.push(props);
+    return null;
+  },
+}));
+
 const mainMap = {
   getCenter: () => ({ lng: 85.37, lat: 28.26 }),
   getZoom: () => 18,
@@ -67,6 +75,7 @@ describe("TryFairSwipe", () => {
   beforeEach(() => {
     createdMaps.length = 0;
     layerMapProps.length = 0;
+    overlayProps.length = 0;
   });
 
   afterEach(() => cleanup());
@@ -207,5 +216,35 @@ describe("TryFairSwipe", () => {
 
     expect(screen.getByText("Pre").style.left).toBe("332px");
     expect(screen.getByText("Post").style.top).toBe("20px");
+  });
+});
+
+describe("TryFairSwipe marks", () => {
+  afterEach(() => cleanup());
+
+  it("draws the marks on the pre map once it loads", () => {
+    createdMaps.length = 0;
+    overlayProps.length = 0;
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://tiles.example.com/{z}/{x}/{y}.png"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        feedback={{} as never}
+        canMark
+      />,
+    );
+    act(() => createdMaps[0].handlers.load());
+    const last = overlayProps[overlayProps.length - 1];
+    expect(last.map).toBe(createdMaps[0]);
+    expect(last.enabled).toBe(true);
+  });
+
+  it("draws no marks without feedback", () => {
+    overlayProps.length = 0;
+    renderSwipe("https://tiles.example.com/{z}/{x}/{y}.png");
+    expect(overlayProps).toHaveLength(0);
   });
 });

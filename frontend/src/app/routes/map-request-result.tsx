@@ -6,7 +6,6 @@ import {
   type FeatureFeedbackContext,
   type FeatureFeedbackState,
 } from "@/features/feedback";
-import { isExperimentalCategory } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { geoJSONDowloader } from "@/utils/geo/geo-utils";
 import { ChevronDownIcon, ClipboardIcon } from "@/components/ui/icons";
 import { APPLICATION_ROUTES } from "@/constants/routes";
@@ -103,9 +102,13 @@ export const ResultInfoCard = ({
   const { mappingMode } = useTryFairParams();
   const { data: modelItem } = useStacModelItem(modelStacId);
   const { data: predictions } = useResultFeatures(geojsonUrl);
-  const filterOptions = useMemo(
-    () => resultFilterOptions(getPredictionClassStyle(modelItem)),
+  const classStyle = useMemo(
+    () => getPredictionClassStyle(modelItem),
     [modelItem],
+  );
+  const filterOptions = useMemo(
+    () => resultFilterOptions(classStyle),
+    [classStyle],
   );
   const shownCount = useMemo(
     () =>
@@ -278,6 +281,8 @@ export const ResultInfoCard = ({
           detectedCount={predictions.features.length}
           validCount={feedback?.validFeatures.features.length}
           invalidCount={feedback?.invalidFeatures.features.length}
+          classColored={!!classStyle?.colored}
+          pointOutput={outputType === TryFairMapOutputType.POINTS}
           onProvideFeedback={() => {}}
           onDownloadDetected={
             geojsonUrl
@@ -341,10 +346,11 @@ export const MapRequestResultPage = () => {
   const shownPredictions = useShownResultFeatures(geojsonUrl, filter);
   // Marks are matched to the features drawn, as in try-now.
   const { data: modelItem } = useStacModelItem(prediction?.local_model_stac_id);
-  const isFeedbackEnabled =
-    isAuthenticated &&
-    modelItem !== undefined &&
-    !isExperimentalCategory(modelItem.properties["fair:category"]);
+  const classStyle = useMemo(
+    () => getPredictionClassStyle(modelItem),
+    [modelItem],
+  );
+  const isFeedbackEnabled = isAuthenticated && modelItem !== undefined;
   const resultBox = useMemo(
     () => resultFitBox(predictions, prediction?.bbox ?? null),
     [predictions, prediction?.bbox],
@@ -358,9 +364,17 @@ export const MapRequestResultPage = () => {
             userId: user.osm_id,
             predictionId: prediction.id,
             config: { zoom: prediction.zoom },
+            classProperty: classStyle?.property ?? undefined,
           }
         : null,
-    [isFeedbackEnabled, prediction, predictions, resultBox, user?.osm_id],
+    [
+      isFeedbackEnabled,
+      prediction,
+      predictions,
+      resultBox,
+      user?.osm_id,
+      classStyle,
+    ],
   );
   const featureFeedback = useFeatureFeedback(shownPredictions, feedbackContext);
   // Stable, so selecting or marking a feature doesn't refit the map.

@@ -66,6 +66,7 @@ const ToolTip: React.FC<ToolTipProps> = ({
       onSlHide={(e) => stopPropagations(e)}
       onSlShow={(e) => stopPropagations(e)}
       placement={placement}
+      hoist
       {...openProps}
     >
       <span slot="content">

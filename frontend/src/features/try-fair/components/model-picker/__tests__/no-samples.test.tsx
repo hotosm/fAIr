@@ -39,4 +39,20 @@ describe("Try samples with no samples", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set up your own" }));
     expect(screen.getByText("Feature to map")).toBeInTheDocument();
   });
+
+  it("puts How it works in the dialog's header-actions slot", () => {
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        onSelect={vi.fn()}
+        models={[]}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "How it works" })
+        .closest('[slot="header-actions"]'),
+    ).not.toBeNull();
+  });
 });

@@ -8,11 +8,13 @@ vi.mock("@shoelace-style/shoelace/dist/react/tooltip/index.js", () => ({
   default: ({
     trigger,
     open,
+    hoist,
     className,
     children,
   }: {
     trigger?: string;
     open?: boolean;
+    hoist?: boolean;
     className?: string;
     children?: ReactNode;
   }) => (
@@ -20,6 +22,7 @@ vi.mock("@shoelace-style/shoelace/dist/react/tooltip/index.js", () => ({
       data-testid="tooltip"
       data-trigger={trigger}
       data-open={String(open)}
+      data-hoist={String(hoist)}
       className={className}
     >
       {children}
@@ -164,5 +167,10 @@ describe("ToolTip", () => {
     );
 
     expect(container.firstElementChild).toBe(tooltip());
+  });
+
+  it("passes hoist to SlTooltip, so a scrolling panel can't clip it", () => {
+    renderTooltip(false);
+    expect(tooltip().dataset.hoist).toBe("true");
   });
 });

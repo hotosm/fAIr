@@ -17,6 +17,10 @@ import { BBOX } from "@/types";
 import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
 import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import {
+  FeatureFeedbackOverlay,
+  type FeatureFeedbackState,
+} from "@/features/feedback";
 
 const MIN_DIVIDER_PERCENT = 5;
 const MAX_DIVIDER_PERCENT = 95;
@@ -40,6 +44,9 @@ type TryFairSwipeProps = {
   labels?: [string, string];
   /** Top offset of both labels and left offset of the left label, in px, to clear controls over the map. */
   labelInset?: { top: number; left: number };
+  /** Marks on `predictions`, drawn on this side too. */
+  feedback?: FeatureFeedbackState | null;
+  canMark?: boolean;
 };
 
 // OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
@@ -71,6 +78,8 @@ export const TryFairSwipe = ({
   classStyle,
   labels: [leftLabel, rightLabel] = ["Pre", "Post"],
   labelInset = SWIPE_LABEL_INSET.phone,
+  feedback,
+  canMark = false,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -163,6 +172,15 @@ export const TryFairSwipe = ({
         outputType={outputType}
         classStyle={classStyle}
       />
+      {feedback && (
+        <FeatureFeedbackOverlay
+          map={preMap}
+          predictions={predictions}
+          feedback={feedback}
+          enabled={canMark}
+          classStyle={classStyle}
+        />
+      )}
       <div
         className="absolute inset-0 z-[4] pointer-events-none"
         style={{ clipPath: `inset(0 ${100 - dividerPercent}% 0 0)` }}
