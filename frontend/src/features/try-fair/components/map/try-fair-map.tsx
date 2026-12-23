@@ -10,6 +10,7 @@ import {
   TryFairSwipe,
 } from "@/features/try-fair/components/map/try-fair-swipe";
 import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import type { FeatureFeedbackState } from "@/features/feedback";
 import { ChoroplethBucket } from "@/features/try-fair/utils/helpers";
 import { TryFairChoroplethLegend } from "@/features/try-fair/components/map/chloropleth-legend";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
@@ -59,6 +60,9 @@ type TryFairMapProps = {
   comparison?: { result: PredictResult; labels: [string, string] } | null;
   predictionClassStyle?: PredictionClassStyle | null;
   isFeedbackOpen?: boolean;
+  /** Marks on `predictions`, also drawn left of the pre/post swipe. */
+  feedback?: FeatureFeedbackState;
+  canMarkFeatures?: boolean;
   canFitToBounds: boolean;
   /** Opens the guided "how it works" tour. */
   onHelp?: () => void;
@@ -95,6 +99,8 @@ export const TryFairMap = ({
   comparison,
   predictionClassStyle,
   isFeedbackOpen = false,
+  feedback,
+  canMarkFeatures = false,
   canFitToBounds,
   onHelp,
   showLegend = true,
@@ -243,6 +249,8 @@ export const TryFairMap = ({
         classStyle={predictionClassStyle}
         labels={comparison?.labels ?? preImageryLabels}
         labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
+        feedback={comparison ? null : feedback}
+        canMark={canMarkFeatures}
       />
 
       <TryFairPredictionsLayer

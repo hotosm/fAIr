@@ -370,6 +370,52 @@ describe("useFeatureFeedback", () => {
     expect(showErrorToast).toHaveBeenCalledWith(error);
   });
 
+  const classed = (classes: number[]): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: classes.map((damage_class, i) => ({
+      type: "Feature",
+      properties: { damage_class },
+      geometry: { type: "Point", coordinates: [i, i] },
+    })),
+  });
+
+  it("keeps the shown class on a single mark", async () => {
+    createMock.mockResolvedValue(savedRecord(42, 1, FeedbackAction.ACCEPT));
+    const { result } = render(classed([0, 3]), {
+      ...context,
+      classProperty: "damage_class",
+    });
+    await waitFor(() => expect(recordsMock).toHaveBeenCalled());
+
+    await act(() => result.current.toggleVerdict(1, FeatureVerdict.VALID));
+
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { zoom: 19, damage_class: 3 } }),
+    );
+  });
+
+  it("sends a selection of mixed classes as one request per class", async () => {
+    bulkMock.mockResolvedValue(undefined);
+    const { result } = render(classed([3, 1, 3]), {
+      ...context,
+      classProperty: "damage_class",
+    });
+    await waitFor(() => expect(recordsMock).toHaveBeenCalled());
+    act(() => result.current.addToSelection([0, 1, 2]));
+
+    await act(() => result.current.markSelected(FeatureVerdict.VALID));
+
+    expect(
+      bulkMock.mock.calls.map(([{ config, geometries }]) => [
+        config,
+        geometries.map((g) => (g as GeoJSON.Point).coordinates[0]),
+      ]),
+    ).toEqual([
+      [{ zoom: 19, damage_class: 3 }, [0, 2]],
+      [{ zoom: 19, damage_class: 1 }, [1]],
+    ]);
+  });
+
   it("splits a selection above 500 marks into requests of at most 500", async () => {
     bulkMock.mockResolvedValue(undefined);
     const { result } = render(makePredictions(1001));

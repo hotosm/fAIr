@@ -167,36 +167,6 @@ export const TryFairPredictionsLayer = ({
 
       // ── Points ───────────────────────────────────────────────────────────────
     } else if (outputType === TryFairMapOutputType.POINTS) {
-      // Add polygon source + layers first (reuse predictions directly)
-      map.addSource(SOURCE_ID, {
-        type: "geojson",
-        data: predictions,
-      });
-      map.addLayer({
-        id: FILL_LAYER,
-        type: "fill",
-        source: SOURCE_ID,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": "#E5CEF2", "fill-opacity": 0.4 },
-      });
-      map.addLayer({
-        id: CASING_LAYER,
-        type: "line",
-        source: SOURCE_ID,
-        paint: {
-          "line-color": "#ffffff",
-          "line-width": 3,
-          "line-opacity": 0.9,
-        },
-      });
-      map.addLayer({
-        id: OUTLINE_LAYER,
-        type: "line",
-        source: SOURCE_ID,
-        paint: { "line-color": "#A243DC", "line-width": 1.5 },
-      });
-
-      // Add a second source for the point centroids
       if (!map.getSource(POINT_SOURCE_ID)) {
         map.addSource(POINT_SOURCE_ID, {
           type: "geojson",

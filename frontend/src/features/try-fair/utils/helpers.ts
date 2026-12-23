@@ -18,6 +18,7 @@ export const ringCentroid = (ring: number[][]): [number, number] => {
  * - Polygon      → centroid of the exterior ring
  * - MultiPolygon → centroid computed across ALL sub-polygon exterior rings
  *                  (one representative point for the whole shape)
+ * - LineString / MultiLineString → middle vertex of the part with most vertices
  */
 export const featureCentroid = (
   feature: GeoJSON.Feature,
@@ -32,6 +33,21 @@ export const featureCentroid = (
     // Flatten exterior rings of all sub-polygons into one pool of coordinates
     const allCoords = geom.coordinates.flatMap((poly) => poly[0]);
     return allCoords.length ? ringCentroid(allCoords) : null;
+  }
+  if (geom.type === "LineString" || geom.type === "MultiLineString") {
+    const coords =
+      geom.type === "LineString"
+        ? geom.coordinates
+        : geom.coordinates.reduce(
+            (most, part) => (part.length > most.length ? part : most),
+            [],
+          );
+    if (!coords.length) return null;
+    const [a, b] = [
+      coords[(coords.length - 1) >> 1],
+      coords[coords.length >> 1],
+    ];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   }
   return null;
 };

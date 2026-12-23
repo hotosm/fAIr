@@ -1,3 +1,17 @@
+## v3.6.0 (2026-12-23)
+
+### Feat
+
+- **feedback**: mark colour-coded damage results with class-aware styles
+
+### Fix
+
+- **try-fair**: fit the sidebar inside its scrolling column
+- **try-fair**: give lines a point, show a dot swatch for points and scroll the sidebar
+- **try-fair**: show only points in the Points map output
+- **try-fair**: move How it works beside the dialog close button
+- **chart**: bump chart to 3.5.0
+
 ## v3.5.0 (2026-12-23)
 
 ### Feat

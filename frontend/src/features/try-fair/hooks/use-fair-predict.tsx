@@ -29,6 +29,7 @@ export type PredictResult = {
   gridZoom: number;
   modelId: string;
   imageUri: string;
+  inputImagery?: Record<string, string>;
   resolution: TryFairResolution | number;
   params: Record<string, number | string | boolean>;
 };
@@ -117,11 +118,12 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
           ),
         ]);
         update(run);
+        const imagery = getModelImagery(model, imageUri, inputImagery);
         const predictions = await runPredict(
           inferenceEndpoint,
           {
             model_uri: modelUri,
-            imagery: getModelImagery(model, imageUri, inputImagery),
+            imagery,
             bbox,
             zoom: gridZoom ?? getTileZoomForResolution(resolution),
             params: { ...params, ...geoJSONInputs },
@@ -134,6 +136,7 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
           gridZoom: gridZoom ?? getTileZoomForResolution(resolution),
           modelId: model.id,
           imageUri,
+          inputImagery: imagery,
           resolution,
           params,
         };

@@ -18,9 +18,13 @@ vi.mock("@/features/try-fair/components/map/draggable-grid", () => ({
     return <div data-testid="grid" />;
   },
 }));
+const swipe = vi.hoisted(() => ({ feedback: undefined as unknown }));
 vi.mock("@/features/try-fair/components/map/try-fair-swipe", () => ({
   SWIPE_LABEL_INSET: { phone: 0, desktop: 0 },
-  TryFairSwipe: () => null,
+  TryFairSwipe: (props: { feedback: unknown }) => {
+    swipe.feedback = props.feedback;
+    return null;
+  },
 }));
 vi.mock(
   "@/features/try-fair/components/map/try-fair-prediction-results",
@@ -135,5 +139,22 @@ describe("TryFairMap moving to new imagery", () => {
     expect(
       moveTo([-13.25, 8.47], [-13.251, 8.469, -13.249, 8.471]),
     ).not.toMatchObject({ duration: 0 });
+  });
+});
+
+describe("TryFairMap swipe marks", () => {
+  const feedback = { selectedIds: [] } as never;
+
+  it("hands the marks to the pre/post swipe", () => {
+    renderMap({ feedback });
+    expect(swipe.feedback).toBe(feedback);
+  });
+
+  it("keeps them off another result being compared", () => {
+    renderMap({
+      feedback,
+      comparison: { result: {} as never, labels: ["A", "B"] },
+    });
+    expect(swipe.feedback).toBeNull();
   });
 });

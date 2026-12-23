@@ -1,6 +1,8 @@
 import type {
   ExpressionSpecification,
+  FillLayerSpecification,
   GeoJSONSource,
+  LineLayerSpecification,
   Map,
   MapLibreEvent,
   PointLike,
@@ -16,6 +18,10 @@ import {
   getFeatureAnchor,
 } from "@/features/feedback/utils/feature-feedback";
 import { FeatureVerdict } from "@/features/feedback/types";
+import {
+  buildClassColorExpression,
+  type PredictionClassStyle,
+} from "@/features/try-fair/utils/prediction-classes";
 
 /** The predictions fill layer drawn by TryFairPredictionsLayer (polygon output). */
 const PREDICTIONS_FILL_LAYER = "try-fair-predictions-fill";
@@ -33,13 +39,21 @@ const INVALID_COLOR =
   PREDICTED_LAYER_STATUS_COLORS[PredictedFeatureStatus.REJECTED];
 /** Yellow, as QGIS shows selected features by default. */
 const SELECTED_COLOR = "#FFFF00";
+/** Selection over colour-coded classes, which may use yellow. */
+const CLASS_SELECTED_COLOR = "#00FFFF";
+/** --hot-fair-color-gray-disabled in styles/index.css. */
+const REJECTED_GREY = "#A6A6A6";
+/** Accepted no-data features, whose own grey would match rejected. */
+const ACCEPTED_NODATA_OUTLINE = "#FFFFFF";
 const FILL_LAYER = `${SOURCE_ID}-fill`;
 const LINE_LAYER = `${SOURCE_ID}-line`;
 
+type PaintValue = string | number | ExpressionSpecification;
+
 const statusColor = (
-  selected: string,
-  valid: string,
-  invalid: string,
+  selected: PaintValue,
+  valid: PaintValue,
+  invalid: PaintValue,
 ): ExpressionSpecification => [
   "match",
   ["get", "status"],
@@ -49,6 +63,62 @@ const statusColor = (
   invalid,
   selected,
 ];
+
+type FeedbackPaint = {
+  fill: FillLayerSpecification["paint"] & object;
+  line: LineLayerSpecification["paint"] & object;
+};
+
+/** Marks by hue, or by strength over colour-coded classes. */
+export const feedbackPaint = (
+  classStyle?: PredictionClassStyle | null,
+): FeedbackPaint => {
+  if (!classStyle?.colored) {
+    return {
+      fill: {
+        "fill-color": statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
+        "fill-opacity": 0.25,
+      },
+      line: {
+        "line-color": [
+          "case",
+          ["boolean", ["get", "selected"], false],
+          SELECTED_COLOR,
+          statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
+        ],
+        "line-width": 2,
+      },
+    };
+  }
+  const classColor = buildClassColorExpression(classStyle);
+  const nodataValues = classStyle.classes
+    .filter((predictionClass) => predictionClass.nodata)
+    .map((predictionClass) => predictionClass.value);
+  const acceptedLine: ExpressionSpecification = nodataValues.length
+    ? [
+        "match",
+        ["get", classStyle.property!],
+        nodataValues,
+        ACCEPTED_NODATA_OUTLINE,
+        classColor,
+      ]
+    : classColor;
+  return {
+    fill: {
+      "fill-color": statusColor(classColor, classColor, REJECTED_GREY),
+      "fill-opacity": statusColor(0, 0.6, 0.7),
+    },
+    line: {
+      "line-color": [
+        "case",
+        ["boolean", ["get", "selected"], false],
+        CLASS_SELECTED_COLOR,
+        statusColor(CLASS_SELECTED_COLOR, acceptedLine, REJECTED_GREY),
+      ],
+      "line-width": 3,
+    },
+  };
+};
 
 const removeOverlay = (map: Map) => {
   if (map.getLayer(LINE_LAYER)) map.removeLayer(LINE_LAYER);
@@ -70,40 +140,30 @@ type FeatureFeedbackLayerProps = {
   enabled: boolean;
   /** Advanced mode: Ctrl/Cmd+click toggles, Shift+click adds, Shift+drag adds a box. */
   multiSelect?: boolean;
+  classStyle?: PredictionClassStyle | null;
 };
 
-/**
- * Lets the user click a predicted polygon and mark it valid or invalid.
- * Draws the selected (cyan), valid (green) and invalid (red) outlines on top
- * of the predictions and anchors the thumbs popup under the selected feature.
- */
-export const FeatureFeedbackLayer = ({
-  map,
-  containerRef,
-  predictions,
-  feedback,
-  enabled,
-  multiSelect = false,
-}: FeatureFeedbackLayerProps) => {
-  const {
-    verdicts,
-    selectedIds,
-    isSaving,
-    select,
-    addToSelection,
-    markSelected,
-  } = feedback;
-  const [popupPoint, setPopupPoint] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-
+/** Draws the marks and selection of `feedback` on `map`, above its predictions. */
+const useFeedbackOverlay = (
+  map: Map | null,
+  predictions: GeoJSON.FeatureCollection | null,
+  feedback: FeatureFeedbackState,
+  enabled: boolean,
+  classStyle?: PredictionClassStyle | null,
+) => {
   const overlay = useMemo(
     () =>
       enabled
-        ? buildFeedbackOverlay(predictions, verdicts, selectedIds)
+        ? buildFeedbackOverlay(
+            predictions,
+            feedback.verdicts,
+            feedback.selectedIds,
+          )
         : buildFeedbackOverlay(null, {}, []),
-    [enabled, predictions, verdicts, selectedIds],
+    [enabled, predictions, feedback.verdicts, feedback.selectedIds],
   );
+
+  const paint = useMemo(() => feedbackPaint(classStyle), [classStyle]);
 
   // Draw / update the overlay, keeping it above the prediction layers (which
   // are re-added whenever the predictions change).
@@ -119,29 +179,30 @@ export const FeatureFeedbackLayer = ({
         id: FILL_LAYER,
         type: "fill",
         source: SOURCE_ID,
-        paint: {
-          "fill-color": statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
-          "fill-opacity": 0.25,
-        },
+        paint: paint.fill,
       });
       map.addLayer({
         id: LINE_LAYER,
         type: "line",
         source: SOURCE_ID,
-        paint: {
-          "line-color": [
-            "case",
-            ["boolean", ["get", "selected"], false],
-            SELECTED_COLOR,
-            statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
-          ],
-          "line-width": 2,
-        },
+        paint: paint.line,
       });
     }
     map.moveLayer(FILL_LAYER);
     map.moveLayer(LINE_LAYER);
   }, [map, overlay]);
+
+  useEffect(() => {
+    if (!map || !map.getLayer(FILL_LAYER)) return;
+    map.setPaintProperty(FILL_LAYER, "fill-color", paint.fill["fill-color"]);
+    map.setPaintProperty(
+      FILL_LAYER,
+      "fill-opacity",
+      paint.fill["fill-opacity"],
+    );
+    map.setPaintProperty(LINE_LAYER, "line-color", paint.line["line-color"]);
+    map.setPaintProperty(LINE_LAYER, "line-width", paint.line["line-width"]);
+  }, [map, paint]);
 
   useEffect(() => {
     if (!map) return;
@@ -165,6 +226,50 @@ export const FeatureFeedbackLayer = ({
       if (map.getStyle()) removeOverlay(map);
     };
   }, [map]);
+};
+
+/** The marks alone, on a map that takes no clicks (the swipe's other side). */
+export const FeatureFeedbackOverlay = ({
+  map,
+  predictions,
+  feedback,
+  enabled,
+  classStyle,
+}: Pick<
+  FeatureFeedbackLayerProps,
+  "predictions" | "feedback" | "enabled" | "classStyle"
+> & { map: Map | null }) => {
+  useFeedbackOverlay(map, predictions, feedback, enabled, classStyle);
+  return null;
+};
+
+/**
+ * Lets the user click a predicted polygon and mark it valid or invalid.
+ * Draws the selected, valid and invalid outlines on top of the predictions
+ * and anchors the thumbs popup under the selected feature.
+ */
+export const FeatureFeedbackLayer = ({
+  map,
+  containerRef,
+  predictions,
+  feedback,
+  enabled,
+  multiSelect = false,
+  classStyle,
+}: FeatureFeedbackLayerProps) => {
+  const {
+    verdicts,
+    selectedIds,
+    isSaving,
+    select,
+    addToSelection,
+    markSelected,
+  } = feedback;
+  const [popupPoint, setPopupPoint] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+
+  useFeedbackOverlay(map, predictions, feedback, enabled, classStyle);
 
   // Clicking a prediction selects it; clicking empty map clears selection.
   useEffect(() => {

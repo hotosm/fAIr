@@ -38,6 +38,7 @@ const saved: PredictResult = {
   gridZoom: 19,
   modelId: "buildings",
   imageUri: "https://example.com/{z}/{x}/{y}.png",
+  inputImagery: { image: "https://example.com/{z}/{x}/{y}.png" },
   resolution: TryFairResolution.LOW,
   params: { confidence_threshold: 0.7 },
 };
@@ -123,6 +124,44 @@ describe("saved prediction results", () => {
       "https://example.com/predict",
       expect.objectContaining({ imagery: { image: saved.imageUri } }),
       expect.any(AbortSignal),
+    );
+  });
+
+  it("keeps the imagery of every input, the preview's pre imagery included", async () => {
+    vi.mocked(runPredict).mockResolvedValue(saved.predictions);
+    const model = {
+      id: "damage",
+      properties: {
+        "mlm:input": [{ name: "post" }, { name: "pre" }],
+        "fair:preview": {
+          imagery: { url: saved.imageUri },
+          pre_imagery: { url: "https://example.com/pre/{z}/{x}/{y}" },
+        },
+      },
+      assets: {
+        "mlm:inference-endpoint": { href: "https://example.com/predict" },
+      },
+    } as unknown as BaseModelStacItem;
+    const { result } = renderHook(() => useFairPredict(), {
+      wrapper: wrapper(),
+    });
+    act(() =>
+      result.current.predict({
+        model,
+        modelUri: "model.onnx",
+        imageUri: saved.imageUri,
+        inputImagery: {},
+        bbox: saved.bbox,
+        gridZoom: saved.gridZoom,
+        resolution: saved.resolution,
+        params: saved.params,
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.result?.inputImagery).toEqual({
+        post: saved.imageUri,
+        pre: "https://example.com/pre/{z}/{x}/{y}",
+      }),
     );
   });
 

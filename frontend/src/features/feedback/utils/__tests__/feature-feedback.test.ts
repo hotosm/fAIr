@@ -54,6 +54,14 @@ describe("buildFeedbackOverlay", () => {
     expect(overlay.features).toHaveLength(1);
     expect(overlay.features[0].properties?.status).toBe(SELECTED_STATUS);
   });
+
+  it("keeps the feature's properties for class colours", () => {
+    const overlay = buildFeedbackOverlay(predictions, {}, [1]);
+    expect(overlay.features[0].properties).toMatchObject({
+      id: "10,10",
+      selected: true,
+    });
+  });
 });
 
 describe("buildFeedbackOverlay selection", () => {
