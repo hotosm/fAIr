@@ -660,6 +660,14 @@ export const TryFairPage = ({
     lastPredictedInputsRef.current = null;
   }, [cancelPrediction]);
 
+  // Drops the shown result and re-enables Map, for the same or changed inputs.
+  const handleClearResults = useCallback(() => {
+    lastPredictedInputsRef.current = null;
+    clearPredictions();
+    setActivePredictionId(null);
+    setRestoredSnapshot(null);
+  }, [clearPredictions]);
+
   const applyModelSettings = (model: BaseModelStacItem) => {
     setModelId(model.id);
     setResolution(getModelDefaultResolution(model));
@@ -679,10 +687,7 @@ export const TryFairPage = ({
     }
     setOutputType(getModelOutputType(model));
     // Invalidate so the Map button re-enables for the new model
-    lastPredictedInputsRef.current = null;
-    clearPredictions();
-    setActivePredictionId(null);
-    setRestoredSnapshot(null);
+    handleClearResults();
   };
 
   const handleSelectModel = (model: BaseModelStacItem) => {
@@ -1034,10 +1039,7 @@ export const TryFairPage = ({
       });
       // Invalidate the last prediction so the Map button re-enables and stale
       // predictions clear when the imagery changes.
-      lastPredictedInputsRef.current = null;
-      clearPredictions();
-      setActivePredictionId(null);
-      setRestoredSnapshot(null);
+      handleClearResults();
       setChooseLocation(false);
       forgetImagery();
 
@@ -1078,7 +1080,7 @@ export const TryFairPage = ({
     },
     [
       addRecentImagery,
-      clearPredictions,
+      handleClearResults,
       forgetImagery,
       mode,
       viewImageryKey,
@@ -1103,10 +1105,7 @@ export const TryFairPage = ({
     setInputImagery(name, url);
     rememberImagery(name, selection, main);
     // A prediction made with other input imagery is stale.
-    lastPredictedInputsRef.current = null;
-    clearPredictions();
-    setActivePredictionId(null);
-    setRestoredSnapshot(null);
+    handleClearResults();
   };
 
   const handleGoToArea = (area: EvaluationArea) => {
@@ -1292,7 +1291,7 @@ export const TryFairPage = ({
             ? handleDownloadInvalid
             : undefined,
           disabled: isPredicting,
-          canMark: canMarkFeatures,
+          onClear: isAdvancedMapping ? handleClearResults : undefined,
         }
       : null;
 
@@ -1569,7 +1568,7 @@ export const TryFairPage = ({
                   : null
               }
               predictionClassStyle={predictionClassStyle}
-              isFeedbackOpen={featureFeedback.selectedId !== null}
+              isFeedbackOpen={featureFeedback.selectedIds.length > 0}
               canFitToBounds={true}
               showLegend={!isFeedbackEnabled}
               onHelp={() =>
@@ -1588,6 +1587,7 @@ export const TryFairPage = ({
               predictions={predictions}
               feedback={featureFeedback}
               enabled={canMarkFeatures}
+              multiSelect={isAdvancedMapping}
             />
           </div>
 
@@ -1662,7 +1662,7 @@ export const TryFairPage = ({
                 {...resultsProps}
                 // Selecting a feature collapses Results so the 👍/👎 popup
                 // stays visible.
-                forceCollapsed={featureFeedback.selectedId !== null}
+                forceCollapsed={featureFeedback.selectedIds.length > 0}
               />
             </div>
           )}

@@ -1,6 +1,13 @@
 import { Head } from "@/components/seo";
 import { useAuth } from "@/app/providers/auth-provider";
-import { DownloadResultButton } from "@/features/user-profile/components/map-requests/download-result-button";
+import {
+  ResultsSummary,
+  useFeatureFeedback,
+  type FeatureFeedbackContext,
+  type FeatureFeedbackState,
+} from "@/features/feedback";
+import { isExperimentalCategory } from "@/features/try-fair/components/model-picker/model-picker-badges";
+import { geoJSONDowloader } from "@/utils/geo/geo-utils";
 import { ChevronDownIcon, ClipboardIcon } from "@/components/ui/icons";
 import { APPLICATION_ROUTES } from "@/constants/routes";
 import { TryFairMapOutputType } from "@/enums";
@@ -17,7 +24,9 @@ import {
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import {
   MapRequestResultMap,
+  resultFitBox,
   useResultFeatures,
+  useShownResultFeatures,
 } from "@/features/user-profile/components/map-requests/map-request-result-map";
 import {
   applyResultFilter,
@@ -43,6 +52,7 @@ import useScreenSize from "@/hooks/use-screen-size";
 import { BBOX, TOfflinePrediction } from "@/types";
 import {
   cn,
+  downloadFileAs,
   getGeoJSONFeatureBounds,
   showErrorToast,
   showSuccessToast,
@@ -66,6 +76,8 @@ export const ResultInfoCard = ({
   params,
   showDownloadResult,
   geojsonUrl,
+  predictionId,
+  feedback,
   filter,
   onFilterChange,
   className,
@@ -81,6 +93,9 @@ export const ResultInfoCard = ({
   params: TOfflinePrediction["params"];
   showDownloadResult: boolean;
   geojsonUrl?: string;
+  predictionId: number;
+  /** Marks on this map request; null while marking is off. */
+  feedback: FeatureFeedbackState | null;
   filter: ResultFilter;
   onFilterChange: (filter: ResultFilter) => void;
   className?: string;
@@ -188,10 +203,6 @@ export const ResultInfoCard = ({
           document.body,
         )}
 
-      {showDownloadResult && (
-        <DownloadResultButton className="!h-9 !w-full justify-center" />
-      )}
-
       <div>
         <p className="text-dark text-xs mb-2">Map Output</p>
         <div className="flex items-center gap-2">
@@ -261,12 +272,49 @@ export const ResultInfoCard = ({
           )}
         </details>
       )}
+
+      {showDownloadResult && predictions && (
+        <ResultsSummary
+          detectedCount={predictions.features.length}
+          validCount={feedback?.validFeatures.features.length}
+          invalidCount={feedback?.invalidFeatures.features.length}
+          onProvideFeedback={() => {}}
+          onDownloadDetected={
+            geojsonUrl
+              ? () =>
+                  // A presigned S3 URL served inline, so saved as a file.
+                  downloadFileAs(
+                    geojsonUrl,
+                    `prediction-${predictionId}.geojson`,
+                  )
+              : undefined
+          }
+          onDownloadValid={
+            feedback?.validFeatures.features.length
+              ? () =>
+                  geoJSONDowloader(
+                    feedback.validFeatures,
+                    `prediction-${predictionId}-valid`,
+                  )
+              : undefined
+          }
+          onDownloadInvalid={
+            feedback?.invalidFeatures.features.length
+              ? () =>
+                  geoJSONDowloader(
+                    feedback.invalidFeatures,
+                    `prediction-${predictionId}-invalid`,
+                  )
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 };
 
 export const MapRequestResultPage = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { id } = useParams();
   const location = useLocation();
   // The row the user clicked seeds the query so it renders instantly; a direct
@@ -281,11 +329,53 @@ export const MapRequestResultPage = () => {
   } = useGetSinglePrediction(id, initialPrediction);
 
   const { isSmallViewport } = useScreenSize();
+  const { mappingMode } = useTryFairParams();
 
   const [outputType, setOutputType] = useState<TryFairMapOutputType>(
     TryFairMapOutputType.POLYGON,
   );
   const [filter, setFilter] = useState<ResultFilter>(NO_RESULT_FILTER);
+
+  const geojsonUrl = prediction?.assets?.geojson;
+  const { data: predictions = null } = useResultFeatures(geojsonUrl);
+  const shownPredictions = useShownResultFeatures(geojsonUrl, filter);
+  // Marks are matched to the features drawn, as in try-now.
+  const { data: modelItem } = useStacModelItem(prediction?.local_model_stac_id);
+  const isFeedbackEnabled =
+    isAuthenticated &&
+    modelItem !== undefined &&
+    !isExperimentalCategory(modelItem.properties["fair:category"]);
+  const resultBox = useMemo(
+    () => resultFitBox(predictions, prediction?.bbox ?? null),
+    [predictions, prediction?.bbox],
+  );
+  const feedbackContext = useMemo<FeatureFeedbackContext | null>(
+    () =>
+      isFeedbackEnabled && prediction && predictions && resultBox && user
+        ? {
+            stacId: prediction.local_model_stac_id,
+            bbox: resultBox,
+            userId: user.osm_id,
+            predictionId: prediction.id,
+            config: { zoom: prediction.zoom },
+          }
+        : null,
+    [isFeedbackEnabled, prediction, predictions, resultBox, user?.osm_id],
+  );
+  const featureFeedback = useFeatureFeedback(shownPredictions, feedbackContext);
+  // Stable, so selecting or marking a feature doesn't refit the map.
+  const bounds = useMemo<BBOX | null>(
+    () =>
+      prediction?.bbox ??
+      (prediction?.geometry
+        ? getGeoJSONFeatureBounds({
+            type: "Feature",
+            geometry: prediction.geometry,
+            properties: {},
+          })
+        : null),
+    [prediction?.bbox, prediction?.geometry],
+  );
 
   // Fetch the OpenAerialMap item title for the sidebar name. The item id is
   // embedded in the imagery URL (…/items/{id}/tiles/…). Runs unconditionally.
@@ -332,7 +422,6 @@ export const MapRequestResultPage = () => {
   }
 
   const name = getPredictionName(prediction);
-  const geojsonUrl = prediction.assets?.geojson;
 
   const imageryUrl = imageryItem
     ? getImageryTileJSONUrl(
@@ -342,16 +431,6 @@ export const MapRequestResultPage = () => {
         imageryItem[1],
       )
     : (prediction.image_uri ?? "").replace("@1x", "");
-
-  const bounds: BBOX | null =
-    prediction.bbox ??
-    (prediction.geometry
-      ? getGeoJSONFeatureBounds({
-          type: "Feature",
-          geometry: prediction.geometry,
-          properties: {},
-        })
-      : null);
 
   return (
     <>
@@ -368,7 +447,12 @@ export const MapRequestResultPage = () => {
               gridZoom={prediction.zoom}
               modelStacId={prediction.local_model_stac_id}
               inputImagery={prediction.imagery}
-              filter={filter}
+              shownPredictions={shownPredictions}
+              feedback={featureFeedback}
+              canMark={
+                isFeedbackEnabled && outputType === TryFairMapOutputType.POLYGON
+              }
+              multiSelect={mappingMode === "advanced"}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
@@ -390,6 +474,8 @@ export const MapRequestResultPage = () => {
                 params={prediction.params}
                 showDownloadResult={isAuthenticated}
                 geojsonUrl={geojsonUrl}
+                predictionId={prediction.id}
+                feedback={feedbackContext ? featureFeedback : null}
                 filter={filter}
                 onFilterChange={setFilter}
                 className="max-h-[calc(92vh-2rem)] overflow-y-auto"
@@ -412,6 +498,8 @@ export const MapRequestResultPage = () => {
                   params={prediction.params}
                   showDownloadResult={isAuthenticated}
                   geojsonUrl={geojsonUrl}
+                  predictionId={prediction.id}
+                  feedback={feedbackContext ? featureFeedback : null}
                   filter={filter}
                   onFilterChange={setFilter}
                   className="w-full shadow-none"

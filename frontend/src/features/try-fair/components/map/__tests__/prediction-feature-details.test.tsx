@@ -32,7 +32,6 @@ const classStyle = getPredictionClassStyle({
 function setup(
   outputType: TryFairMapOutputType,
   score: number | null = 0.87,
-  alwaysShowFeatureDetails = false,
   isFeedbackOpen = false,
 ) {
   const handlers = new Map<string, (event: MapMouseEvent) => void>();
@@ -60,7 +59,6 @@ function setup(
     predictionBBox: null,
     outputType,
     classStyle,
-    alwaysShowFeatureDetails,
     isFeedbackOpen,
   };
   const view = render(<TryFairPredictionsLayer {...props} />);
@@ -137,14 +135,8 @@ describe("prediction feature details tooltip", () => {
     setup(TryFairMapOutputType.POLYGON, null).hover();
     expect(screen.queryByText("confidence")).not.toBeInTheDocument();
   });
-  it("shows feature details to anyone when the page always asks for them", () => {
-    params.mappingMode = "basic";
-    params.isAuthenticated = false;
-    setup(TryFairMapOutputType.POLYGON, 0.87, true).hover();
-    expect(screen.getByText("87.0%")).toBeInTheDocument();
-  });
   it("hides confidence while a feedback popup is open", () => {
-    setup(TryFairMapOutputType.POLYGON, 0.87, false, true).hover();
+    setup(TryFairMapOutputType.POLYGON, 0.87, true).hover();
     expect(screen.queryByText("confidence")).not.toBeInTheDocument();
   });
   it("keeps cluster counts available in Basic mode", () => {

@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   // Feedbacks
 
   CREATE_FEEDBACK: "feedback/",
+  BULK_FEEDBACK: "feedback/bulk/",
   COUNT_PREDICTION_RUN: "prediction-runs/",
   GET_FEEDBACKS: "feedback/",
   UPDATE_FEEDBACK: (id: number) => `feedback/${id}/`,

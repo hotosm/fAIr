@@ -23,15 +23,15 @@ export const collectFeaturesByVerdict = (
 
 /**
  * What the feedback layer draws: every marked feature (green/red) and the
- * selected one (cyan, unless it is already marked).
+ * selected ones (cyan fill unless marked, always flagged `selected`).
  */
 export const buildFeedbackOverlay = (
   predictions: GeoJSON.FeatureCollection | null,
   verdicts: FeatureVerdicts,
-  selectedId: number | null,
+  selectedIds: number[],
 ): GeoJSON.FeatureCollection => {
   const ids = Object.keys(verdicts).map(Number);
-  if (selectedId !== null && !(selectedId in verdicts)) ids.push(selectedId);
+  for (const id of selectedIds) if (!(id in verdicts)) ids.push(id);
 
   return {
     type: "FeatureCollection",
@@ -40,7 +40,11 @@ export const buildFeedbackOverlay = (
       if (!feature) return [];
       const status = verdicts[id] ?? SELECTED_STATUS;
       return [
-        { type: "Feature", geometry: feature.geometry, properties: { status } },
+        {
+          type: "Feature",
+          geometry: feature.geometry,
+          properties: { status, selected: selectedIds.includes(id) },
+        },
       ];
     }),
   };

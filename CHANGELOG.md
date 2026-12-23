@@ -1,3 +1,14 @@
+## v3.5.0 (2026-12-23)
+
+### Feat
+
+- add multi-select feature marking and marking on map request results
+
+### Fix
+
+- **feedback**: document bulk mark geometries in the API schema
+- **chart**: bump chart to 3.4.0
+
 ## v3.4.0 (2026-12-23)
 
 ### Feat

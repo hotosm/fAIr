@@ -2,8 +2,17 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType } from "@/enums";
 import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-requests/result-filters";
+import type { FeatureFeedbackState } from "@/features/feedback";
 
 const mappingMode = vi.hoisted(() => ({ value: "advanced" }));
+const results = vi.hoisted(() => ({
+  value: undefined as GeoJSON.FeatureCollection | undefined,
+}));
+const geoJSONDowloader = vi.hoisted(() => vi.fn());
+vi.mock("@/utils/geo/geo-utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/geo/geo-utils")>()),
+  geoJSONDowloader,
+}));
 const showSuccessToast = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ isAuthenticated: true }));
 vi.mock("@/app/providers/auth-provider", () => ({
@@ -24,7 +33,7 @@ vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
   () => ({
     MapRequestResultMap: () => null,
-    useResultFeatures: () => ({ data: undefined }),
+    useResultFeatures: () => ({ data: results.value }),
   }),
 );
 const lookups = vi.hoisted(() => ({
@@ -71,6 +80,8 @@ const renderCard = (imageryLink = "") =>
       zoom={20}
       params={{ confidence_threshold: 0.5 }}
       showDownloadResult={false}
+      predictionId={1}
+      feedback={null}
       filter={NO_RESULT_FILTER}
       onFilterChange={vi.fn()}
     />,
@@ -81,6 +92,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   mappingMode.value = "advanced";
   auth.isAuthenticated = true;
+  results.value = undefined;
 });
 
 describe("ResultInfoCard model", () => {
@@ -138,5 +150,52 @@ describe("ResultInfoCard access", () => {
     expect(
       screen.queryByRole("group", { name: "Prediction configuration" }),
     ).toBeNull();
+  });
+});
+
+describe("ResultInfoCard results", () => {
+  const building = (x: number): GeoJSON.Feature => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [x, x] },
+    properties: {},
+  });
+  const collection = (features: GeoJSON.Feature[]) =>
+    ({ type: "FeatureCollection", features }) as GeoJSON.FeatureCollection;
+
+  it("downloads the features marked valid on this map request", () => {
+    results.value = collection([building(0), building(1)]);
+    const valid = collection([building(1)]);
+    render(
+      <ResultInfoCard
+        imageryName="Freetown"
+        imageryLink=""
+        featureMapped="Buildings"
+        modelName="Buildings"
+        modelStacId="trees-base"
+        outputType={TryFairMapOutputType.POLYGON}
+        onOutputTypeChange={vi.fn()}
+        zoom={19}
+        params={{ confidence_threshold: 0.5 }}
+        showDownloadResult
+        predictionId={94}
+        feedback={
+          {
+            validFeatures: valid,
+            invalidFeatures: collection([]),
+          } as unknown as FeatureFeedbackState
+        }
+        filter={NO_RESULT_FILTER}
+        onFilterChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("2 features detected")).toBeInTheDocument();
+    expect(screen.queryByText(/marked as invalid/)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Download 1 feature marked as valid",
+      }),
+    );
+    expect(geoJSONDowloader).toHaveBeenCalledWith(valid, "prediction-94-valid");
   });
 });

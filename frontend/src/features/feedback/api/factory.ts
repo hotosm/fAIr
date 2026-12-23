@@ -8,9 +8,10 @@ export const getFeedbackRecordsQueryOptions = (
   stacId: string,
   bbox: BBOX,
   userId: number,
+  predictionId?: number,
 ) => {
   return queryOptions({
-    queryKey: [FEEDBACK_RECORDS_QUERY_KEY, stacId, bbox, userId],
-    queryFn: () => getFeedbackRecords({ stacId, bbox, userId }),
+    queryKey: [FEEDBACK_RECORDS_QUERY_KEY, stacId, bbox, userId, predictionId],
+    queryFn: () => getFeedbackRecords({ stacId, bbox, userId, predictionId }),
   });
 };

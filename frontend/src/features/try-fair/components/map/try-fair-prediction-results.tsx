@@ -56,7 +56,6 @@ type Props = {
   ) => void;
   /** When set and `colored`, features are coloured by their predicted class. */
   classStyle?: PredictionClassStyle | null;
-  alwaysShowFeatureDetails?: boolean;
   isFeedbackOpen?: boolean;
 };
 
@@ -74,15 +73,12 @@ export const TryFairPredictionsLayer = ({
   outputType,
   onChoroplethBucketsChange,
   classStyle,
-  alwaysShowFeatureDetails = false,
   isFeedbackOpen = false,
 }: Props) => {
   const { mappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
   const showFeatureDetails =
-    (alwaysShowFeatureDetails ||
-      (isAuthenticated && mappingMode === "advanced")) &&
-    !isFeedbackOpen;
+    isAuthenticated && mappingMode === "advanced" && !isFeedbackOpen;
   const { choropleth, buckets } = useMemo(() => {
     if (
       outputType !== TryFairMapOutputType.CLUSTER ||
