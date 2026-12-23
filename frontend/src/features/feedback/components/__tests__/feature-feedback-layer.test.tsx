@@ -3,7 +3,12 @@ import { createRef } from "react";
 import type { Map } from "maplibre-gl";
 import { describe, expect, it, vi } from "vitest";
 import { boxSelectHandlers } from "@/components/map/setups/setup-maplibre";
-import { FeatureFeedbackLayer } from "@/features/feedback/components/feature-feedback-layer";
+import {
+  FeatureFeedbackLayer,
+  FeatureFeedbackOverlay,
+  feedbackPaint,
+} from "@/features/feedback/components/feature-feedback-layer";
+import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import type { FeatureFeedbackState } from "@/features/feedback/hooks/use-feature-feedback";
 
 const predictions: GeoJSON.FeatureCollection = {
@@ -24,6 +29,7 @@ const makeMap = (hitId: number | undefined) => {
     addSource: vi.fn(),
     addLayer: vi.fn(),
     moveLayer: vi.fn(),
+    setPaintProperty: vi.fn(),
     getLayer: () => ({}),
     queryRenderedFeatures: vi.fn(() =>
       hitId === undefined ? [] : [{ id: hitId }],
@@ -190,6 +196,207 @@ describe("FeatureFeedbackLayer", () => {
     expect(order.slice(-2)).toEqual([
       "try-fair-feature-feedback-fill",
       "try-fair-feature-feedback-line",
+    ]);
+  });
+});
+
+describe("FeatureFeedbackLayer paint", () => {
+  const style: PredictionClassStyle = {
+    property: "damage_class",
+    classes: [
+      { value: 3, label: "Destroyed", color: "#e53935", nodata: false },
+    ],
+    colored: true,
+    variables: [],
+  };
+  const renderLayer = (map: Map, classStyle: PredictionClassStyle | null) => (
+    <FeatureFeedbackLayer
+      map={map}
+      containerRef={createRef<HTMLDivElement>()}
+      predictions={predictions}
+      feedback={makeFeedback()}
+      enabled
+      classStyle={classStyle}
+    />
+  );
+
+  it("draws the layers with the paint of colour-coded classes", () => {
+    const map = makeMap(undefined);
+    render(renderLayer(map, style));
+    expect(map.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "line",
+        paint: feedbackPaint(style).line,
+      }),
+    );
+    expect(map.setPaintProperty).toHaveBeenCalledWith(
+      "try-fair-feature-feedback-line",
+      "line-width",
+      3,
+    );
+  });
+
+  it("repaints when the class style turns colour-coded", () => {
+    const map = makeMap(undefined);
+    const { rerender } = render(renderLayer(map, null));
+    vi.mocked(map.setPaintProperty).mockClear();
+    rerender(renderLayer(map, style));
+    expect(map.setPaintProperty).toHaveBeenCalledWith(
+      "try-fair-feature-feedback-fill",
+      "fill-opacity",
+      feedbackPaint(style).fill["fill-opacity"],
+    );
+    expect(map.setPaintProperty).toHaveBeenCalledWith(
+      "try-fair-feature-feedback-line",
+      "line-width",
+      3,
+    );
+  });
+});
+
+describe("FeatureFeedbackOverlay", () => {
+  const overlayLayerIds = (map: Map) =>
+    vi.mocked(map.addLayer).mock.calls.map(([layer]) => layer.id);
+
+  it("draws the marks on the map it is given", () => {
+    const map = makeMap(undefined);
+    render(
+      <FeatureFeedbackOverlay
+        map={map}
+        predictions={predictions}
+        feedback={makeFeedback()}
+        enabled
+      />,
+    );
+    expect(map.addSource).toHaveBeenCalledWith(
+      "try-fair-feature-feedback",
+      expect.anything(),
+    );
+    expect(overlayLayerIds(map)).toEqual([
+      "try-fair-feature-feedback-fill",
+      "try-fair-feature-feedback-line",
+    ]);
+  });
+
+  it("draws the marks once the map loads", () => {
+    const feedback = makeFeedback();
+    const { rerender } = render(
+      <FeatureFeedbackOverlay
+        map={null}
+        predictions={predictions}
+        feedback={feedback}
+        enabled
+      />,
+    );
+    const map = makeMap(undefined);
+    rerender(
+      <FeatureFeedbackOverlay
+        map={map}
+        predictions={predictions}
+        feedback={feedback}
+        enabled
+      />,
+    );
+    expect(overlayLayerIds(map)).toEqual([
+      "try-fair-feature-feedback-fill",
+      "try-fair-feature-feedback-line",
+    ]);
+  });
+});
+
+describe("feedbackPaint", () => {
+  const status = (selected: unknown, valid: unknown, invalid: unknown) => [
+    "match",
+    ["get", "status"],
+    "valid",
+    valid,
+    "invalid",
+    invalid,
+    selected,
+  ];
+
+  it("marks by hue when classes are not colour-coded", () => {
+    expect(feedbackPaint(null)).toEqual({
+      fill: {
+        "fill-color": status("#FFFF00", "#23C16B", "#D63F40"),
+        "fill-opacity": 0.25,
+      },
+      line: {
+        "line-color": [
+          "case",
+          ["boolean", ["get", "selected"], false],
+          "#FFFF00",
+          status("#FFFF00", "#23C16B", "#D63F40"),
+        ],
+        "line-width": 2,
+      },
+    });
+  });
+
+  it("marks by strength over colour-coded classes", () => {
+    const style: PredictionClassStyle = {
+      property: "damage_class",
+      classes: [
+        { value: 1, label: "Minor damage", color: "#fdd835", nodata: false },
+        { value: 3, label: "Destroyed", color: "#e53935", nodata: false },
+      ],
+      colored: true,
+      variables: [],
+    };
+    const classColor = [
+      "match",
+      ["get", "damage_class"],
+      1,
+      "#fdd835",
+      3,
+      "#e53935",
+      "#A243DC",
+    ];
+    expect(feedbackPaint(style)).toEqual({
+      fill: {
+        "fill-color": status(classColor, classColor, "#A6A6A6"),
+        "fill-opacity": status(0, 0.6, 0.7),
+      },
+      line: {
+        "line-color": [
+          "case",
+          ["boolean", ["get", "selected"], false],
+          "#00FFFF",
+          status("#00FFFF", classColor, "#A6A6A6"),
+        ],
+        "line-width": 3,
+      },
+    });
+  });
+});
+
+describe("feedbackPaint over a no-data class", () => {
+  it("outlines accepted no-data features in white, other classes in their colour", () => {
+    const style: PredictionClassStyle = {
+      property: "damage_class",
+      classes: [
+        { value: 3, label: "Destroyed", color: "#e53935", nodata: false },
+        { value: -1, label: "No data", color: "#9e9e9e", nodata: true },
+      ],
+      colored: true,
+      variables: [],
+    };
+    const classColor = [
+      "match",
+      ["get", "damage_class"],
+      3,
+      "#e53935",
+      -1,
+      "#9e9e9e",
+      "#A243DC",
+    ];
+    const lineColor = feedbackPaint(style).line["line-color"] as unknown[];
+    expect((lineColor[3] as unknown[])[3]).toEqual([
+      "match",
+      ["get", "damage_class"],
+      [-1],
+      "#FFFFFF",
+      classColor,
     ]);
   });
 });

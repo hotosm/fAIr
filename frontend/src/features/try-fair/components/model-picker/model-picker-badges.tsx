@@ -50,8 +50,7 @@ export const getFeatureIcon = (
   fallback: React.FC<IconProps> = CategoryIcon,
 ): React.FC<IconProps> => FEATURE_ICONS[normalizeFeatureSlug(slug)] ?? fallback;
 
-/** Experimental models (building damage for now) get a badge, keep the map
- * legend and have no feedback (Results card, marking). */
+/** Experimental models (building damage for now) get a badge. */
 export const isExperimentalCategory = (category: string | undefined) =>
   category === "building-damage";
 

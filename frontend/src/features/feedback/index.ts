@@ -22,7 +22,10 @@ export {
   updateFeatureFeedback,
 } from "./api/feedback";
 export type { FeedbackConfig, FeedbackRecord } from "./api/feedback";
-export { FeatureFeedbackLayer } from "./components/feature-feedback-layer";
+export {
+  FeatureFeedbackLayer,
+  FeatureFeedbackOverlay,
+} from "./components/feature-feedback-layer";
 export { FeatureFeedbackPopup } from "./components/feature-feedback-popup";
 export { FeatureVerdict, FeedbackAction, FeedbackRating } from "./types";
 export type { FeatureVerdicts, FeedbackFormValues } from "./types";

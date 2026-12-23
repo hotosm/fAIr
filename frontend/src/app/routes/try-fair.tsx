@@ -110,7 +110,6 @@ import {
 } from "@/features/try-fair/hooks/use-model-input-memory";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
-import { isExperimentalCategory } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { useAuth } from "@/app/providers/auth-provider";
 import { useParams } from "react-router-dom";
 import { MappingProjectAutosave } from "@/features/try-fair/components/mapping-project-autosave";
@@ -1195,13 +1194,9 @@ export const TryFairPage = ({
   }, [historyKeptInTab, map]);
 
   // Feedback (Results card, per-feature marking, feedback modals) is for
-  // signed-in users, except on experimental models, which keep the legend.
-  const isExperimentalModel = isExperimentalCategory(
-    modelForMapping?.properties["fair:category"],
-  );
-  const isFeedbackEnabled = isAuthenticated && !isExperimentalModel;
-  const canValidateFeatures =
-    !isExperimentalModel && outputType === TryFairMapOutputType.POLYGON;
+  // signed-in users; colour-coded classes keep the legend.
+  const isFeedbackEnabled = isAuthenticated;
+  const canValidateFeatures = outputType === TryFairMapOutputType.POLYGON;
   const canMarkFeatures =
     isAuthenticated && canValidateFeatures && !isPredicting;
 
@@ -1229,10 +1224,14 @@ export const TryFairPage = ({
               zoom: predictResult.gridZoom,
               resolution: predictResult.resolution,
               image_uri: predictResult.imageUri,
+              ...(Object.keys(predictResult.inputImagery ?? {}).length > 1 && {
+                input_imagery: predictResult.inputImagery,
+              }),
             },
+            classProperty: predictionClassStyle?.property ?? undefined,
           }
         : null,
-    [isFeedbackEnabled, predictResult, user?.osm_id],
+    [isFeedbackEnabled, predictResult, user?.osm_id, predictionClassStyle],
   );
 
   const feedbackFlow = useFeedbackFlow();
@@ -1292,6 +1291,7 @@ export const TryFairPage = ({
             : undefined,
           disabled: isPredicting,
           onClear: isAdvancedMapping ? handleClearResults : undefined,
+          classColored: !!predictionClassStyle?.colored,
         }
       : null;
 
@@ -1569,8 +1569,10 @@ export const TryFairPage = ({
               }
               predictionClassStyle={predictionClassStyle}
               isFeedbackOpen={featureFeedback.selectedIds.length > 0}
+              feedback={featureFeedback}
+              canMarkFeatures={canMarkFeatures}
               canFitToBounds={true}
-              showLegend={!isFeedbackEnabled}
+              showLegend={!isFeedbackEnabled || !!predictionClassStyle?.colored}
               onHelp={() =>
                 startTour(isAdvancedMapping ? "advanced" : "samples")
               }
@@ -1588,6 +1590,7 @@ export const TryFairPage = ({
               feedback={featureFeedback}
               enabled={canMarkFeatures}
               multiSelect={isAdvancedMapping}
+              classStyle={predictionClassStyle}
             />
           </div>
 

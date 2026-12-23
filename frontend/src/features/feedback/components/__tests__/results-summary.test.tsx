@@ -39,3 +39,42 @@ describe("ResultsSummary clear button", () => {
     ).toBeDisabled();
   });
 });
+
+describe("ResultsSummary swatches", () => {
+  const swatches = () =>
+    screen
+      .getAllByRole("listitem")
+      .slice(1)
+      .map((row) => row.querySelector("span")?.className);
+
+  it("shows green and red marks without class colours", () => {
+    render(
+      <ResultsSummary
+        detectedCount={3}
+        validCount={1}
+        invalidCount={1}
+        onProvideFeedback={() => {}}
+      />,
+    );
+    expect(swatches()).toEqual([
+      expect.stringContaining("border-[#23C16B]"),
+      expect.stringContaining("border-[#D63F40]"),
+    ]);
+  });
+
+  it("shows the strong outline and grey over colour-coded classes", () => {
+    render(
+      <ResultsSummary
+        detectedCount={3}
+        validCount={1}
+        invalidCount={1}
+        onProvideFeedback={() => {}}
+        classColored
+      />,
+    );
+    expect(swatches()).toEqual([
+      expect.stringContaining("border-2 border-dark"),
+      expect.stringContaining("border-[#A6A6A6]"),
+    ]);
+  });
+});

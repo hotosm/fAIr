@@ -3,7 +3,10 @@ import { API_ENDPOINTS, apiClient } from "@/services";
 import type { BBOX } from "@/types";
 
 /** Run settings stored alongside each feedback record. */
-export type FeedbackConfig = Record<string, number | string | boolean | null>;
+export type FeedbackConfig = Record<
+  string,
+  number | string | boolean | null | Record<string, string>
+>;
 
 export type FeedbackRecordProperties = {
   id: number;

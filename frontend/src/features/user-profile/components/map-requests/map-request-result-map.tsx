@@ -236,6 +236,8 @@ export const MapRequestResultMap = ({
           outputType={outputType}
           classStyle={classStyle}
           labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
+          feedback={feedback}
+          canMark={canMark}
           labels={
             secondaryImagery && modelItem
               ? [
@@ -277,6 +279,7 @@ export const MapRequestResultMap = ({
         feedback={feedback}
         enabled={canMark}
         multiSelect={multiSelect}
+        classStyle={classStyle}
       />
 
       {/* Only show on first load — once predictions are cached this never shows again. */}
