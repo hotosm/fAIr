@@ -1,3 +1,26 @@
+## v3.4.0 (2026-12-23)
+
+### Feat
+
+- add filter reset and remove dividers on map request results
+- filter map request results and show model details in advanced mode
+- open Start Mapping on the samples picker and show the imagery row in Basic
+- publish a built dataset to the Hugging Face Hub as an admin action
+- fetch dataset labels through fair-py-ops from the Raw Data API or Postpass
+
+### Fix
+
+- **try-fair**: add env file and admin login view
+- **start-mapping-tour**: return focus to the card after a dialog closes
+- **tour**: step id on the dev version
+- **tooltip**: placement
+- **start-mapping-tour**: enhance button styles for accessibility and consistency
+- **try-now**: add fallback to default model
+- **try-now**: fixes the tour button and texts
+- **try-now**: fixes try now page intro
+- tidy error toasts, cache imagery coverage, sort models by runs and set category default models
+- tidy error toasts, cache imagery coverage, sort samples by runs and set category default models
+
 ## v3.3.0 (2026-12-21)
 
 ### Feat
