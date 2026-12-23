@@ -3,6 +3,8 @@ from typing import Any
 
 import pydantic
 from django.db.models import Q
+from drf_spectacular.contrib.rest_framework_gis import build_geo_schema
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
@@ -101,12 +103,17 @@ class FeedbackSerializer(MarkRules, GeoFeatureModelSerializer):
         extra_kwargs = {"comments": {"max_length": 1000}}
 
 
+@extend_schema_field(build_geo_schema(Feedback._meta.get_field("geom")))
+class MarkGeometryField(GeometryField):
+    """A mark's GeoJSON geometry outside a model serializer, documented like Feedback.geom."""
+
+
 class BulkFeedbackSerializer(MarkRules, serializers.Serializer):
     stac_id = serializers.CharField(max_length=200)
     action = serializers.ChoiceField(choices=Feedback.Action.choices)
     config = serializers.JSONField(default=dict)
     geometries = serializers.ListField(
-        child=GeometryField(), default=list, help_text="New marks, one per geometry."
+        child=MarkGeometryField(), default=list, help_text="New marks, one per geometry."
     )
     ids = serializers.ListField(
         child=serializers.IntegerField(),
