@@ -2,6 +2,7 @@ import {
   addProtocol,
   getRTLTextPluginStatus,
   Map,
+  type Point,
   setRTLTextPlugin,
 } from "maplibre-gl";
 import { BASEMAPS } from "@/enums";
@@ -9,6 +10,12 @@ import { MAP_STYLES, MAX_ZOOM_LEVEL } from "@/config";
 import { Protocol } from "pmtiles";
 import { BBOX } from "@/types";
 import { transformImageryRequest } from "@/features/try-fair/api/hot-imagery";
+
+/** Per map: when set, a Shift+drag box selects instead of zooming. */
+export const boxSelectHandlers = new WeakMap<
+  Map,
+  (corners: [Point, Point]) => void
+>();
 
 export const setupMaplibreMap = (
   containerRef: React.RefObject<HTMLElement | null>,
@@ -38,6 +45,16 @@ export const setupMaplibreMap = (
     maxZoom: MAX_ZOOM_LEVEL,
     pitchWithRotate: false,
     transformRequest: transformImageryRequest,
+    boxZoom: {
+      boxZoomEnd: (target, start, end) => {
+        const onSelect = boxSelectHandlers.get(target);
+        if (onSelect) onSelect([start, end]);
+        else
+          target.fitScreenCoordinates(start, end, target.getBearing(), {
+            linear: true,
+          });
+      },
+    },
     ...(initialBounds
       ? {
           bounds: initialBounds,

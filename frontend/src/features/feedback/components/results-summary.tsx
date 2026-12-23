@@ -1,4 +1,4 @@
-import { CloudDownloadIcon } from "@/components/ui/icons";
+import { CloudDownloadIcon, RefreshIcon } from "@/components/ui/icons";
 import { PanelIcon } from "@/features/feedback/components/panel-icon";
 import { ToolTip } from "@/components/ui/tooltip";
 import { FEEDBACK_CONTENT } from "@/features/feedback/constants";
@@ -51,8 +51,8 @@ type ResultsSummaryProps = {
   onDownloadValid?: () => void;
   onDownloadInvalid?: () => void;
   disabled?: boolean;
-  /** Shapes on the map can be marked valid or invalid right now. */
-  canMark?: boolean;
+  /** Removes the results from the map. */
+  onClear?: () => void;
   className?: string;
   /**
    * Mobile layout: shows a collapse button in the header and moves
@@ -71,7 +71,7 @@ export const ResultsSummary = ({
   onDownloadValid,
   onDownloadInvalid,
   disabled = false,
-  canMark = false,
+  onClear,
   className,
   onCollapse,
 }: ResultsSummaryProps) => {
@@ -95,8 +95,23 @@ export const ResultsSummary = ({
 
   return (
     <section className={cn("flex flex-col gap-2", className)}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-dark font-semibold text-sm">{results.title}</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 text-dark font-semibold text-sm">
+          {results.title}
+        </h3>
+        {onClear && (
+          <ToolTip content="Clear results">
+            <button
+              type="button"
+              onClick={onClear}
+              disabled={disabled}
+              aria-label="Clear results"
+              className="border p-2 rounded-md bg-[#F0EFEF] hover:bg-[#E5E4E4] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <RefreshIcon />
+            </button>
+          </ToolTip>
+        )}
         {/* Mobile card: a collapse button here. (Provide Feedback, here on
             desktop and at the bottom on mobile, is commented out.) */}
         {onCollapse && (
@@ -137,9 +152,6 @@ export const ResultsSummary = ({
           />
         )}
       </ul>
-      {canMark && detectedCount > 0 && (
-        <p className="text-xs text-grey">{results.markHint}</p>
-      )}
       {/* {onCollapse && provideFeedbackLink} */}
     </section>
   );

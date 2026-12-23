@@ -1,8 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import {
+  bulkFeatureFeedback,
   createFeatureFeedback,
   deleteFeatureFeedback,
   updateFeatureFeedback,
+  type TBulkFeatureFeedbackPayload,
   type TCreateFeatureFeedbackPayload,
   type TDeleteFeatureFeedbackPayload,
   type TUpdateFeatureFeedbackPayload,
@@ -50,3 +52,9 @@ export const useDeleteFeatureFeedback = ({
     ...mutationConfig,
   });
 };
+
+export const useBulkFeatureFeedback = () =>
+  useMutation({
+    mutationFn: (args: TBulkFeatureFeedbackPayload) =>
+      bulkFeatureFeedback(args),
+  });

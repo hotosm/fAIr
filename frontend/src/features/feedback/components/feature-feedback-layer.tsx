@@ -1,4 +1,11 @@
-import type { ExpressionSpecification, GeoJSONSource, Map } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  Map,
+  MapLibreEvent,
+  PointLike,
+} from "maplibre-gl";
+import { boxSelectHandlers } from "@/components/map/setups/setup-maplibre";
 import { PREDICTED_LAYER_STATUS_COLORS } from "@/config";
 import { PredictedFeatureStatus } from "@/enums";
 import { type RefObject, useEffect, useMemo, useState } from "react";
@@ -12,6 +19,7 @@ import { FeatureVerdict } from "@/features/feedback/types";
 
 /** The predictions fill layer drawn by TryFairPredictionsLayer (polygon output). */
 const PREDICTIONS_FILL_LAYER = "try-fair-predictions-fill";
+const PREDICTION_LAYER_PREFIX = "try-fair-predictions";
 
 /** Pointer travel (px) above which a press counts as a drag, not a click. */
 const CLICK_TOLERANCE_PX = 5;
@@ -23,6 +31,8 @@ const VALID_COLOR =
   PREDICTED_LAYER_STATUS_COLORS[PredictedFeatureStatus.ACCEPTED];
 const INVALID_COLOR =
   PREDICTED_LAYER_STATUS_COLORS[PredictedFeatureStatus.REJECTED];
+/** Yellow, as QGIS shows selected features by default. */
+const SELECTED_COLOR = "#FFFF00";
 const FILL_LAYER = `${SOURCE_ID}-fill`;
 const LINE_LAYER = `${SOURCE_ID}-line`;
 
@@ -58,6 +68,8 @@ type FeatureFeedbackLayerProps = {
   feedback: FeatureFeedbackState;
   /** Feedback is only offered while polygons are shown and nothing is running. */
   enabled: boolean;
+  /** Advanced mode: Ctrl/Cmd+click toggles, Shift+click adds, Shift+drag adds a box. */
+  multiSelect?: boolean;
 };
 
 /**
@@ -71,8 +83,16 @@ export const FeatureFeedbackLayer = ({
   predictions,
   feedback,
   enabled,
+  multiSelect = false,
 }: FeatureFeedbackLayerProps) => {
-  const { verdicts, selectedId, isSaving, select, toggleVerdict } = feedback;
+  const {
+    verdicts,
+    selectedIds,
+    isSaving,
+    select,
+    addToSelection,
+    markSelected,
+  } = feedback;
   const [popupPoint, setPopupPoint] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -80,9 +100,9 @@ export const FeatureFeedbackLayer = ({
   const overlay = useMemo(
     () =>
       enabled
-        ? buildFeedbackOverlay(predictions, verdicts, selectedId)
-        : buildFeedbackOverlay(null, {}, null),
-    [enabled, predictions, verdicts, selectedId],
+        ? buildFeedbackOverlay(predictions, verdicts, selectedIds)
+        : buildFeedbackOverlay(null, {}, []),
+    [enabled, predictions, verdicts, selectedIds],
   );
 
   // Draw / update the overlay, keeping it above the prediction layers (which
@@ -100,7 +120,7 @@ export const FeatureFeedbackLayer = ({
         type: "fill",
         source: SOURCE_ID,
         paint: {
-          "fill-color": statusColor("#05DEFF", VALID_COLOR, INVALID_COLOR),
+          "fill-color": statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
           "fill-opacity": 0.25,
         },
       });
@@ -109,7 +129,12 @@ export const FeatureFeedbackLayer = ({
         type: "line",
         source: SOURCE_ID,
         paint: {
-          "line-color": statusColor("#06B6D4", VALID_COLOR, INVALID_COLOR),
+          "line-color": [
+            "case",
+            ["boolean", ["get", "selected"], false],
+            SELECTED_COLOR,
+            statusColor(SELECTED_COLOR, VALID_COLOR, INVALID_COLOR),
+          ],
           "line-width": 2,
         },
       });
@@ -120,7 +145,23 @@ export const FeatureFeedbackLayer = ({
 
   useEffect(() => {
     if (!map) return;
+    // Prediction layers are re-added on some changes (e.g. the mapping mode).
+    // Only those count: tile boundaries also keep themselves on top, and the
+    // two would otherwise swap on every styledata.
+    const keepAbovePredictions = () => {
+      const order = map.getLayersOrder();
+      const marks = order.indexOf(LINE_LAYER);
+      if (marks === -1) return;
+      const covered = order
+        .slice(marks + 1)
+        .some((id) => id.startsWith(PREDICTION_LAYER_PREFIX));
+      if (!covered) return;
+      map.moveLayer(FILL_LAYER);
+      map.moveLayer(LINE_LAYER);
+    };
+    map.on("styledata", keepAbovePredictions);
     return () => {
+      map.off("styledata", keepAbovePredictions);
       if (map.getStyle()) removeOverlay(map);
     };
   }, [map]);
@@ -135,6 +176,17 @@ export const FeatureFeedbackLayer = ({
 
     let pressStart: { x: number; y: number } | null = null;
 
+    const canvasPoint = (e: MouseEvent): [number, number] => {
+      const rect = map.getCanvas().getBoundingClientRect();
+      return [e.clientX - rect.left, e.clientY - rect.top];
+    };
+    const featureIds = (area: PointLike | [PointLike, PointLike]) =>
+      map.getLayer(PREDICTIONS_FILL_LAYER)
+        ? map
+            .queryRenderedFeatures(area, { layers: [PREDICTIONS_FILL_LAYER] })
+            .flatMap((hit) => (typeof hit.id === "number" ? [hit.id] : []))
+        : [];
+
     // Only presses on the map canvas or the grid's SVG surface count — not
     // map controls, legends, or the feedback popup itself.
     const isMapSurface = (target: EventTarget | null) =>
@@ -148,6 +200,19 @@ export const FeatureFeedbackLayer = ({
         : null;
     };
 
+    // MapLibre's Shift+drag box; a Shift+click without a drag ends as a cancel.
+    const handleShiftClick = (e: MapLibreEvent<MouseEvent | KeyboardEvent>) => {
+      // Escape during a drag also cancels, with no point to select.
+      if (!(e.originalEvent instanceof MouseEvent)) return;
+      addToSelection(featureIds(canvasPoint(e.originalEvent)).slice(0, 1));
+    };
+    if (multiSelect) {
+      boxSelectHandlers.set(map, (corners) =>
+        addToSelection(featureIds(corners)),
+      );
+      map.on("boxzoomcancel", handleShiftClick);
+    }
+
     const handleClick = (e: MouseEvent) => {
       const start = pressStart;
       pressStart = null;
@@ -156,17 +221,12 @@ export const FeatureFeedbackLayer = ({
       const travel = Math.hypot(e.clientX - start.x, e.clientY - start.y);
       if (!(travel <= CLICK_TOLERANCE_PX)) return;
 
-      const rect = map.getCanvas().getBoundingClientRect();
-      const point: [number, number] = [
-        e.clientX - rect.left,
-        e.clientY - rect.top,
-      ];
-      const hit = map.getLayer(PREDICTIONS_FILL_LAYER)
-        ? map.queryRenderedFeatures(point, {
-            layers: [PREDICTIONS_FILL_LAYER],
-          })[0]
-        : undefined;
-      select(typeof hit?.id === "number" ? hit.id : null);
+      const hit = featureIds(canvasPoint(e))[0];
+      if (multiSelect && (e.metaKey || e.ctrlKey)) {
+        if (hit !== undefined) addToSelection([hit], true);
+        return;
+      }
+      select(hit ?? null);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -182,17 +242,25 @@ export const FeatureFeedbackLayer = ({
       container.removeEventListener("pointerdown", handlePointerDown, true);
       container.removeEventListener("click", handleClick, true);
       window.removeEventListener("keydown", handleKeyDown);
+      boxSelectHandlers.delete(map);
+      map.off("boxzoomcancel", handleShiftClick);
     };
-  }, [map, containerRef, enabled, select]);
+  }, [map, containerRef, enabled, multiSelect, select, addToSelection]);
 
-  // Keep the popup pinned under the selected feature while the map moves.
+  // Keep the popup pinned under the latest selected feature while the map moves.
+  const anchorId = selectedIds[selectedIds.length - 1];
   const anchor = useMemo(
     () =>
-      selectedId === null
+      anchorId === undefined
         ? null
-        : getFeatureAnchor(predictions?.features[selectedId]?.geometry),
-    [predictions, selectedId],
+        : getFeatureAnchor(predictions?.features[anchorId]?.geometry),
+    [predictions, anchorId],
   );
+  const sharedVerdict = selectedIds.every(
+    (id) => verdicts[id] === verdicts[selectedIds[0]],
+  )
+    ? verdicts[selectedIds[0]]
+    : undefined;
 
   useEffect(() => {
     if (!map || !anchor || !enabled) {
@@ -212,15 +280,17 @@ export const FeatureFeedbackLayer = ({
     };
   }, [map, anchor, enabled]);
 
-  if (!popupPoint || selectedId === null) return null;
+  if (!popupPoint || anchorId === undefined) return null;
 
   return (
     <FeatureFeedbackPopup
       x={popupPoint.x}
       y={popupPoint.y}
-      verdict={verdicts[selectedId]}
+      verdict={sharedVerdict}
       isPending={isSaving}
-      onVerdict={(verdict) => void toggleVerdict(selectedId, verdict)}
+      selectedCount={selectedIds.length}
+      onClearSelection={() => select(null)}
+      onVerdict={(verdict) => void markSelected(verdict)}
     />
   );
 };

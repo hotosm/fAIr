@@ -1,11 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FEEDBACK_RECORDS_QUERY_KEY,
   getFeedbackRecordsQueryOptions,
 } from "@/features/feedback/api/factory";
-import type { FeedbackConfig } from "@/features/feedback/api/feedback";
+import type {
+  FeedbackConfig,
+  FeedbackRecord,
+} from "@/features/feedback/api/feedback";
 import {
+  useBulkFeatureFeedback,
   useCreateFeatureFeedback,
   useDeleteFeatureFeedback,
   useUpdateFeatureFeedback,
@@ -28,6 +32,8 @@ export type FeatureFeedbackContext = {
   bbox: BBOX;
   userId: number;
   config?: FeedbackConfig;
+  /** Set for a map request: its marks are kept apart from try-now's. */
+  predictionId?: number;
 };
 
 const VERDICT_TO_ACTION = {
@@ -39,6 +45,14 @@ const ACTION_TO_VERDICT = {
   [FeedbackAction.ACCEPT]: FeatureVerdict.VALID,
   [FeedbackAction.REJECT]: FeatureVerdict.INVALID,
 };
+
+/** Matches BULK_MAX_MARKS in backend/feedback/serializers.py. */
+const BULK_MAX_MARKS = 500;
+
+const markConfig = (context: FeatureFeedbackContext) =>
+  context.predictionId === undefined
+    ? context.config
+    : { ...context.config, prediction_id: context.predictionId };
 
 /**
  * 👍/👎 marks on predicted features.
@@ -59,18 +73,50 @@ export const useFeatureFeedback = (
   const { mutateAsync: createFeedback } = useCreateFeatureFeedback();
   const { mutateAsync: updateFeedback } = useUpdateFeatureFeedback();
   const { mutateAsync: deleteFeedback } = useDeleteFeatureFeedback();
+  const { mutateAsync: bulkFeedback } = useBulkFeatureFeedback();
 
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [saving, setSaving] = useState<{
-    id: number;
+    ids: number[];
     verdict: FeatureVerdict | undefined;
   } | null>(null);
 
   // A new prediction run starts with nothing selected.
   useEffect(() => {
-    setSelectedId(null);
+    setSelectedIds([]);
     setSaving(null);
   }, [predictions]);
+
+  // The selection is locked while its marks save.
+  const select = useCallback(
+    (id: number | null) => {
+      if (!saving) setSelectedIds(id === null ? [] : [id]);
+    },
+    [saving],
+  );
+  /** Adds features to the selection; with `toggle`, a selected one is removed. */
+  const addToSelection = useCallback(
+    (ids: number[], toggle = false) => {
+      if (saving) return;
+      setSelectedIds((current) => {
+        if (toggle && ids.length === 1 && current.includes(ids[0])) {
+          return current.filter((id) => id !== ids[0]);
+        }
+        return [...new Set([...current, ...ids])];
+      });
+    },
+    [saving],
+  );
+
+  // Stable, so select re-runs only on new data; try-now drops map-request marks.
+  const predictionId = context?.predictionId;
+  const keepRunMarks = useCallback(
+    (saved: FeedbackRecord[]) =>
+      saved.filter(
+        (record) => record.properties.config?.prediction_id === predictionId,
+      ),
+    [predictionId],
+  );
 
   // 1. The user's saved feedback for this run.
   const { data: records = [] } = useQuery({
@@ -78,8 +124,10 @@ export const useFeatureFeedback = (
       context?.stacId ?? "",
       context?.bbox ?? [0, 0, 0, 0],
       context?.userId ?? 0,
+      context?.predictionId,
     ),
     enabled: context !== null,
+    select: keepRunMarks,
   });
 
   // 2. Which predicted feature each saved record belongs to.
@@ -94,8 +142,10 @@ export const useFeatureFeedback = (
     recordByFeature.forEach((record, id) => {
       next[id] = ACTION_TO_VERDICT[record.properties.action];
     });
-    if (saving?.verdict) next[saving.id] = saving.verdict;
-    else if (saving) delete next[saving.id];
+    for (const id of saving?.ids ?? []) {
+      if (saving?.verdict) next[id] = saving.verdict;
+      else delete next[id];
+    }
     return next;
   }, [recordByFeature, saving]);
 
@@ -106,7 +156,7 @@ export const useFeatureFeedback = (
 
     const next = verdicts[id] === verdict ? undefined : verdict;
     const recordId = recordByFeature.get(id)?.properties.id;
-    setSaving({ id, verdict: next });
+    setSaving({ ids: [id], verdict: next });
 
     try {
       if (!next) {
@@ -118,7 +168,7 @@ export const useFeatureFeedback = (
           stacId: context.stacId,
           geometry,
           action: VERDICT_TO_ACTION[next],
-          config: context.config,
+          config: markConfig(context),
         });
       }
       // Wait for the refreshed list so the mark doesn't flicker back.
@@ -128,6 +178,51 @@ export const useFeatureFeedback = (
     } catch (error) {
       showErrorToast(error);
     } finally {
+      setSaving(null);
+    }
+  };
+
+  /** Marks every selected feature; one feature keeps the toggle. */
+  const markSelected = async (verdict: FeatureVerdict) => {
+    if (selectedIds.length === 1) return toggleVerdict(selectedIds[0], verdict);
+    if (!context || saving) return;
+
+    const pending = selectedIds.filter((id) => verdicts[id] !== verdict);
+    const ids = pending.flatMap(
+      (id) => recordByFeature.get(id)?.properties.id ?? [],
+    );
+    const geometries = pending
+      .filter((id) => !recordByFeature.has(id))
+      .flatMap((id) => predictions?.features[id]?.geometry ?? []);
+    if (ids.length + geometries.length === 0) return;
+    setSaving({ ids: pending, verdict });
+
+    try {
+      for (
+        let start = 0;
+        start < ids.length + geometries.length;
+        start += BULK_MAX_MARKS
+      ) {
+        const end = start + BULK_MAX_MARKS;
+        await bulkFeedback({
+          stacId: context.stacId,
+          action: VERDICT_TO_ACTION[verdict],
+          config: markConfig(context),
+          ids: ids.slice(start, end),
+          geometries: geometries.slice(
+            Math.max(0, start - ids.length),
+            Math.max(0, end - ids.length),
+          ),
+        });
+      }
+      setSelectedIds([]);
+    } catch (error) {
+      showErrorToast(error);
+    } finally {
+      // Also after a failed chunk, so a retry skips the chunks already saved.
+      await queryClient.invalidateQueries({
+        queryKey: [FEEDBACK_RECORDS_QUERY_KEY],
+      });
       setSaving(null);
     }
   };
@@ -144,9 +239,11 @@ export const useFeatureFeedback = (
 
   return {
     verdicts,
-    selectedId,
-    select: setSelectedId,
+    selectedIds,
+    select,
+    addToSelection,
     toggleVerdict,
+    markSelected,
     isSaving: saving !== null,
     validFeatures,
     invalidFeatures,

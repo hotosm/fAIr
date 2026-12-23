@@ -9,6 +9,7 @@ import {
   OAMImageryItem,
 } from "@/features/try-fair/api/hot-imagery";
 import { ExpandIcon } from "@/components/ui/icons/expand-icon";
+import { SelectedModelBadge } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import {
   ArrowBackIcon,
   ChevronDownIcon,
@@ -157,7 +158,9 @@ const ImageryCard = ({
           </div>
         )}
         {/* Room for the expand button below. */}
-        <span aria-hidden className="mt-2 block size-6" />
+        <span aria-hidden className="mt-2 flex h-6 items-center justify-end">
+          <SelectedModelBadge selected={isSelected} />
+        </span>
       </div>
     </button>
     {item.thumbnailUrl && (

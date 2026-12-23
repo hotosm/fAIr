@@ -11,7 +11,6 @@ export const FEEDBACK_CONTENT = {
     invalid: (count: number) =>
       `${count} ${count === 1 ? "feature" : "features"} marked as invalid`,
     downloadLabel: (label: string) => `Download ${label.toLowerCase()}`,
-    markHint: "Select a feature on the map to validate it.",
   },
   modal: {
     title: "Provide Feedback",

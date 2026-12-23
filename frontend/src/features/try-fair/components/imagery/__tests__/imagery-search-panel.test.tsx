@@ -132,6 +132,16 @@ describe("OAMImageryPanel", () => {
     expect(screen.getByText("No preview")).toBeInTheDocument();
   });
 
+  it("marks only the selected image as Selected", () => {
+    render(<OAMImageryPanel {...defaultProps} selectedItem={mockImages[0]} />);
+    expect(screen.getAllByText("Selected")).toHaveLength(1);
+    expect(
+      within(screen.getByRole("button", { pressed: true })).getByText(
+        "Selected",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("should render empty state when no images are present in area", () => {
     render(<OAMImageryPanel {...defaultProps} images={[]} />);
     expect(
