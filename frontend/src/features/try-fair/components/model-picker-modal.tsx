@@ -18,6 +18,7 @@ import {
   useGetAPIBaseModelById,
   useGetAPILocalModelById,
   useGetFeaturesToMap,
+  usePinnedModelStats,
 } from "@/features/try-fair/api/features-to-map";
 import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
 import { cn, showErrorToast } from "@/utils";
@@ -42,7 +43,11 @@ import { StartTourButton } from "@/features/try-fair/components/start-mapping-to
 import { tourStepId, useTourStore } from "@/features/try-fair/utils/tour-store";
 import type { RecentImageryEntry } from "@/features/try-fair/hooks/use-recent-imageries";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
-import { getProducers } from "@/features/try-fair/components/model-picker/model-usage";
+import {
+  formatRuns,
+  mapRequestTotal,
+  getProducers,
+} from "@/features/try-fair/components/model-picker/model-usage";
 
 // ─── ModelPicker trigger ──────────────────────────────────────────────────────
 
@@ -191,6 +196,16 @@ export const ModelPickerContent = ({
   const baseDetails = baseLookup.data?.results[0];
   const detailsModel = baseDetails ?? localLookup.data?.results[0] ?? null;
   const detailsSettled = !baseLookup.isPending && !localLookup.isPending;
+  const { data: pinnedStats } = usePinnedModelStats();
+  const samples = [...models].sort((first, second) => {
+    const a = pinnedStats?.get(first.id);
+    const b = pinnedStats?.get(second.id);
+    return (
+      mapRequestTotal(b ?? {}) - mapRequestTotal(a ?? {}) ||
+      (b?.star_count ?? 0) - (a?.star_count ?? 0) ||
+      (b?.created_at ?? "").localeCompare(a?.created_at ?? "")
+    );
+  });
   useEffect(() => {
     if (!detailsSample || detailsModel || !detailsSettled) return;
     const error = baseLookup.error ?? localLookup.error;
@@ -472,12 +487,13 @@ export const ModelPickerContent = ({
 
           {/* Model cards grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {models.length > 0 ? (
-              models.map((model, index) => {
+            {samples.length > 0 ? (
+              samples.map((model, index) => {
                 const isApplied = appliedSelectionKey === model.id;
                 const producers = getProducers(model.properties)
                   .map((producer) => producer.name)
                   .join(", ");
+                const stats = isAdvancedMode && pinnedStats?.get(model.id);
                 return (
                   // "Details" is a sibling, since a button can't contain another button.
                   <div key={model.id} className="relative">
@@ -500,9 +516,19 @@ export const ModelPickerContent = ({
                           <RadioDot darkBorder={true} selected={false} />
                         )}
                       </div>
-                      {producers && (
-                        <p className="text-grey text-xs mb-2">
-                          By: {producers}
+                      {(producers || stats) && (
+                        <p
+                          className={cn(
+                            "text-grey text-xs mb-2",
+                            isAdvancedMode && "mb-3",
+                          )}
+                        >
+                          {[
+                            producers && `By: ${producers}`,
+                            stats && formatRuns(stats),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </p>
                       )}
                       <div

@@ -149,6 +149,8 @@ export const API_ENDPOINTS = {
     `/base-models/?category=${category}&ordering=-total_runs,-star_count,-created_at&expand=stac`,
   GET_ALL_API_LOCAL_MODELS: (category: string) =>
     `/local-models/?category=${category}&ordering=-total_runs,-star_count,-created_at&expand=stac`,
+  GET_PINNED_API_BASE_MODELS: "/base-models/?is_pinned=true&limit=100",
+  GET_PINNED_API_LOCAL_MODELS: "/local-models/?is_pinned=true&limit=100",
   GET_API_BASE_MODEL_BY_ID: (id: string) =>
     `/base-models/?stac_item_id=${encodeURIComponent(id)}&expand=stac`,
   GET_API_LOCAL_MODEL_BY_ID: (id: string) =>

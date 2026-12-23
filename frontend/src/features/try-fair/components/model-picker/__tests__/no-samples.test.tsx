@@ -20,6 +20,7 @@ vi.mock("@/features/try-fair/api/features-to-map", async (importOriginal) => ({
   useGetAPIBaseModelById: () => ({ isPending: false, data: undefined }),
   useGetAPILocalModelById: () => ({ isPending: false, data: undefined }),
   useGetFeaturesToMap: () => ({ data: { results: [] } }),
+  usePinnedModelStats: () => ({ data: undefined }),
 }));
 
 afterEach(cleanup);

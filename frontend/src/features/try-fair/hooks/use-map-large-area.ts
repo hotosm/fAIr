@@ -3,6 +3,8 @@ import {
   MAP_LARGE_AREA_MAX_SIZE_SQM,
   TMS_SOURCE_ID,
 } from "@/config";
+import { featureCollection, feature } from "@turf/helpers";
+import intersect from "@turf/intersect";
 import { RasterTileSource } from "maplibre-gl";
 import { DrawingModes, ImagerySource, ModelType } from "@/enums";
 
@@ -71,6 +73,8 @@ const createFeatureFromBounds = (bounds: BBOX): Feature => {
 interface UseMapLargeAreaOptions {
   isOpened: boolean;
   imageryBounds?: BBOX | null;
+  /** The traced outline of the imagery, used for Whole imagery in place of its bbox. */
+  imageryFootprint?: GeoJSON.MultiPolygon | null;
   /** Fully resolved tile URL from useTileservice – covers both demo and custom imagery. */
   tileServerURL?: string;
   onSubmit: () => void;
@@ -84,6 +88,7 @@ interface UseMapLargeAreaOptions {
 export const useMapLargeArea = ({
   isOpened,
   imageryBounds,
+  imageryFootprint = null,
   tileServerURL,
   initialArea = null,
   viewBounds = null,
@@ -103,13 +108,21 @@ export const useMapLargeArea = ({
 
   // Whole imagery needs a known extent within the Map Large Area limit.
   const hasImageryExtent = activeImageryBounds?.length === 4;
-  const isWholeAreaDisabled = useMemo(() => {
-    if (!activeImageryBounds || activeImageryBounds.length !== 4) return true;
-    const imageryArea = calculateGeoJSONArea(
-      createFeatureFromBounds(activeImageryBounds),
-    );
-    return imageryArea > MAP_LARGE_AREA_MAX_SIZE_SQM;
-  }, [activeImageryBounds]);
+  const wholeArea = useMemo((): Feature | null => {
+    if (imageryFootprint) {
+      return {
+        type: "Feature",
+        id: uuid4(),
+        properties: {},
+        geometry: imageryFootprint,
+      };
+    }
+    return hasImageryExtent
+      ? createFeatureFromBounds(activeImageryBounds)
+      : null;
+  }, [imageryFootprint, hasImageryExtent, activeImageryBounds]);
+  const isWholeAreaDisabled =
+    !wholeArea || calculateGeoJSONArea(wholeArea) > MAP_LARGE_AREA_MAX_SIZE_SQM;
 
   const { mutate: submitMapLargeArea, isPending: isSubmittingMapLargeArea } =
     useSubmitMapLargeArea();
@@ -308,12 +321,9 @@ export const useMapLargeArea = ({
       clearTerraDraw();
 
       if (tab === "whole") {
+        // Shown by the AOI layer like an uploaded area: Terra Draw takes no MultiPolygon.
+        setSelectedAOI(wholeArea);
         if (activeImageryBounds && activeImageryBounds.length === 4) {
-          const wholeFeature = createFeatureFromBounds(activeImageryBounds);
-          if (terraDraw) {
-            terraDraw.addFeatures([wholeFeature] as GeoJSONStoreFeatures[]);
-          }
-          setSelectedAOI(wholeFeature);
           if (map) {
             map.fitBounds(
               [
@@ -339,7 +349,7 @@ export const useMapLargeArea = ({
       clearTerraDraw,
       map,
       setDrawingMode,
-      terraDraw,
+      wholeArea,
       isWholeAreaDisabled,
     ],
   );
@@ -369,23 +379,12 @@ export const useMapLargeArea = ({
     });
   }, [isOpened, map, setDrawingMode]);
 
-  // TileJSON bounds can arrive after the user selects the whole-imagery tab.
-  // Create the AOI once those bounds become available.
+  // TileJSON bounds and the imagery outline can arrive after the user selects the whole-imagery tab.
   useEffect(() => {
-    if (
-      !isOpened ||
-      activeTab !== "whole" ||
-      !activeImageryBounds ||
-      selectedAOI
-    )
-      return;
-
-    const wholeFeature = createFeatureFromBounds(activeImageryBounds);
-    if (terraDraw) {
-      terraDraw.addFeatures([wholeFeature] as GeoJSONStoreFeatures[]);
+    if (isOpened && activeTab === "whole" && wholeArea) {
+      setSelectedAOI(wholeArea);
     }
-    setSelectedAOI(wholeFeature);
-  }, [isOpened, activeImageryBounds, activeTab, selectedAOI, terraDraw]);
+  }, [isOpened, activeTab, wholeArea]);
 
   // TerraDraw finish listener
   const handleDrawFinish = useCallback(() => {
@@ -539,6 +538,24 @@ export const useMapLargeArea = ({
 
   const handleSubmit = async () => {
     if (!selectedAOI || !description.trim() || !selectedModel) return;
+    // The backend fetches every whole tile in the area, so a drawn or uploaded area is cut to the imagery.
+    const geometry =
+      activeTab === "whole" || !imageryFootprint
+        ? selectedAOI.geometry
+        : intersect(
+            featureCollection([
+              feature(
+                selectedAOI.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon,
+              ),
+              feature(imageryFootprint),
+            ]),
+          )?.geometry;
+    if (!geometry) {
+      showWarningToast(
+        "The area is outside the imagery. Choose an area on it.",
+      );
+      return;
+    }
 
     // Convert resolution to numeric zoom level
     const zoomNumber = getTileZoomForResolution(resolution);
@@ -575,7 +592,7 @@ export const useMapLargeArea = ({
       geoJSONInputs = await resolveGeoJSONInputs(
         getGeoJSONInputs(selectedModel),
         inputSources,
-        getGeoJSONFeatureBounds(selectedAOI),
+        getGeoJSONFeatureBounds({ ...selectedAOI, geometry }),
         controller.signal,
         (input, done) =>
           setFetchingInput(done ? null : fetchStageLabel(input.label)),
@@ -603,9 +620,9 @@ export const useMapLargeArea = ({
         ...extraParams,
         ...geoJSONInputs,
       },
-      ...(activeTab === "whole"
+      ...(activeTab === "whole" && !imageryFootprint
         ? { bbox: getGeoJSONFeatureBounds(selectedAOI) }
-        : { geometry: selectedAOI.geometry }),
+        : { geometry }),
     };
 
     submitMapLargeArea(payload, {

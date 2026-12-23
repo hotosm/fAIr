@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ResultsSummary } from "@/features/feedback/components/results-summary";
 
-const hint = "Select a feature on the map to rate it.";
+const hint = "Select a feature on the map to validate it.";
 
 afterEach(cleanup);
 

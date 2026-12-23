@@ -1,3 +1,4 @@
+import bbox from "@turf/bbox";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DrawingModes } from "@/enums";
@@ -31,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   },
   imagery: { selectedImagery: null, currentModelType: "demo" },
   submit: vi.fn(),
+  warn: vi.fn(),
   submitting: false,
   parameterOverrides: {} as Record<string, string>,
   selectedModel: {
@@ -38,6 +40,10 @@ const mocks = vi.hoisted(() => ({
     properties: { "mlm:input": [{ name: "post" }] },
   } as Record<string, unknown>,
   inputSources: {} as Record<string, unknown>,
+}));
+vi.mock("@/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils")>()),
+  showWarningToast: mocks.warn,
 }));
 vi.mock("@/hooks/use-map-instance", async () => {
   const { useState, useRef } = await import("react");
@@ -377,5 +383,120 @@ describe("cached area modal lifecycle", () => {
 
     expect(fetchSignal?.aborted).toBe(true);
     expect(mocks.submit).not.toHaveBeenCalled();
+  });
+});
+
+describe("Whole imagery outline", () => {
+  const footprint: GeoJSON.MultiPolygon = {
+    type: "MultiPolygon",
+    coordinates: [
+      [
+        [
+          [0, 0],
+          [0.0005, 0],
+          [0.0005, 0.0005],
+          [0, 0],
+        ],
+      ],
+    ],
+  };
+  beforeEach(() => {
+    mocks.selectedModel = {
+      id: "test",
+      properties: { "mlm:input": [{ name: "post" }] },
+    };
+    mocks.inputSources = {};
+    mocks.parameterOverrides = {};
+  });
+
+  const submitWhole = async (imageryFootprint: GeoJSON.MultiPolygon | null) => {
+    const { result, rerender } = renderHook(
+      ({ outline }) =>
+        useMapLargeArea({
+          ...options,
+          isOpened: true,
+          imageryFootprint: outline,
+        }),
+      { initialProps: { outline: null as GeoJSON.MultiPolygon | null } },
+    );
+    act(() => {
+      result.current.setDescription("Whole image");
+      result.current.handleTabChange("whole");
+    });
+    rerender({ outline: imageryFootprint });
+    await act(async () => {
+      await result.current.handleSubmit();
+    });
+    return mocks.submit.mock.calls[0][0];
+  };
+
+  it("sends the imagery's bbox while it has no outline", async () => {
+    const payload = await submitWhole(null);
+    expect(payload.bbox).toEqual([0, 0, 0.001, 0.001]);
+    expect(payload.geometry).toBeUndefined();
+  });
+
+  it("sends the outline in place of the bbox once it arrives", async () => {
+    const payload = await submitWhole(footprint);
+    expect(payload.geometry).toEqual(footprint);
+    expect(payload.bbox).toBeUndefined();
+  });
+
+  const submitUpload = async (min: number, max: number) => {
+    const feature = {
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [
+          [
+            [min, min],
+            [max, min],
+            [max, max],
+            [min, max],
+            [min, min],
+          ],
+        ],
+      },
+    };
+    const { result } = renderHook(() =>
+      useMapLargeArea({
+        ...options,
+        isOpened: true,
+        imageryFootprint: footprint,
+        initialArea: { feature, fileName: "area.geojson" },
+      }),
+    );
+    act(() => result.current.setDescription("Uploaded area"));
+    await act(async () => {
+      await result.current.handleSubmit();
+    });
+  };
+
+  it("cuts an uploaded area to the imagery outline, and fetches inputs for that part", async () => {
+    await submitUpload(0.00025, 0.001);
+    const clipped = [0.00025, 0.00025, 0.0005, 0.0005];
+    expect(bbox(mocks.submit.mock.calls[0][0].geometry)).toEqual(clipped);
+    expect(vi.mocked(resolveGeoJSONInputs).mock.calls[0][2]).toEqual(clipped);
+  });
+
+  it("doesn't send an area that lies off the imagery", async () => {
+    await submitUpload(0.002, 0.003);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.warn).toHaveBeenCalledWith(
+      "The area is outside the imagery. Choose an area on it.",
+    );
+  });
+
+  it("allows Whole imagery when the bbox is too large but the imagery inside is not", () => {
+    const wide = { ...options, imageryBounds: [0, 0, 10, 10] as BBOX };
+    const { result, rerender } = renderHook(
+      ({ outline }) =>
+        useMapLargeArea({ ...wide, isOpened: true, imageryFootprint: outline }),
+      { initialProps: { outline: null as GeoJSON.MultiPolygon | null } },
+    );
+    expect(result.current.isWholeAreaDisabled).toBe(true);
+    rerender({ outline: footprint });
+    expect(result.current.isWholeAreaDisabled).toBe(false);
   });
 });

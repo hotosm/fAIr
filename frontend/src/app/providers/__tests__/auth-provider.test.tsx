@@ -21,7 +21,6 @@ vi.mock("@/config", () => ({
   },
   FAIR_DEV_TOKEN: "dev-token",
   BASE_API_URL: "https://example.com/api/v1/",
-  DISABLE_AUTH_ON_TRY_FAIR: false,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY: "access-token",
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY: "login-success",
   HOT_FAIR_SESSION_REDIRECT_KEY: "redirect",

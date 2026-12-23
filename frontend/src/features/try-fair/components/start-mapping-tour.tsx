@@ -33,6 +33,8 @@ type StartMappingTourProps = {
   isSmallViewport: boolean;
   /** Features can be marked valid or invalid now. */
   canMark: boolean;
+  /** The model's features can be marked by a signed-in user. */
+  canValidate: boolean;
   map: Map | null;
   predictions: GeoJSON.FeatureCollection | null;
   modelSelected: boolean;
@@ -255,6 +257,7 @@ const tourSteps = (
     isAuthenticated,
     isSmallViewport,
     canMark,
+    canValidate,
     map,
     predictions,
     hasResults,
@@ -279,9 +282,9 @@ const tourSteps = (
         }
       : canMark
         ? {
-            title: "Check what it found",
-            body: "Select a feature on the map, then rate it.",
-            action: "Rate a feature",
+            title: "Validate the results",
+            body: "Select a feature, then mark it valid or invalid.",
+            action: "Validate a feature",
             done: hasMarks,
             // Once a feature is selected, point at its valid and invalid buttons.
             target: () =>
@@ -291,13 +294,20 @@ const tourSteps = (
                 ? ["bottom", "right", "left"]
                 : ["top", "right", "left", "bottom"],
           }
-        : {
-            title: "Download the results",
-            body: `${openMenu} Download results to save them.${
-              isAuthenticated ? "" : " Sign in to rate features."
-            }`,
-            target: () => tourElement(isSmallViewport ? "menu" : "download"),
-          },
+        : !isAuthenticated && canValidate
+          ? {
+              title: "Validate the results",
+              body: isSmallViewport
+                ? "Open Menu, then select Request larger area to sign in."
+                : "Sign in to validate the results.",
+              target: () =>
+                tourElement(isSmallViewport ? "menu" : "larger-area"),
+            }
+          : {
+              title: "Download the results",
+              body: `${openMenu} Download results to save them.`,
+              target: () => tourElement(isSmallViewport ? "menu" : "download"),
+            },
     {
       title: "Map a larger area",
       body: isAuthenticated

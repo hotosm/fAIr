@@ -100,6 +100,7 @@ import {
   reverseGeocodeCountry,
 } from "@/features/try-fair/api/hot-imagery";
 import { useOAMItem } from "@/features/try-fair/hooks/use-oam-item";
+import { useImageryFootprint } from "@/features/try-fair/hooks/use-imagery-footprint";
 import { useRecentImageries } from "@/features/try-fair/hooks/use-recent-imageries";
 import {
   imageryItemKeyFromUrl,
@@ -328,7 +329,7 @@ export const TryFairPage = ({
   const {
     selectedImagery,
     imageryBounds,
-    imageryCenter,
+    imageryCenter: imageryBoundsCenter,
     predictionImageUri,
     setCurrentModelType,
     setSeletedImagery,
@@ -376,6 +377,18 @@ export const TryFairPage = ({
     fetchedPreviewItem && imageryItemKey(fetchedPreviewItem) === previewItemKey
       ? fetchedPreviewItem
       : null;
+  const { footprint: imageryFootprint, center: footprintCenter } =
+    useImageryFootprint(
+      mode === ModelType.DEMO
+        ? previewImageryItem
+        : selectedImagery?.source === ImagerySource.OPEN_AERIAL_MAP
+          ? selectedImagery.item
+          : null,
+      imageryBoundsCenter,
+    );
+  // A sample opens at its own pinned place.
+  const imageryCenter =
+    mode === ModelType.DEMO ? imageryBoundsCenter : footprintCenter;
   const modelInputs = modelForMapping?.properties["mlm:input"] ?? [];
   const geoJSONInputs = useMemo(
     () => getGeoJSONInputs(modelForMapping),
@@ -687,7 +700,9 @@ export const TryFairPage = ({
         ]
       : imageryCenter;
     setKeptView(
-      imageryKey && center && imageryCenter ? { imageryKey, center } : null,
+      imageryKey && center && imageryBoundsCenter
+        ? { imageryKey, center }
+        : null,
     );
     if (keptImagery) {
       setSeletedImagery(null);
@@ -1186,10 +1201,10 @@ export const TryFairPage = ({
     modelForMapping?.properties["fair:category"],
   );
   const isFeedbackEnabled = isAuthenticated && !isExperimentalModel;
+  const canValidateFeatures =
+    !isExperimentalModel && outputType === TryFairMapOutputType.POLYGON;
   const canMarkFeatures =
-    isFeedbackEnabled &&
-    outputType === TryFairMapOutputType.POLYGON &&
-    !isPredicting;
+    isAuthenticated && canValidateFeatures && !isPredicting;
 
   // Saved projects keep only the runs small enough to store, and an active
   // run only if it's one of those.
@@ -1393,6 +1408,7 @@ export const TryFairPage = ({
         closeDialog={() => setDownloadType("")}
         tileServerURL={tileserverURL}
         imageryBounds={imageryBounds}
+        imageryFootprint={imageryFootprint?.geometry ?? null}
         onSubmit={handleLargeAreaSubmit}
         modelInput={
           mappingMode === "advanced" || geoJSONInputs.length > 0
@@ -1624,6 +1640,7 @@ export const TryFairPage = ({
             isAuthenticated={isAuthenticated}
             isSmallViewport={isSmallViewport}
             canMark={canMarkFeatures}
+            canValidate={canValidateFeatures}
             map={map}
             predictions={predictions}
             modelSelected={Boolean(modelForMapping)}

@@ -2,6 +2,11 @@ import bbox from "@turf/bbox";
 import axios from "axios";
 import { BBOX } from "@/types";
 import {
+  ImageryFootprint,
+  imageryMask,
+  traceFootprint,
+} from "@/features/try-fair/utils/imagery-footprint";
+import {
   HOT_IMAGERY_COLLECTION_ID,
   HOT_IMAGERY_RASTER_API_URL,
   HOT_IMAGERY_STAC_API_URL,
@@ -213,6 +218,43 @@ export const getImageryItem = async (
     { signal },
   );
   return toImageryItem(data);
+};
+
+// Long side of the render the outline is traced from.
+const FOOTPRINT_RENDER_SIZE = 512;
+
+/** Renders the item over its bbox in EPSG:4326 and outlines the imagery in it. */
+export const getImageryFootprint = async (
+  item: OAMImageryItem,
+  signal?: AbortSignal,
+): Promise<ImageryFootprint | null> => {
+  const [west, south, east, north] = item.bbox;
+  const ratio = (east - west) / (north - south);
+  const width = Math.max(
+    1,
+    Math.round(FOOTPRINT_RENDER_SIZE * Math.min(1, ratio)),
+  );
+  const height = Math.max(
+    1,
+    Math.round(FOOTPRINT_RENDER_SIZE * Math.min(1, 1 / ratio)),
+  );
+  const { data } = await axios.get<Blob>(
+    `${HOT_IMAGERY_RASTER_API_URL}/collections/${encodeURIComponent(item.collection)}/items/${encodeURIComponent(item.id)}/bbox/${west},${south},${east},${north}/${width}x${height}.png?assets=${item.assetName}&nodata=0`,
+    // The map waits for the outline, so a slow render falls back to the bbox.
+    { responseType: "blob", signal, timeout: 4_000 },
+  );
+  const context = new OffscreenCanvas(width, height).getContext("2d");
+  if (!context) throw new Error("This browser can't read image pixels.");
+  const bitmap = await createImageBitmap(data);
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { data: rgba } = context.getImageData(0, 0, width, height);
+  return traceFootprint(
+    imageryMask(rgba, width, height),
+    width,
+    height,
+    item.bbox,
+  );
 };
 
 /** A disaster event in a provider's own catalog, which HOT's collection links to with `derived_from`. */

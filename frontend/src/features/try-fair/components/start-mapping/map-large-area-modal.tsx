@@ -146,6 +146,7 @@ const MapLargeAreaContent = ({
   isOpened,
   tileServerURL,
   imageryBounds,
+  imageryFootprint,
   onSubmit,
   closeDialog,
   modelInput,
@@ -156,6 +157,7 @@ const MapLargeAreaContent = ({
   isOpened: boolean;
   tileServerURL?: string;
   imageryBounds?: BBOX | null;
+  imageryFootprint?: GeoJSON.MultiPolygon | null;
   onSubmit: () => void;
   closeDialog: () => void;
   modelInput?: ModelInputSummary;
@@ -190,6 +192,7 @@ const MapLargeAreaContent = ({
     initialArea,
     viewBounds,
     imageryBounds,
+    imageryFootprint,
     tileServerURL,
     onSubmit,
     closeDialog,
@@ -441,6 +444,7 @@ export const MapLargeAreaModal = ({
   closeDialog,
   tileServerURL,
   imageryBounds,
+  imageryFootprint = null,
   onSubmit,
   modelInput,
   onChangeModelInput,
@@ -451,6 +455,8 @@ export const MapLargeAreaModal = ({
   closeDialog: () => void;
   tileServerURL?: string;
   imageryBounds: BBOX | null;
+  /** The traced outline of the imagery, sent for Whole imagery once it loads. */
+  imageryFootprint?: GeoJSON.MultiPolygon | null;
   onSubmit: () => void;
   modelInput?: ModelInputSummary;
   onChangeModelInput?: (aoi: Feature | null) => void;
@@ -476,6 +482,7 @@ export const MapLargeAreaModal = ({
           isOpened={isOpened}
           tileServerURL={tileServerURL}
           imageryBounds={imageryBounds}
+          imageryFootprint={imageryFootprint}
           onSubmit={onSubmit}
           closeDialog={closeDialog}
           modelInput={modelInput}

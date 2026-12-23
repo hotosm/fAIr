@@ -5,7 +5,6 @@ import { authService } from "@/services";
 import {
   AUTH_PROVIDER,
   BASE_API_URL,
-  DISABLE_AUTH_ON_TRY_FAIR,
   FAIR_DEV_TOKEN,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY,
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY,
@@ -53,8 +52,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const { getValue, setValue, removeValue } = useLocalStorage();
   const { getSessionValue, removeSessionValue, setSessionValue } =
     useSessionStorage();
-
-  const isTryFairPage = location.pathname.includes(APPLICATION_ROUTES.TRY_FAIR);
 
   const [token, setToken] = useState<string | undefined>(
     AUTH_PROVIDER === "hanko" && !IS_DEV
@@ -184,10 +181,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   useEffect(() => {
-    if (DISABLE_AUTH_ON_TRY_FAIR && isTryFairPage) {
-      setIsAuthLoading(false);
-      return;
-    }
     if (AUTH_PROVIDER === "hanko") {
       fetchUserProfile();
     } else if (token) {
@@ -259,7 +252,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   useEffect(() => {
     if (AUTH_PROVIDER !== "hanko") return;
-    if (DISABLE_AUTH_ON_TRY_FAIR) return;
 
     const handleLogin = (e: Event) => {
       const user = (e as CustomEvent).detail?.user;
@@ -287,7 +279,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * wait for the login flow to establish a session before polling again.
    */
   useEffect(() => {
-    if (DISABLE_AUTH_ON_TRY_FAIR || !isAuthenticated) return;
+    if (!isAuthenticated) return;
 
     const pollInterval = 60_000;
     let retryDelay = pollInterval;

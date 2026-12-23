@@ -39,6 +39,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetFeaturesToMap: () => ({ data: { results: [] } }),
   useGetAPIBaseModelById: () => ({ data: undefined }),
   useGetAPILocalModelById: () => ({ data: undefined }),
+  usePinnedModelStats: () => ({ data: undefined }),
 }));
 vi.mock(
   "@/features/try-fair/components/model-picker/imagery-preview-card",

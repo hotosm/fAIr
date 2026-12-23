@@ -55,6 +55,31 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
         : undefined,
     isPending: !(id && enabled),
   }),
+  usePinnedModelStats: () => ({
+    data: new Map(
+      (
+        [
+          ["ffdamage-xbd", 10, 2, 0],
+          ["sort-few", 5, 0, 0],
+          ["sort-starred", 4, 1, 3],
+          ["sort-most", 9, 0, 0],
+          ["tie-old", 1, 0, 0, "2026-01-01T00:00:00Z"],
+          ["tie-new", 1, 0, 0, "2026-06-01T00:00:00Z"],
+        ] as const
+      ).map(
+        ([id, prediction_runs, map_request_count, star_count, created_at]) => [
+          id,
+          {
+            stac_item_id: id,
+            prediction_runs,
+            map_request_count,
+            star_count,
+            created_at,
+          },
+        ],
+      ),
+    ),
+  }),
 }));
 vi.mock(
   "@/features/try-fair/components/model-picker/model-details-dialog",
@@ -164,6 +189,38 @@ describe("sample card badge", () => {
   });
 });
 
+describe("sample order", () => {
+  it("puts the most-run samples first, then the most-starred", () => {
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        onSelect={vi.fn()}
+        models={["sort-few", "sort-starred", "sort-most"].map((id) =>
+          sample(id, []),
+        )}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getAllByText(/^sort-/).map((title) => title.textContent),
+    ).toEqual(["sort-most", "sort-starred", "sort-few"]);
+  });
+
+  it("puts the newer of two equally run and starred samples first", () => {
+    render(
+      <ModelPickerContent
+        selectedModel={null}
+        onSelect={vi.fn()}
+        models={["tie-old", "tie-new"].map((id) => sample(id, []))}
+        onClearRecentImageries={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getAllByText(/^tie-/).map((title) => title.textContent),
+    ).toEqual(["tie-new", "tie-old"]);
+  });
+});
+
 describe("sample card details", () => {
   const damage = sample("ffdamage-xbd", [], "building-damage");
   const trees = sample("local-trees", ["tree"]);
@@ -187,6 +244,16 @@ describe("sample card details", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "Damage points (base)",
     );
+  });
+
+  it("shows a sample's runs in Advanced mode only", () => {
+    params.mappingMode = "advanced";
+    renderSamples();
+    expect(screen.getByText("12 runs")).toBeInTheDocument();
+    cleanup();
+    params.mappingMode = "basic";
+    renderSamples();
+    expect(screen.queryByText("12 runs")).not.toBeInTheDocument();
   });
 
   it("opens the details of a local model sample", () => {

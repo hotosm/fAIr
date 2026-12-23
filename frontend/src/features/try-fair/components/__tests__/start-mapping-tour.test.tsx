@@ -21,6 +21,7 @@ const props = {
   isAuthenticated: true,
   isSmallViewport: false,
   canMark: true,
+  canValidate: true,
   map: null,
   predictions: null,
   modelSelected: false,
@@ -408,15 +409,86 @@ describe("StartMappingTour", () => {
     dialog.remove();
   });
 
-  it("asks signed-out users to download, and to sign in to mark", () => {
+  it("asks signed-in users to validate a feature, without Next until they do", () => {
+    openStep(2);
+    const { rerender } = render(<StartMappingTour {...props} />);
+    expect(
+      screen.getByRole("dialog", { name: "Validate the results" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Select a feature, then mark it valid or invalid."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Validate a feature")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    rerender(<StartMappingTour {...props} hasMarks />);
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+  });
+
+  it("points signed-out users at Sign in to validate the results", () => {
+    const signIn = document.createElement("button");
+    signIn.dataset.tour = "larger-area";
+    signIn.getBoundingClientRect = () =>
+      ({ x: 300, y: 20, width: 70, height: 32 }) as DOMRect;
+    document.body.appendChild(signIn);
     openStep(2);
     render(
       <StartMappingTour {...props} isAuthenticated={false} canMark={false} />,
     );
     expect(
+      screen.getByRole("dialog", { name: "Validate the results" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sign in to validate the results."),
+    ).toBeInTheDocument();
+    const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
+    expect(ring?.style.left).toBe("294px");
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    signIn.remove();
+  });
+
+  it("points signed-out phone users at Menu to validate the results", () => {
+    const menu = document.createElement("button");
+    menu.dataset.tour = "menu";
+    menu.getBoundingClientRect = () =>
+      ({ x: 40, y: 700, width: 60, height: 32 }) as DOMRect;
+    document.body.appendChild(menu);
+    openStep(2);
+    render(
+      <StartMappingTour
+        {...props}
+        isAuthenticated={false}
+        canMark={false}
+        isSmallViewport
+      />,
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Validate the results" }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(
-        "Select Download results to save them. Sign in to rate features.",
+        "Open Menu, then select Request larger area to sign in.",
       ),
+    ).toBeInTheDocument();
+    const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
+    expect(ring?.style.left).toBe("34px");
+    menu.remove();
+  });
+
+  it("asks for a download when the model's features can't be validated", () => {
+    openStep(2);
+    render(
+      <StartMappingTour
+        {...props}
+        isAuthenticated={false}
+        canMark={false}
+        canValidate={false}
+      />,
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Download the results" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Select Download results to save them."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
