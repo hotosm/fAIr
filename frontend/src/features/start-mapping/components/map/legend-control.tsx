@@ -2,7 +2,7 @@ import { LegendBookIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { START_MAPPING_PAGE_CONTENT } from "@/constants";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { PredictedFeatureStatus } from "@/enums/start-mapping";
 import { PREDICTED_LAYER_STATUS_COLORS } from "@/config";
 
@@ -96,10 +96,24 @@ export const Legend = ({
 }) => {
   const { isSmallViewport } = useScreenSize();
   const [expandLegend, setExpandLegend] = useState(true);
+  const [touched, setTouched] = useState(false);
+  const cardRef = useRef<HTMLButtonElement>(null);
 
   const handleToggleExpand = useCallback(() => {
+    setTouched(true);
     setExpandLegend((prev) => !prev);
   }, []);
+
+  // A "static" legend on desktop starts folded while its parent column can't fit everything, until the user toggles it.
+  useEffect(() => {
+    const column = cardRef.current?.parentElement;
+    if (position !== "static" || isSmallViewport || !column || touched) return;
+    const observer = new ResizeObserver(() => {
+      if (column.scrollHeight > column.clientHeight) setExpandLegend(false);
+    });
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [position, isSmallViewport, touched]);
 
   const legendItems: LegendItem[] = items
     ? items
@@ -111,6 +125,8 @@ export const Legend = ({
 
   return (
     <button
+      ref={cardRef}
+      aria-expanded={expandLegend}
       className={`flex z-10 items-center gap-x-4 bg-white p-2.5 rounded-xl ${
         isSmallViewport
           ? "border border-gray-border"

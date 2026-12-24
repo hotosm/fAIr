@@ -1,5 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
 
@@ -50,5 +56,74 @@ describe("TryFairPointsLegend", () => {
     render(<TryFairPointsLegend predictions={collection(0)} />);
 
     expect(screen.getByText("0 features detected")).toBeTruthy();
+  });
+});
+
+describe("TryFairPolygonLegend in the try-now map column", () => {
+  let resized = () => {};
+  const renderInColumn = (
+    contentHeight: number,
+    columnHeight: number,
+    position: "static" | "bottom-right" = "static",
+  ) => {
+    const column = document.createElement("div");
+    Object.defineProperty(column, "scrollHeight", { value: contentHeight });
+    Object.defineProperty(column, "clientHeight", { value: columnHeight });
+    document.body.appendChild(column);
+    return render(
+      <TryFairPolygonLegend predictions={collection(1)} position={position} />,
+      { container: column },
+    );
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {
+          resized();
+        }
+        disconnect() {
+          resized = () => {};
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("starts folded when its column can't fit everything", () => {
+    renderInColumn(301, 300);
+
+    expect(screen.getByRole("button", { name: /^Legend/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByText("1 feature detected")).not.toBeInTheDocument();
+  });
+
+  it("stays open on other maps, where it floats in a corner", () => {
+    renderInColumn(301, 300, "bottom-right");
+
+    expect(screen.getByText("1 feature detected")).toBeInTheDocument();
+  });
+
+  it("stays open when its column fits everything", () => {
+    renderInColumn(300, 300);
+
+    expect(screen.getByText("1 feature detected")).toBeInTheDocument();
+  });
+
+  it("stays open once the user opens it, even if its column overflows again", () => {
+    renderInColumn(301, 300);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Legend/ }));
+    act(() => resized());
+    expect(screen.getByText("1 feature detected")).toBeInTheDocument();
   });
 });
