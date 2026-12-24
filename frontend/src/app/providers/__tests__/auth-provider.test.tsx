@@ -15,6 +15,7 @@ import { showErrorToast } from "@/utils";
 import { AxiosError, AxiosHeaders } from "axios";
 
 const config = vi.hoisted(() => ({ AUTH_PROVIDER: "hanko" }));
+const session = vi.hoisted(() => new Map<string, string>());
 vi.mock("@/config", () => ({
   get AUTH_PROVIDER() {
     return config.AUTH_PROVIDER;
@@ -48,9 +49,9 @@ vi.mock("@/hooks/use-storage", () => ({
     removeValue: vi.fn(),
   }),
   useSessionStorage: () => ({
-    getSessionValue: () => undefined,
-    removeSessionValue: vi.fn(),
-    setSessionValue: vi.fn(),
+    getSessionValue: (key: string) => session.get(key),
+    removeSessionValue: (key: string) => session.delete(key),
+    setSessionValue: (key: string, value: string) => session.set(key, value),
   }),
 }));
 
@@ -88,6 +89,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  session.clear();
+  window.history.replaceState(null, "", "/");
   config.AUTH_PROVIDER = "hanko";
 });
 
@@ -328,5 +331,32 @@ describe("token sign-in messages", () => {
     expect(getUser).toHaveBeenCalledTimes(2);
     expect(result.current.isAuthenticated).toBe(true);
     expect(showErrorToast).not.toHaveBeenCalled();
+  });
+});
+
+describe("return after sign-in", () => {
+  it("sends a user who lands on another page back to where they signed in", async () => {
+    const replace = vi.fn();
+    vi.stubGlobal("location", {
+      origin: "https://fair.example.org",
+      pathname: "/",
+      search: "",
+      replace,
+    });
+    session.set("redirect", "/try-fair?model=trees&area=1,2");
+    await mountProvider();
+    expect(replace).toHaveBeenCalledWith(
+      "https://fair.example.org/try-fair?model=trees&area=1,2",
+    );
+    expect(session.get("redirect")).toBeUndefined();
+    expect(session.get("login-success")).toBe("success");
+  });
+
+  it("stays put when sign-in already returned the user to that page", async () => {
+    window.history.replaceState(null, "", "/try-fair?model=trees&area=1,2");
+    session.set("redirect", "/try-fair?model=trees&area=1,2");
+    await mountProvider();
+    expect(session.get("redirect")).toBeUndefined();
+    expect(session.get("login-success")).toBeUndefined();
   });
 });

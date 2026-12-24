@@ -1,7 +1,8 @@
 import { NavigateFunction } from "react-router-dom";
 import styles from "@/components/layouts/navbar/navbar.module.css";
 import { HankoAuthComponent } from "@/components/layouts/navbar/hanko-auth";
-import { AUTH_PROVIDER, HANKO_URL, IS_DEV } from "@/config";
+import { AUTH_PROVIDER, IS_DEV } from "@/config";
+import { signInWithHanko } from "@/services/hanko-sign-in";
 import { MobileAccountMenu } from "@/components/layouts/navbar/mobile-account-menu";
 import { StartMappingNavlinks } from "@/features/try-fair/components/try-fair-nav-links";
 // import { UserNotifications } from "@/features/user-profile/components/notifications/user-notifications";
@@ -45,7 +46,7 @@ export const MobileAuthSection = ({
 
   const login = () => {
     if (IS_HANKO_AUTH) {
-      window.location.href = `${HANKO_URL}/app?return_to=${encodeURIComponent(returnTo)}`;
+      signInWithHanko(returnTo);
       return;
     }
     navigate(location, { state: { backgroundLocation: location } });

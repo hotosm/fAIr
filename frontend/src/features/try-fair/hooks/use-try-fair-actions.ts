@@ -1,5 +1,5 @@
 import { useAuth } from "@/app/providers/auth-provider";
-import { HANKO_URL } from "@/config";
+import { signInWithHanko } from "@/services/hanko-sign-in";
 import { getDownloadData } from "@/features/try-fair/components/start-mapping/export-map-results";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { useTourStore } from "@/features/try-fair/utils/tour-store";
@@ -43,7 +43,7 @@ export const useTryFairActions = () => {
     // The tour's last step points here; it ends as the request or sign-in opens.
     useTourStore.getState().close();
     if (!isAuthenticated) {
-      window.location.href = `${HANKO_URL}/app?return_to=${encodeURIComponent(window.location.href)}`;
+      signInWithHanko();
       return;
     }
     setDownloadType("large-area");

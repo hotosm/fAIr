@@ -2,7 +2,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ButtonVariant, SHOELACE_SIZES } from "@/enums";
 import { CautionIcon } from "@/components/ui/icons/caution-icon";
-import { HANKO_URL } from "@/config";
+import { signInWithHanko } from "@/services/hanko-sign-in";
 
 /**
  * Prompt shown when an unauthenticated user tries to map a large area
@@ -15,9 +15,7 @@ export const SignInPromptDialog = ({
   isOpened: boolean;
   closeDialog: () => void;
 }) => {
-  const handleHankoLogin = () => {
-    window.location.href = `${HANKO_URL}/app?return_to=${encodeURIComponent(window.location.href)}`;
-  };
+  const handleHankoLogin = () => signInWithHanko();
 
   return (
     <Dialog
