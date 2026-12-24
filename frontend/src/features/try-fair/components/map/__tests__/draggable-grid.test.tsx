@@ -1,13 +1,23 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Map } from "maplibre-gl";
 import { TryFairDraggableGrid } from "@/features/try-fair/components/map/draggable-grid";
+import { TryFairMapOutputType } from "@/enums/try-fair";
+import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import { setShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
+
+const session = vi.hoisted(() => ({ signedInAdvanced: false }));
 
 vi.mock("@/app/providers/auth-provider", () => ({
-  useAuth: () => ({ isAuthenticated: false }),
+  useAuth: () => ({ isAuthenticated: session.signedInAdvanced }),
 }));
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
-  useTryFairParams: () => ({ mappingMode: "basic" }),
+  useTryFairParams: () => ({
+    mappingMode: session.signedInAdvanced ? "advanced" : "basic",
+  }),
+}));
+vi.mock("@/features/try-fair/utils/prediction-classes", () => ({
+  describePredictedFeature: () => [{ label: "Damage", value: "Destroyed" }],
 }));
 vi.mock("@/features/try-fair/hooks/use-tile-grid", () => ({
   useTileGrid: () => ({ anchor: { x: 0, y: 0, z: 18 }, setAnchor: vi.fn() }),
@@ -49,7 +59,11 @@ const renderGrid = () => {
     (rendered.querySelector("polygon")?.getAttribute("class") ?? "").split(" ");
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  session.signedInAdvanced = false;
+  setShowHoverDetails(true);
+});
 
 describe("TryFairDraggableGrid drag surface", () => {
   it("shows the move cursor over the grid, unlike the map's hand", () => {
@@ -70,5 +84,44 @@ describe("TryFairDraggableGrid drag surface", () => {
     fireEvent.keyDown(window, { key: "Shift", shiftKey: true });
     fireEvent.blur(window);
     expect(gridClasses()).toContain("pointer-events-auto");
+  });
+});
+
+describe("TryFairDraggableGrid hover details", () => {
+  const hoverPrediction = () => {
+    session.signedInAdvanced = true;
+    const featureMap = {
+      on: vi.fn(),
+      off: vi.fn(),
+      getLayer: () => ({}),
+      getCanvas: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+      queryRenderedFeatures: () => [{ properties: {} }],
+    } as unknown as Map;
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientHeight", { value: 1000 });
+    const { container: rendered } = render(
+      <TryFairDraggableGrid
+        map={featureMap}
+        mapContainerRef={{ current: container }}
+        onBBoxChange={vi.fn()}
+        outputType={TryFairMapOutputType.POLYGON}
+        classStyle={{} as PredictionClassStyle}
+      />,
+    );
+    fireEvent.pointerMove(rendered.querySelector("polygon")!, {
+      clientX: 150,
+      clientY: 150,
+    });
+  };
+
+  it("shows a prediction's details on hover by default", () => {
+    hoverPrediction();
+    expect(screen.getByText("Destroyed")).toBeTruthy();
+  });
+
+  it("shows nothing on hover when the user turned hover details off", () => {
+    setShowHoverDetails(false);
+    hoverPrediction();
+    expect(screen.queryByText("Destroyed")).toBeNull();
   });
 });

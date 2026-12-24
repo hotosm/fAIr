@@ -8,6 +8,7 @@ import { useTileGrid } from "@/features/try-fair/hooks/use-tile-grid";
 import { useGridDrag } from "@/features/try-fair/hooks/use-grid-drag";
 import { useGridVisibility } from "@/features/try-fair/hooks/use-grid-visibility";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
+import { useShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
 import {
   describePredictedFeature,
   PredictionClassStyle,
@@ -105,8 +106,12 @@ export const TryFairDraggableGrid = ({
 
   const { mappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
+  const showHoverDetails = useShowHoverDetails();
   const showFeatureDetails =
-    isAuthenticated && mappingMode === "advanced" && !isFeedbackOpen;
+    isAuthenticated &&
+    mappingMode === "advanced" &&
+    !isFeedbackOpen &&
+    showHoverDetails;
   const [isNoResultsDismissed, setIsNoResultsDismissed] = useState(false);
 
   const { anchor, setAnchor } = useTileGrid({

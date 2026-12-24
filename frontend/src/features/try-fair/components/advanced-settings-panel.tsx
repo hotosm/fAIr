@@ -11,6 +11,10 @@ import {
 } from "@/features/try-fair/utils/common";
 import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
 import type { AdvancedSettings } from "@/features/try-fair/hooks/use-try-fair-params";
+import {
+  setShowHoverDetails,
+  useShowHoverDetails,
+} from "@/features/try-fair/hooks/use-show-hover-details";
 
 type AdvancedSettingsPanelProps = {
   closePanel: () => void;
@@ -65,6 +69,7 @@ export const AdvancedSettingsPanel = ({
     resolutionParam,
     ...(confidenceParam ? [confidenceParam, ...otherParams] : otherParams),
   ];
+  const showHoverDetails = useShowHoverDetails();
   // Edits wait here until Apply. Numbers stay as typed text so "2" on the way to "20" is kept.
   const [draft, setDraft] = useState<Record<string, string | boolean>>({});
   const paramValuesWithResolution = {
@@ -320,6 +325,23 @@ export const AdvancedSettingsPanel = ({
               </div>
             );
           })}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-grey">Display</h3>
+          <label className="flex items-center justify-between gap-3 text-xs text-dark">
+            Show details on hover
+            <span className="relative inline-flex h-4 w-8 items-center">
+              <input
+                type="checkbox"
+                checked={showHoverDetails}
+                onChange={(event) => setShowHoverDetails(event.target.checked)}
+                className="peer sr-only"
+              />
+              <span className="h-4 w-8 rounded-full bg-grey transition-colors peer-checked:bg-[#DF4041]" />
+              <span className="absolute left-0.5 size-3 rounded-full bg-white transition-transform peer-checked:translate-x-4" />
+            </span>
+          </label>
         </div>
 
         <div className="-mx-4 flex items-center justify-between border-t border-gray-border px-4 pt-3">

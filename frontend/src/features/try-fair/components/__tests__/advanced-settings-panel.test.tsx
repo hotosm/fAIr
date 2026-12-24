@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TRY_FAIR_HOVER_DETAILS_LOCAL_STORAGE_KEY } from "@/config";
 import { TryFairResolution } from "@/enums/try-fair";
 import { AdvancedSettingsPanel } from "@/features/try-fair/components/advanced-settings-panel";
+import { setShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
 
 const renderPanel = (
   resolution: TryFairResolution | number,
@@ -76,7 +78,27 @@ const renderPanel = (
 };
 
 describe("AdvancedSettingsPanel", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setShowHoverDetails(true);
+    localStorage.clear();
+  });
+
+  it("turns hover details off at once, without Apply, and remembers it", () => {
+    const { onApply } = renderPanel(TryFairResolution.MID);
+    const hoverSwitch = screen.getByRole("checkbox", {
+      name: "Show details on hover",
+    });
+    expect(hoverSwitch).toBeChecked();
+    fireEvent.click(hoverSwitch);
+    expect(hoverSwitch).not.toBeChecked();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(
+        localStorage.getItem(TRY_FAIR_HOVER_DETAILS_LOCAL_STORAGE_KEY) ?? "{}",
+      ).state,
+    ).toEqual({ showHoverDetails: false });
+  });
 
   it.each([
     [TryFairResolution.HIGH, "20"],
@@ -97,7 +119,7 @@ describe("AdvancedSettingsPanel", () => {
     fireEvent.change(screen.getAllByRole("slider")[1], {
       target: { value: "0.7" },
     });
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
     expect(onApply).not.toHaveBeenCalled();
     apply();
@@ -223,8 +245,8 @@ describe("AdvancedSettingsPanel", () => {
 
   it("has nothing to apply after an edit is undone", () => {
     renderPanel(TryFairResolution.MID);
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
     fireEvent.change(zoomBox(), { target: { value: "17" } });
     fireEvent.change(zoomBox(), { target: { value: "19" } });
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();

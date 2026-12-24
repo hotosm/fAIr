@@ -1,5 +1,6 @@
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { useAuth } from "@/app/providers/auth-provider";
+import { useShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
 import { TryFairMapOutputType } from "@/enums/try-fair";
 import { BBOX } from "@/types";
 import { ExpressionSpecification, Map, MapMouseEvent } from "maplibre-gl";
@@ -77,8 +78,12 @@ export const TryFairPredictionsLayer = ({
 }: Props) => {
   const { mappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
+  const showHoverDetails = useShowHoverDetails();
   const showFeatureDetails =
-    isAuthenticated && mappingMode === "advanced" && !isFeedbackOpen;
+    isAuthenticated &&
+    mappingMode === "advanced" &&
+    !isFeedbackOpen &&
+    showHoverDetails;
   const { choropleth, buckets } = useMemo(() => {
     if (
       outputType !== TryFairMapOutputType.CLUSTER ||
