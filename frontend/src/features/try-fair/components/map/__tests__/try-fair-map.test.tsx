@@ -1,7 +1,13 @@
-import { act, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import type { Map } from "maplibre-gl";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType } from "@/enums/try-fair";
 import { TryFairMap } from "@/features/try-fair/components/map/try-fair-map";
 import { TRY_FAIR_INITIAL_MAP_ZOOM } from "@/features/try-fair/utils/common";
@@ -18,11 +24,15 @@ vi.mock("@/features/try-fair/components/map/draggable-grid", () => ({
     return <div data-testid="grid" />;
   },
 }));
-const swipe = vi.hoisted(() => ({ feedback: undefined as unknown }));
+const swipe = vi.hoisted(() => ({
+  feedback: undefined as unknown,
+  classStyle: undefined as unknown,
+}));
 vi.mock("@/features/try-fair/components/map/try-fair-swipe", () => ({
   SWIPE_LABEL_INSET: { phone: 0, desktop: 0 },
-  TryFairSwipe: (props: { feedback: unknown }) => {
+  TryFairSwipe: (props: { feedback: unknown; classStyle: unknown }) => {
     swipe.feedback = props.feedback;
+    swipe.classStyle = props.classStyle;
     return null;
   },
 }));
@@ -153,8 +163,164 @@ describe("TryFairMap swipe marks", () => {
   it("keeps them off another result being compared", () => {
     renderMap({
       feedback,
-      comparison: { result: {} as never, labels: ["A", "B"] },
+      comparison: { id: "a|b", result: {} as never, labels: ["A", "B"] },
     });
     expect(swipe.feedback).toBeNull();
+  });
+});
+
+describe("TryFairMap comparison legends", () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.innerWidth = width;
+  });
+  const points = (count: number): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: Array.from({ length: count }, () => ({
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Point", coordinates: [0, 0] },
+    })),
+  });
+  const comparedStyle = {
+    property: "damage_class",
+    classes: [
+      { value: 3, label: "destroyed", color: "#E53935", nodata: false },
+    ],
+    colored: true,
+    variables: [],
+  };
+
+  const destroyed = (count: number): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: points(count).features.map((feature) => ({
+      ...feature,
+      properties: { damage_class: 3 },
+    })),
+  });
+  const compare = (
+    activeStyle: typeof comparedStyle | null,
+    showLegend: boolean,
+  ) =>
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: destroyed(2),
+      predictionClassStyle: activeStyle,
+      showLegend,
+      comparison: {
+        id: "compared|active",
+        result: { predictions: destroyed(3) } as never,
+        labels: ["Compared model", "Active model"],
+        classStyle: comparedStyle,
+      },
+    });
+
+  it("folds each model's classes under its title when the models class features differently", () => {
+    compare(null, false);
+
+    const compared = screen.getByRole("button", { name: "Compared model" });
+    expect(compared).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Destroyed (3)")).not.toBeInTheDocument();
+    fireEvent.click(compared);
+    fireEvent.click(screen.getByRole("button", { name: "Active model" }));
+    expect(screen.getByText("Destroyed (3)")).toBeInTheDocument();
+    expect(screen.getByText("2 features detected")).toBeInTheDocument();
+    expect(swipe.classStyle).toBe(comparedStyle);
+  });
+
+  it("waits for the compared model's classes before showing its legend", () => {
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: destroyed(2),
+      predictionClassStyle: comparedStyle,
+      showLegend: false,
+      comparison: {
+        id: "compared|active",
+        result: { predictions: destroyed(3) } as never,
+        labels: ["Compared model", "Active model"],
+        classStyle: undefined,
+      },
+    });
+
+    expect(screen.queryByText("Compared model")).not.toBeInTheDocument();
+  });
+
+  it("folds the legend again when another result is compared", () => {
+    const comparison = {
+      id: "compared|active",
+      result: { predictions: destroyed(3) } as never,
+      labels: ["Compared model", "Active model"] as [string, string],
+      classStyle: comparedStyle,
+    };
+    const view = renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: destroyed(2),
+      predictionClassStyle: null,
+      showLegend: false,
+      comparison,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
+
+    view.rerender({ comparison: { ...comparison, id: "other run|active" } });
+    expect(
+      screen.getByRole("button", { name: "Compared model" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps one legend when both models class features alike", () => {
+    compare({ ...comparedStyle }, true);
+
+    expect(screen.queryByText("Compared model")).not.toBeInTheDocument();
+    expect(screen.getByText("Destroyed (2)")).toBeInTheDocument();
+  });
+
+  it("shows the folded comparison legend on phones too", () => {
+    window.innerWidth = 390;
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: destroyed(2),
+      showLegend: false,
+      comparison: {
+        id: "compared|active",
+        result: { predictions: destroyed(3) } as never,
+        labels: ["Compared model", "Active model"],
+        classStyle: comparedStyle,
+      },
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Compared model" }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hides the legend on phones while the Results panel counts", () => {
+    window.innerWidth = 390;
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: points(2),
+      showLegend: false,
+    });
+    expect(screen.queryByText("2 features detected")).not.toBeInTheDocument();
+  });
+
+  it("shows what it is given under the legend", () => {
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: points(1),
+      belowLegend: <p>Results card</p>,
+    });
+
+    expect(screen.getByText("Results card")).toBeInTheDocument();
   });
 });

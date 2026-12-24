@@ -221,6 +221,8 @@ services:
     <<: [*backend, *zenml-entrypoint]
     environment:
       FAIR_STAC_PUBLIC_URL: ${FAIR_STAC_PUBLIC_URL:-${VITE_FAIR_STAC_CATALOG_BASE_URL:-http://localhost:${STAC_PORT:-8082}/}}
+      # The backend image (x-backend), which runs each map request's tile download step.
+      FAIR_BACKEND_IMAGE: ${FAIR_BACKEND_IMAGE:-ghcr.io/hotosm/fair/api:develop}
     depends_on:
       migrate:
         condition: service_completed_successfully

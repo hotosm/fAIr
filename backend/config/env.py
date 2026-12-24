@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     fair_stac_api_url: AnyHttpUrl
     fair_stac_public_url: AnyHttpUrl | None = None
     fair_stac_api_key: SecretStr | None = None
+    # This backend's image, which runs the map request tile download step.
+    fair_backend_image: str = "ghcr.io/hotosm/fair/api:latest"
     # Optional: write STAC items to pgstac directly
     fair_stac_dsn: SecretStr | None = None
 

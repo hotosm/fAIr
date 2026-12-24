@@ -14,6 +14,7 @@ from shapely.geometry import box, shape
 from shapely.validation import explain_validity
 
 from accounts.serializers import UserSerializer
+from shared.enums import PredictionStage
 from shared.serializers import (
     MAX_ZOOM,
     MIN_ZOOM,
@@ -237,6 +238,12 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
     )
     assets = serializers.SerializerMethodField()
     image_uri = serializers.SerializerMethodField(help_text="Imagery of the model's first input.")
+    stage = serializers.ChoiceField(
+        choices=PredictionStage.choices,
+        read_only=True,
+        allow_null=True,
+        help_text="Where an unfinished map request is; null once it is finished.",
+    )
 
     def get_model_title(self, obj: Prediction) -> str | None:
         return (self.context.get("model_titles") or {}).get(obj.local_model_stac_id)
@@ -281,6 +288,7 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "visibility",
             "description",
             "status",
+            "stage",
             "error",
             "results_ready",
             "feature_count",

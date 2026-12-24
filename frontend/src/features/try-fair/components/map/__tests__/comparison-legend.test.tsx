@@ -1,0 +1,85 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TryFairComparisonLegend } from "@/features/try-fair/components/map/comparison-legend";
+
+const sides = [
+  {
+    title: "Compared model",
+    items: [{ label: "Destroyed (3)", fillColor: "#E53935", fillOpacity: 1 }],
+  },
+  {
+    title: "Active model",
+    items: [{ label: "Damaged (2)", fillColor: "#E53935", fillOpacity: 1 }],
+  },
+];
+
+const renderInColumn = (contentHeight: number, columnHeight: number) => {
+  const column = document.createElement("div");
+  Object.defineProperty(column, "scrollHeight", { value: contentHeight });
+  Object.defineProperty(column, "clientHeight", { value: columnHeight });
+  document.body.appendChild(column);
+  return render(<TryFairComparisonLegend sides={sides} />, {
+    container: column,
+  });
+};
+
+let resized = () => {};
+
+describe("TryFairComparisonLegend", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {
+          resized();
+        }
+        disconnect() {
+          resized = () => {};
+        }
+      },
+    );
+  });
+
+  it("folds each model's classes under its name", () => {
+    renderInColumn(100, 300);
+
+    expect(screen.queryByText("Destroyed (3)")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
+    expect(screen.getByText("Destroyed (3)")).toBeInTheDocument();
+  });
+
+  it("starts folded when its column can't fit everything", () => {
+    renderInColumn(301, 300);
+
+    expect(
+      screen.queryByRole("button", { name: "Compared model" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Legend/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("stays open once the user opens it, even if its column overflows again", () => {
+    renderInColumn(301, 300);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Legend/ }));
+    act(() => resized());
+    expect(
+      screen.getByRole("button", { name: "Compared model" }),
+    ).toBeInTheDocument();
+  });
+});

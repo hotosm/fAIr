@@ -3,6 +3,7 @@ import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import {
   buildClassColorExpression,
   buildClassLegendItems,
+  classKey,
   DEFAULT_PREDICTION_COLOR,
   describePredictedFeature,
   getPredictionClassStyle,
@@ -226,6 +227,32 @@ describe("buildClassLegendItems", () => {
       legendRows([featureWith({ damage_class: 7 }), featureWith({})]),
     ).toEqual([["Unclassified (2)", DEFAULT_PREDICTION_COLOR]]);
   });
+
+  it("starts each class with a capital letter", () => {
+    const style = getPredictionClassStyle(
+      modelWith({
+        "mlm:output": [
+          {
+            name: "buildings",
+            variables: ["damage"],
+            "classification:classes": [
+              { value: 0, name: "undamaged", color_hint: "43A047" },
+            ],
+          },
+        ],
+        "cube:variables": { damage: { values: [0] } },
+      }),
+    )!;
+
+    expect(
+      buildClassLegendItems(
+        style,
+        { type: "FeatureCollection", features: [featureWith({ damage: 0 })] },
+        "circle",
+        1,
+      )[0].label,
+    ).toBe("Undamaged (1)");
+  });
 });
 
 describe("describePredictedFeature", () => {
@@ -248,5 +275,32 @@ describe("describePredictedFeature", () => {
         class: 1,
       }),
     ).toEqual([{ label: "class", value: "building" }]);
+  });
+});
+
+describe("classKey", () => {
+  const style = (label: string, color: string) => ({
+    property: "damage_class",
+    classes: [{ value: 3, label, color, nodata: false }],
+    colored: true,
+    variables: [],
+  });
+
+  it("matches styles that draw alike and tells apart a label or colour change", () => {
+    expect(classKey(style("destroyed", "#E53935"))).toBe(
+      classKey(style("destroyed", "#E53935")),
+    );
+    expect(classKey(style("damaged", "#E53935"))).not.toBe(
+      classKey(style("destroyed", "#E53935")),
+    );
+    expect(classKey(style("destroyed", "#000000"))).not.toBe(
+      classKey(style("destroyed", "#E53935")),
+    );
+  });
+
+  it("gives uncoloured and missing styles the same key", () => {
+    expect(classKey({ ...style("destroyed", "#E53935"), colored: false })).toBe(
+      classKey(null),
+    );
   });
 });

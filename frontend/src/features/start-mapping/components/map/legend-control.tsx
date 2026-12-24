@@ -58,6 +58,22 @@ const FillLegendStyle = ({
   ></span>
 );
 
+export const LegendRow = ({
+  label,
+  fillColor,
+  fillOpacity,
+  shape,
+}: LegendItem) => (
+  <p className="w-full flex items-center text-dark gap-x-2 text-body-4 md:text-body-3 text-nowrap">
+    <FillLegendStyle
+      fillColor={fillColor}
+      fillOpacity={fillOpacity}
+      shape={shape}
+    />
+    {label}
+  </p>
+);
+
 export const Legend = ({
   disableDefaultPrediction = false,
   title = "Predictions",
@@ -69,7 +85,8 @@ export const Legend = ({
   title?: string;
   subtitle?: string;
   items?: LegendItem[];
-  position?: "bottom-right" | "bottom-left";
+  /** "static" leaves placement to the parent. */
+  position?: "bottom-right" | "bottom-left" | "static";
 }) => {
   const { isSmallViewport } = useScreenSize();
   const [expandLegend, setExpandLegend] = useState(true);
@@ -93,7 +110,9 @@ export const Legend = ({
           ? "border border-gray-border"
           : position === "bottom-right"
             ? "absolute flex-col gap-y-4 right-3 bottom-16 rounded-[4px] border border-gray-border"
-            : "absolute flex-col gap-y-4 left-3 bottom-3 rounded-[4px] border border-gray-border"
+            : position === "bottom-left"
+              ? "absolute flex-col gap-y-4 left-3 bottom-3 rounded-[4px] border border-gray-border"
+              : "flex-col gap-y-4 text-left rounded-[4px] border border-gray-border"
       }`}
       onClick={handleToggleExpand}
     >
@@ -135,18 +154,8 @@ export const Legend = ({
         <div
           className={`flex w-full ${isSmallViewport ? "flex-row gap-x-2" : "flex-col"} gap-y-3`}
         >
-          {legendItems.map(({ label, fillColor, fillOpacity, shape }, id) => (
-            <p
-              className="w-full flex items-center text-dark gap-x-2 text-body-4 md:text-body-3 text-nowrap"
-              key={id}
-            >
-              <FillLegendStyle
-                fillColor={fillColor}
-                fillOpacity={fillOpacity}
-                shape={shape}
-              />
-              {label}
-            </p>
+          {legendItems.map((item, id) => (
+            <LegendRow key={id} {...item} />
           ))}
         </div>
       )}

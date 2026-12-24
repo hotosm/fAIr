@@ -60,8 +60,8 @@ const rasterSource = (imageryUrl: string) => {
   return { tiles: [imageryUrl] };
 };
 
-const clampDivider = (percent: number) =>
-  Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, percent));
+const clampDivider = (percent: number, minimum: number) =>
+  Math.min(MAX_DIVIDER_PERCENT, Math.max(minimum, percent));
 
 /**
  * Pre/post swipe for models that declare `fair:preview.pre_imagery`, or
@@ -126,10 +126,30 @@ export const TryFairSwipe = ({
     };
   }, [map, preImageryUrl]);
 
+  // The handle stops where the left label starts, so the side panel never covers it.
+  const [minimumPercent, setMinimumPercent] = useState(MIN_DIVIDER_PERCENT);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!map || !preImageryUrl || !container) return;
+    const observer = new ResizeObserver(() => {
+      const { width } = container.getBoundingClientRect();
+      setMinimumPercent(
+        width
+          ? Math.max(MIN_DIVIDER_PERCENT, (labelInset.left / width) * 100)
+          : MIN_DIVIDER_PERCENT,
+      );
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map, preImageryUrl, labelInset.left]);
+  const shownPercent = Math.max(dividerPercent, minimumPercent);
+
   const moveDividerTo = (clientX: number) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
-    setDividerPercent(clampDivider(((clientX - rect.left) / rect.width) * 100));
+    setDividerPercent(
+      clampDivider(((clientX - rect.left) / rect.width) * 100, minimumPercent),
+    );
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -152,7 +172,9 @@ export const TryFairSwipe = ({
           : 0;
     if (!step) return;
     event.preventDefault();
-    setDividerPercent((current) => clampDivider(current + step));
+    setDividerPercent((current) =>
+      clampDivider(Math.max(current, minimumPercent) + step, minimumPercent),
+    );
   };
 
   if (!map || !preImageryUrl) return null;
@@ -162,7 +184,7 @@ export const TryFairSwipe = ({
       <div
         ref={containerRef}
         className="absolute inset-0 pointer-events-none"
-        style={{ clipPath: `inset(0 ${100 - dividerPercent}% 0 0)` }}
+        style={{ clipPath: `inset(0 ${100 - shownPercent}% 0 0)` }}
       />
       <TryFairPredictionsLayer
         map={preMap}
@@ -183,7 +205,7 @@ export const TryFairSwipe = ({
       )}
       <div
         className="absolute inset-0 z-[4] pointer-events-none"
-        style={{ clipPath: `inset(0 ${100 - dividerPercent}% 0 0)` }}
+        style={{ clipPath: `inset(0 ${100 - shownPercent}% 0 0)` }}
       >
         <span className={SIDE_LABEL} style={labelInset}>
           {leftLabel}
@@ -191,7 +213,7 @@ export const TryFairSwipe = ({
       </div>
       <div
         className="absolute inset-0 z-[4] pointer-events-none"
-        style={{ clipPath: `inset(0 0 0 ${dividerPercent}%)` }}
+        style={{ clipPath: `inset(0 0 0 ${shownPercent}%)` }}
       >
         <span
           className={`${SIDE_LABEL} right-14`}
@@ -201,26 +223,27 @@ export const TryFairSwipe = ({
         </span>
       </div>
       <div
-        className="absolute top-0 bottom-0 z-[4]"
-        style={{ left: `${dividerPercent}%`, transform: "translateX(-50%)" }}
+        className="absolute top-0 bottom-0 z-[4] pointer-events-none"
+        style={{ left: `${shownPercent}%`, transform: "translateX(-50%)" }}
       >
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
-        <button
-          type="button"
-          role="slider"
-          aria-label={`Drag to compare ${leftLabel} and ${rightLabel}`}
-          aria-valuemin={MIN_DIVIDER_PERCENT}
-          aria-valuemax={MAX_DIVIDER_PERCENT}
-          aria-valuenow={Math.round(dividerPercent)}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onKeyDown={handleKeyDown}
-          style={{ touchAction: "none" }}
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <span className="text-xs">&#8660;</span>
-        </button>
       </div>
+      {/* The line stays under the legend; only the handle draws over it. */}
+      <button
+        type="button"
+        role="slider"
+        aria-label={`Drag to compare ${leftLabel} and ${rightLabel}`}
+        aria-valuemin={Math.round(minimumPercent)}
+        aria-valuemax={MAX_DIVIDER_PERCENT}
+        aria-valuenow={Math.round(shownPercent)}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onKeyDown={handleKeyDown}
+        style={{ left: `${shownPercent}%`, touchAction: "none" }}
+        className="absolute top-1/2 z-[11] flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <span className="text-xs">&#8660;</span>
+      </button>
     </>
   );
 };

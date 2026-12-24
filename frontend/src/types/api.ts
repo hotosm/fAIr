@@ -453,6 +453,13 @@ export type TOfflinePrediction = {
   visibility: "private" | "public";
   description: string;
   status: PredictionRequestStatus;
+  /** Where an unfinished request is; null once it is finished. */
+  stage?:
+    | "queued"
+    | "downloading_imagery"
+    | "predicting"
+    | "writing_results"
+    | null;
   results_ready: boolean;
   /** Features in the result; null until it is counted. */
   feature_count: number | null;
