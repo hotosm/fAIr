@@ -1,3 +1,14 @@
+## v3.7.0 (2026-12-24)
+
+### Feat
+
+- run map request tile download as a pipeline step and show its progress in advanced mode
+
+### Fix
+
+- give compared results a folded per-model legend and keep the compare handle clear of the side panel
+- **chart**: bump chart to 3.6.0
+
 ## v3.6.0 (2026-12-23)
 
 ### Feat
