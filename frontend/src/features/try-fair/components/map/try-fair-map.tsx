@@ -1,6 +1,13 @@
 import { MapComponent } from "@/components/map";
 import { Map } from "maplibre-gl";
-import { RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  ReactNode,
+  RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { BBOX } from "@/types";
 import { TryFairDraggableGrid } from "@/features/try-fair/components/map/draggable-grid";
@@ -9,12 +16,22 @@ import {
   SWIPE_LABEL_INSET,
   TryFairSwipe,
 } from "@/features/try-fair/components/map/try-fair-swipe";
-import { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import {
+  classKey,
+  PredictionClassStyle,
+} from "@/features/try-fair/utils/prediction-classes";
 import type { FeatureFeedbackState } from "@/features/feedback";
 import { ChoroplethBucket } from "@/features/try-fair/utils/helpers";
 import { TryFairChoroplethLegend } from "@/features/try-fair/components/map/chloropleth-legend";
-import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
-import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
+import {
+  pointLegendItems,
+  TryFairPointsLegend,
+} from "@/features/try-fair/components/map/points-legend";
+import {
+  polygonLegendItems,
+  TryFairPolygonLegend,
+} from "@/features/try-fair/components/map/polygon-legend";
+import { TryFairComparisonLegend } from "@/features/try-fair/components/map/comparison-legend";
 import { FitToBounds, ZoomControls } from "@/components/map/controls";
 import { InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
@@ -57,7 +74,14 @@ type TryFairMapProps = {
   /** Left and right swipe labels for `preImageryUrl`. */
   preImageryLabels?: [string, string];
   /** Another result shown left of the swipe divider, with the left and right labels. */
-  comparison?: { result: PredictResult; labels: [string, string] } | null;
+  comparison?: {
+    /** Changes whenever either compared result does. */
+    id: string;
+    result: PredictResult;
+    labels: [string, string];
+    /** Classes of the compared result's model; undefined while they load. */
+    classStyle?: PredictionClassStyle | null;
+  } | null;
   predictionClassStyle?: PredictionClassStyle | null;
   isFeedbackOpen?: boolean;
   /** Marks on `predictions`, also drawn left of the pre/post swipe. */
@@ -66,15 +90,14 @@ type TryFairMapProps = {
   canFitToBounds: boolean;
   /** Opens the guided "how it works" tour. */
   onHelp?: () => void;
-  /**
-   * Off when the Results card shows the counts instead. The cluster legend
-   * (its colour buckets) always shows.
-   */
+  /** Off when the Results card shows the counts; the cluster legend and a comparison legend whose classes differ show anyway. */
   showLegend?: boolean;
   /** Off until imagery is chosen: the map then doesn't show the grid and stays on `imageryCenter`. */
   hasImagery?: boolean;
   /** Shown over the map while nothing is chosen. */
   notice?: string;
+  /** Shown under the legend on wide screens. */
+  belowLegend?: ReactNode;
 };
 
 const mapActionButtonClassName =
@@ -106,6 +129,7 @@ export const TryFairMap = ({
   showLegend = true,
   hasImagery = true,
   notice,
+  belowLegend,
 }: TryFairMapProps) => {
   const { isSmallViewport } = useScreenSize();
   const [choroplethBuckets, setChoroplethBuckets] = useState<
@@ -199,18 +223,51 @@ export const TryFairMap = ({
 
   const legend =
     outputType === TryFairMapOutputType.CLUSTER ? (
-      <TryFairChoroplethLegend buckets={choroplethBuckets} />
+      <TryFairChoroplethLegend buckets={choroplethBuckets} position="static" />
     ) : outputType === TryFairMapOutputType.POINTS ? (
       <TryFairPointsLegend
         predictions={predictions}
         classStyle={predictionClassStyle}
+        position="static"
       />
     ) : outputType === TryFairMapOutputType.POLYGON ? (
       <TryFairPolygonLegend
         predictions={predictions}
         classStyle={predictionClassStyle}
+        position="static"
       />
     ) : null;
+  const legendItems =
+    outputType === TryFairMapOutputType.POINTS
+      ? pointLegendItems
+      : outputType === TryFairMapOutputType.POLYGON
+        ? polygonLegendItems
+        : null;
+  const comparisonSides =
+    comparison &&
+    predictions &&
+    legendItems &&
+    comparison.classStyle !== undefined &&
+    classKey(comparison.classStyle) !== classKey(predictionClassStyle)
+      ? [
+          {
+            title: comparison.labels[0],
+            items: legendItems(
+              comparison.result.predictions,
+              comparison.classStyle,
+            ),
+          },
+          {
+            title: comparison.labels[1],
+            items: legendItems(predictions, predictionClassStyle),
+          },
+        ].filter((side) => side.items.length)
+      : [];
+  const comparisonLegend = comparisonSides.length ? (
+    <TryFairComparisonLegend key={comparison?.id} sides={comparisonSides} />
+  ) : null;
+  const legendShown =
+    legend && (showLegend || outputType === TryFairMapOutputType.CLUSTER);
 
   return (
     <div className="relative isolate w-full h-full overflow-hidden">
@@ -229,7 +286,7 @@ export const TryFairMap = ({
 
       {imageryLoading && (
         <div
-          className="absolute inset-0 z-[5] flex items-center justify-center bg-white/40 pointer-events-none"
+          className="absolute inset-0 z-[12] flex items-center justify-center bg-white/40 pointer-events-none"
           aria-live="polite"
           aria-busy="true"
         >
@@ -246,7 +303,7 @@ export const TryFairMap = ({
           comparison?.result.gridZoom ?? predictionGridZoom ?? undefined
         }
         outputType={outputType}
-        classStyle={predictionClassStyle}
+        classStyle={comparison ? comparison.classStyle : predictionClassStyle}
         labels={comparison?.labels ?? preImageryLabels}
         labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
         feedback={comparison ? null : feedback}
@@ -288,7 +345,7 @@ export const TryFairMap = ({
       )}
 
       {map && (
-        <div className="absolute top-5 right-3 map-elements-z-index flex flex-col gap-y-4">
+        <div className="absolute top-5 right-3 z-20 flex flex-col gap-y-4">
           {/* Group 1: Zoom In, Zoom Out, Fit to bounds */}
           <div className="flex bg-white rounded-[4px] border border-gray-border md:border-0 shadow-sm flex-col gap-y-0">
             <ZoomControls
@@ -351,21 +408,23 @@ export const TryFairMap = ({
         </div>
       )}
 
-      {/* No legend when the Results card shows the counts instead, except
-          the cluster legend, whose colour buckets aren't explained elsewhere. */}
-      {legend &&
-        (showLegend || outputType === TryFairMapOutputType.CLUSTER) &&
-        !isSmallViewport &&
-        legend}
-      {legend &&
-        (showLegend || outputType === TryFairMapOutputType.CLUSTER) &&
+      {!isSmallViewport && (comparisonLegend || legendShown || belowLegend) && (
+        // Under the map controls.
+        <div className="absolute right-3 top-56 bottom-16 z-10 flex flex-col justify-end pointer-events-none">
+          <div className="flex max-h-full flex-col gap-3 overflow-y-auto pointer-events-auto">
+            {comparisonLegend ?? (legendShown && legend)}
+            {belowLegend}
+          </div>
+        </div>
+      )}
+      {(comparisonLegend || legendShown) &&
         isSmallViewport &&
         hasPredictions && (
-          // Under the Mode/Menu chips and the swipe labels, clear of the settings sheet.
+          // Under the Mode/Menu chips and the swipe labels; the cap keeps it above the Results card over the 20dvh sheet.
           <div
-            className={`absolute left-3 z-10 ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
+            className={`absolute left-3 z-10 max-h-[calc(80dvh-18.5rem)] overflow-y-auto ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
           >
-            {legend}
+            {comparisonLegend ?? legend}
           </div>
         )}
     </div>

@@ -19,7 +19,9 @@ import {
 import {
   useStacBaseModels,
   useStacLocalModels,
+  useStacModelItem,
 } from "@/features/try-fair/hooks/use-base-models";
+import { useResultsBesideLegend } from "@/features/try-fair/hooks/use-results-beside-legend";
 import { BBOX, Feature } from "@/types";
 import { lngLatToTileCoords } from "@/features/try-fair/utils/tile-math";
 import type { PreviewArea } from "@/features/try-fair/components/imagery/model-input-preview-map";
@@ -181,6 +183,13 @@ export const TryFairPage = ({
   const comparedEntry = activeEntry
     ? predictionHistory.find((entry) => entry.id === comparedId)
     : undefined;
+  const { data: comparedModel, isPending: comparedModelLoading } =
+    useStacModelItem(comparedEntry?.snapshot.model.id);
+  const comparedClassStyle = useMemo(
+    () =>
+      comparedModelLoading ? undefined : getPredictionClassStyle(comparedModel),
+    [comparedModel, comparedModelLoading],
+  );
   const showPredictionHistory = useStartMappingStore(
     (state) => state.showPredictionHistory,
   );
@@ -1237,6 +1246,13 @@ export const TryFairPage = ({
   const feedbackFlow = useFeedbackFlow();
   const featureFeedback = useFeatureFeedback(predictions, feedbackContext);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
+  const [sidePanel, setSidePanel] = useState<HTMLDivElement | null>(null);
+  const [resultsCard, setResultsCard] = useState<HTMLDivElement | null>(null);
+  const resultsBesideLegend = useResultsBesideLegend(
+    mapWrapperRef,
+    sidePanel,
+    resultsCard,
+  );
   const { validFeatures, invalidFeatures } = featureFeedback;
   const hasResults = !isPredicting && Boolean(predictions?.features.length);
   const marks = validFeatures.features.length + invalidFeatures.features.length;
@@ -1560,11 +1576,13 @@ export const TryFairPage = ({
               comparison={
                 comparedEntry && activeEntry
                   ? {
+                      id: `${comparedEntry.id}|${activeEntry.id}`,
                       result: comparedEntry.snapshot.prediction_result,
                       labels: [
                         comparedEntry.snapshot.model.title,
                         activeEntry.snapshot.model.title,
                       ],
+                      classStyle: comparedClassStyle,
                     }
                   : null
               }
@@ -1583,6 +1601,20 @@ export const TryFairPage = ({
                   ? TRY_FAIR_PAGE_CONTENT.map.startNotice
                   : undefined
               }
+              belowLegend={
+                resultsProps &&
+                resultsBesideLegend && (
+                  <div
+                    ref={setResultsCard}
+                    className="w-[300px] shrink-0 shadow-lg rounded-lg"
+                  >
+                    <ResultsSummary
+                      {...resultsProps}
+                      className="bg-white rounded-lg p-3"
+                    />
+                  </div>
+                )
+              }
             />
             <FeatureFeedbackLayer
               map={map}
@@ -1596,7 +1628,10 @@ export const TryFairPage = ({
           </div>
 
           {!isSmallViewport && (
-            <div className="absolute top-4 left-4 z-10 flex flex-col gap-3 w-[300px] max-h-[calc(100%-2rem)] overflow-y-auto">
+            <div
+              ref={setSidePanel}
+              className="absolute top-4 left-4 z-10 flex flex-col gap-3 w-[300px] max-h-[calc(100%-2rem)] overflow-y-auto"
+            >
               <TryFairSidebar
                 className="w-full"
                 selectedModel={modelForMapping}
@@ -1628,8 +1663,8 @@ export const TryFairPage = ({
                 modelInput={modelInputSummary}
                 onChangeModelInput={() => openModelInput()}
               />
-              {resultsProps && (
-                <div className="shadow-lg rounded-lg">
+              {resultsProps && !resultsBesideLegend && (
+                <div ref={setResultsCard} className="shadow-lg rounded-lg">
                   <ResultsSummary
                     {...resultsProps}
                     className="bg-white rounded-lg p-3"

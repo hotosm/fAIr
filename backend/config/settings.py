@@ -60,6 +60,7 @@ if settings.auth_provider is AuthProvider.HANKO:
         )
 
 FAIR_ZENML_STORE_URL = str(settings.fair_zenml_store_url)
+FAIR_BACKEND_IMAGE = settings.fair_backend_image
 # AnyHttpUrl appends a trailing slash when the URL carries no path, which would
 # double up against the "/collections/..." suffixes appended at every call site.
 FAIR_STAC_API_URL = str(settings.fair_stac_api_url).rstrip("/")

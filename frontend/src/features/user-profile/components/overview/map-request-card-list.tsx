@@ -8,6 +8,7 @@ import {
   isResultReady,
 } from "@/features/user-profile/components/overview/map-request-fields";
 import { MapRequestStatusBadge } from "@/features/user-profile/components/overview/map-request-status-badge";
+import { MapRequestProgress } from "@/features/user-profile/components/overview/map-request-progress";
 import { isSettled } from "@/features/user-profile/api/factory";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 
@@ -73,14 +74,19 @@ export const MapRequestCardList = ({
             >
               {name}
             </h3>
-            <button
-              type="button"
-              disabled={!resultReady}
-              onClick={() => onViewResult(request)}
-              className="shrink-0 rounded-md bg-grey px-3 py-1.5 text-[11px] text-white disabled:cursor-not-allowed disabled:bg-[#EDEEF0] disabled:text-[#C4C7CC]"
+            <MapRequestProgress
+              request={request}
+              className="whitespace-nowrap rounded-md bg-grey px-3 py-1.5 text-[11px] text-white"
             >
-              View result
-            </button>
+              <button
+                type="button"
+                disabled={!resultReady}
+                onClick={() => onViewResult(request)}
+                className="shrink-0 rounded-md bg-grey px-3 py-1.5 text-[11px] text-white disabled:cursor-not-allowed disabled:bg-[#EDEEF0] disabled:text-[#C4C7CC]"
+              >
+                View result
+              </button>
+            </MapRequestProgress>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

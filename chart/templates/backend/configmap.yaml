@@ -8,6 +8,8 @@ metadata:
   annotations:
     {{- include "fair.syncWave" "-10" | nindent 4 }}
 data:
+  # Each map request's tile download step runs in this release's backend image.
+  FAIR_BACKEND_IMAGE: {{ include "fair.backend.image" . | quote }}
   {{- if eq (.Values.frontend.mode | default "bundleWithBackend") "bundleWithBackend" }}
   # Serve the SPA, copied in by the frontend-assets init container, via Django/WhiteNoise.
   SERVE_FRONTEND: "true"

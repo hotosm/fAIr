@@ -151,4 +151,66 @@ describe("MapRequestCardList", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("in Advanced mode, lets an unfinished request show its steps", () => {
+    mode.mappingMode = "advanced";
+    render(
+      <MapRequestCardList
+        requests={[
+          request(5, {
+            status: PredictionRequestStatus.RUNNING,
+            stage: "predicting",
+            results_ready: false,
+          }),
+        ]}
+        onViewResult={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("In Progress")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View result" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+    expect(screen.getByTestId("tooltip").dataset.open).toBe("true");
+    expect(screen.getByText("Predicting").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
+
+  it("in Basic mode, keeps View result disabled while a request runs", () => {
+    mode.mappingMode = "basic";
+    render(
+      <MapRequestCardList
+        requests={[
+          request(6, {
+            status: PredictionRequestStatus.RUNNING,
+            stage: "predicting",
+            results_ready: false,
+          }),
+        ]}
+        onViewResult={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "View progress" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View result" })).toBeDisabled();
+  });
+
+  it("in Advanced mode, shows progress while a completed run's results are written", () => {
+    mode.mappingMode = "advanced";
+    render(
+      <MapRequestCardList
+        requests={[
+          request(7, {
+            status: PredictionRequestStatus.COMPLETED,
+            stage: "writing_results",
+            results_ready: false,
+          }),
+        ]}
+        onViewResult={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Writing results").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
 });

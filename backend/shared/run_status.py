@@ -32,3 +32,13 @@ def get_run_status(run_id: str) -> PipelineRunStatus:
         return _FROM_ZENML[raw]
     except KeyError as exc:  # a new ZenML state must be mapped on purpose, so fail loudly
         raise RuntimeError(f"Unmapped ZenML run status {raw!r} for run {run_id}") from exc
+
+
+def latest_step_name(run_id: str) -> str:
+    """The name of the run's most recently created step; empty before its first step."""
+    from zenml.client import Client
+
+    steps = Client().list_run_steps(
+        pipeline_run_id=run_id, sort_by="desc:created", size=1, hydrate=False
+    )
+    return steps.items[0].name if steps.items else ""

@@ -27,7 +27,7 @@ const IMAGERY_BY_NAME: Record<string, string> = {
 
 const readable = (key: string) => key.replace(/[_-]+/g, " ").trim();
 
-const upperFirst = (text: string) =>
+export const upperFirst = (text: string) =>
   `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 // Acronyms such as "SAR" keep their case.

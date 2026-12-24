@@ -68,6 +68,7 @@ same server.
 | `FAIR_STAC_PUBLIC_URL` | no               | `null`  | Public URL of the STAC API. Set it when `FAIR_STAC_API_URL` is an internal address, such as `http://stac:8080`. fAIr API responses rewrite STAC item links that start with `FAIR_STAC_API_URL` to this URL, and drop them when unset. Trailing slashes are stripped. |
 | `FAIR_STAC_API_KEY`    | prod             | `null`  | Bearer token for the STAC Transactions extension.                                                                   |
 | `FAIR_STAC_DSN`        | prod             | `null`  | pgstac Postgres DSN. When set, STAC writes go to pgstac directly, so the API can be read-only.                      |
+| `FAIR_BACKEND_IMAGE`   | no               | `ghcr.io/hotosm/fair/api:latest` | Image that runs each map request's tile download step. Set it to the image the backend runs, so both use the same code; a change to that step takes effect only after the image is rebuilt. Docker Compose sets it to the `develop` image and the Helm chart to the backend image it deploys. |
 | `ZENML_STORE_URL`      | yes (at runtime) | `null`  | Same server as `FAIR_ZENML_STORE_URL`.                                                                              |
 | `ZENML_STORE_API_KEY`  | one of the two   | `null`  | Service-account key. Mint with `zenml service-account create fair-backend`.                                         |
 | `ZENML_STORE_USERNAME` | one of the two   | `null`  | Username, paired with `ZENML_STORE_PASSWORD`. The compose stack's default user is `default` with an empty password. |
