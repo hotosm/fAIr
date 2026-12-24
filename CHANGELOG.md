@@ -1,3 +1,16 @@
+## v3.8.0 (2026-12-24)
+
+### Feat
+
+- add a show details on hover switch to try-now advanced settings
+
+### Fix
+
+- fit the try-now results card to its content and match the legend padding
+- fold the try-now legend on short screens so the results card fits
+- show rate limit message, make grid move and shift-drag select clear, and align try-now legend and advanced settings
+- **chart**: bump chart to 3.7.0
+
 ## v3.7.0 (2026-12-24)
 
 ### Feat

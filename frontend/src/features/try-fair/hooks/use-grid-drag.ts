@@ -49,8 +49,8 @@ type UseGridDragReturn = {
  * - Mutable drag state (start anchor, start tile coords, saved dragPan
  *   state) is stored in a **ref** rather than `useState`. This avoids
  *   effect re-subscription on every state change.
- * - Only the `isDragging` boolean is React state so the component can
- *   toggle cursor styles.
+ * - Only the `isDragging` boolean is React state; it starts and stops the
+ *   window pointer listeners.
  * - Pointer-move updates are throttled via `requestAnimationFrame`.
  */
 export const useGridDrag = ({

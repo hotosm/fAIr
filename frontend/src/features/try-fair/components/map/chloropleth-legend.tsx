@@ -30,6 +30,7 @@ export const TryFairChoroplethLegend = ({
       title={title}
       subtitle="Features per cell"
       items={items}
+      compact
     />
   );
 };

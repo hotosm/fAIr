@@ -443,6 +443,14 @@ sl-alert.success::part(base) {
 
 /* Popup customization  ends */
 
+/* The swipe's "before" map sits over the main map; keep the Shift+drag box above it. */
+.maplibregl-boxzoom {
+  z-index: 1;
+  border: 2px solid #fff;
+  background: rgb(255 255 255 / 0.35);
+  opacity: 1;
+}
+
 /* Matomo placement style begins */
 
 .hot-matomo {

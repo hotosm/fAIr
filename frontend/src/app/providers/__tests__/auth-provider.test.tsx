@@ -37,6 +37,7 @@ vi.mock("@/services/api-client", () => ({
 }));
 vi.mock("@/services", () => ({ authService: {} }));
 vi.mock("@/utils", () => ({
+  BUSY_ERROR_MESSAGE: "Too many requests. Try again later.",
   showErrorToast: vi.fn(),
   showSuccessToast: vi.fn(),
 }));
@@ -237,6 +238,20 @@ describe("initial session loading", () => {
       expect(result.current.isAuthenticated).toBe(status === 200);
     },
   );
+
+  it("says the user is rate limited when the profile check gets a 429", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 429 }));
+    await mountProvider();
+    expect(showErrorToast).toHaveBeenCalledWith(
+      "Too many requests. Try again later.",
+    );
+  });
+
+  it("stays quiet when the profile check says signed out", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
+    await mountProvider();
+    expect(showErrorToast).not.toHaveBeenCalled();
+  });
 
   it("finishes the loading state when the profile request fails", async () => {
     fetchMock.mockRejectedValue(new TypeError("Network error"));

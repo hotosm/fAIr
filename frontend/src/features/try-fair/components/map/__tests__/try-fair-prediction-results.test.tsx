@@ -8,6 +8,7 @@ import {
   DEFAULT_PREDICTION_COLOR,
   type PredictionClassStyle,
 } from "@/features/try-fair/utils/prediction-classes";
+import { setShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
 
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({ mappingMode: "advanced" }),
@@ -100,7 +101,10 @@ describe("TryFairPredictionsLayer polygon outline", () => {
 });
 
 describe("TryFairPredictionsLayer polygon view", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setShowHoverDetails(true);
+  });
 
   it("draws point features as circles from the same source", () => {
     const { map, layers } = fakeMap();
@@ -149,6 +153,25 @@ describe("TryFairPredictionsLayer polygon view", () => {
       />,
     );
     expect(map.on).toHaveBeenCalledWith(
+      "mousemove",
+      ["try-fair-predictions-fill", "try-fair-predictions-circle"],
+      expect.any(Function),
+    );
+  });
+
+  it("shows no feature details when the user turned hover details off", () => {
+    setShowHoverDetails(false);
+    const { map } = fakeMap();
+    render(
+      <TryFairPredictionsLayer
+        map={map}
+        predictions={predictions}
+        predictionBBox={[0, 0, 1, 1]}
+        outputType={TryFairMapOutputType.POLYGON}
+        classStyle={damageStyle}
+      />,
+    );
+    expect(map.on).not.toHaveBeenCalledWith(
       "mousemove",
       ["try-fair-predictions-fill", "try-fair-predictions-circle"],
       expect.any(Function),

@@ -147,10 +147,6 @@ export const TryFairSidebar = ({
   const tipPlacement = isSmallViewport
     ? ToolTipPlacement.TOP
     : ToolTipPlacement.RIGHT;
-  const hasAdvancedSettings = inferenceParams.some(
-    ({ key }) => key !== "confidence_threshold",
-  );
-
   const advancedSettingsTriggerClassName =
     "flex w-full items-center justify-between text-left text-xs text-dark disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -493,7 +489,7 @@ export const TryFairSidebar = ({
           </div>
         </div>
 
-        {hasAdvancedSettings && isAdvancedMode && isSmallViewport && (
+        {isAdvancedMode && isSmallViewport && (
           <>
             <button
               type="button"
@@ -538,7 +534,7 @@ export const TryFairSidebar = ({
           </>
         )}
 
-        {hasAdvancedSettings && isAdvancedMode && !isSmallViewport && (
+        {isAdvancedMode && !isSmallViewport && (
           <DropDown
             ref={advancedSettingsDropdownRef}
             placement={DropdownPlacement.RIGHT_END}

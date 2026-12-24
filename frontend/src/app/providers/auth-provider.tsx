@@ -11,7 +11,7 @@ import {
   HOT_FAIR_SESSION_REDIRECT_KEY,
   IS_DEV,
 } from "@/config";
-import { showErrorToast, showSuccessToast } from "@/utils";
+import { BUSY_ERROR_MESSAGE, showErrorToast, showSuccessToast } from "@/utils";
 import { TUser } from "@/types/api";
 import { useLocalStorage, useSessionStorage } from "@/hooks/use-storage";
 import { APPLICATION_ROUTES, TOAST_NOTIFICATIONS } from "@/constants";
@@ -152,6 +152,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           setUser(userData);
           handleRedirection();
         } else {
+          if (response.status === 429) showErrorToast(BUSY_ERROR_MESSAGE);
           setUser(undefined);
         }
       } else {
