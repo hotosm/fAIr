@@ -27,6 +27,15 @@ describe("TryFairPolygonLegend", () => {
     expect(screen.getByText("1 feature detected")).toBeTruthy();
   });
 
+  it("uses the Results card's text sizes: a small title and extra-small rows", () => {
+    render(<TryFairPolygonLegend predictions={collection(1)} />);
+
+    expect(screen.getByText("Legend").className).toContain("text-sm");
+    expect(screen.getByText("1 feature detected").className).toContain(
+      "text-xs",
+    );
+  });
+
   it("renders nothing before a result loads", () => {
     const { container } = render(<TryFairPolygonLegend predictions={null} />);
 

@@ -84,10 +84,13 @@ vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
   }),
 }));
 
+const categoriesError = new Error("Request failed with status code 429");
+
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetFeaturesToMap: () => ({
     isPending: catalogue.categoriesLoading || catalogue.categoriesFailed,
     errorUpdateCount: catalogue.categoriesFailed ? 1 : 0,
+    error: catalogue.categoriesFailed ? categoriesError : null,
     data:
       catalogue.categoriesLoading || catalogue.categoriesFailed
         ? undefined
@@ -305,6 +308,7 @@ describe("useTryFairParams", () => {
       wrapper: createWrapper(),
     });
     expect(result.current.categoriesFailed).toBe(true);
+    expect(result.current.categoriesError).toBe(categoriesError);
     expect(result.current.selectedModel).toBeNull();
     expect(result.current.linkedModelLoading).toBe(false);
   });

@@ -44,7 +44,7 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
           setExpanded((previous) => !previous);
         }}
       >
-        <p className="w-full text-left text-dark font-semibold text-body-2base">
+        <p className="w-full text-left text-dark font-semibold text-sm">
           Legend
         </p>
         <ToolTip content={expanded ? toolTip.hide : toolTip.show}>
@@ -59,7 +59,7 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
               <button
                 type="button"
                 aria-expanded={open}
-                className="w-full flex gap-4 items-center justify-between text-sm font-medium text-dark"
+                className="w-full flex gap-4 items-center justify-between text-xs font-semibold text-dark"
                 onClick={() => {
                   setTouched(true);
                   setOpenSides((previous) =>
@@ -78,7 +78,9 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
                 />
               </button>
               {open &&
-                items.map((item, row) => <LegendRow key={row} {...item} />)}
+                items.map((item, row) => (
+                  <LegendRow key={row} {...item} compact />
+                ))}
             </div>
           );
         })}

@@ -290,6 +290,7 @@ export const TryFairPage = ({
     linkedModelLoading,
     linkedModelProblem,
     categoriesFailed,
+    categoriesError,
     area,
     setArea,
     isDefaultModel,
@@ -304,13 +305,13 @@ export const TryFairPage = ({
   });
 
   useEffect(() => {
-    if (categoriesFailed) {
+    if (categoriesFailed && categoriesError) {
       showErrorToast(
-        undefined,
+        categoriesError,
         "Couldn't load the model categories. Reload the page to try again.",
       );
     }
-  }, [categoriesFailed]);
+  }, [categoriesFailed, categoriesError]);
 
   useEffect(() => {
     if (linkedModelProblem === "failed") {

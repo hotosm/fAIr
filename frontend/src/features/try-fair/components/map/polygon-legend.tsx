@@ -40,5 +40,5 @@ export const TryFairPolygonLegend = ({
   const items = polygonLegendItems(predictions, classStyle);
   if (!items.length) return null;
 
-  return <Legend position={position} title="Legend" items={items} />;
+  return <Legend position={position} title="Legend" items={items} compact />;
 };

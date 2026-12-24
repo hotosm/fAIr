@@ -63,8 +63,11 @@ export const LegendRow = ({
   fillColor,
   fillOpacity,
   shape,
-}: LegendItem) => (
-  <p className="w-full flex items-center text-dark gap-x-2 text-body-4 md:text-body-3 text-nowrap">
+  compact = false,
+}: LegendItem & { compact?: boolean }) => (
+  <p
+    className={`w-full flex items-center text-dark gap-x-2 text-nowrap ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
+  >
     <FillLegendStyle
       fillColor={fillColor}
       fillOpacity={fillOpacity}
@@ -80,6 +83,7 @@ export const Legend = ({
   subtitle,
   items,
   position = "bottom-right",
+  compact = false,
 }: {
   disableDefaultPrediction?: boolean;
   title?: string;
@@ -87,6 +91,8 @@ export const Legend = ({
   items?: LegendItem[];
   /** "static" leaves placement to the parent. */
   position?: "bottom-right" | "bottom-left" | "static";
+  /** Text sized to match the try-now side panel and Results card. */
+  compact?: boolean;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const [expandLegend, setExpandLegend] = useState(true);
@@ -129,7 +135,9 @@ export const Legend = ({
       {!isSmallViewport && (
         <div className="w-full flex items-start justify-between gap-x-10">
           <div className="w-full">
-            <p className="w-full text-dark font-semibold text-body-2base">
+            <p
+              className={`w-full text-dark font-semibold ${compact ? "text-sm" : "text-body-2base"}`}
+            >
               {title}
             </p>
             {subtitle && expandLegend && (
@@ -155,7 +163,7 @@ export const Legend = ({
           className={`flex w-full ${isSmallViewport ? "flex-row gap-x-2" : "flex-col"} gap-y-3`}
         >
           {legendItems.map((item, id) => (
-            <LegendRow key={id} {...item} />
+            <LegendRow key={id} {...item} compact={compact} />
           ))}
         </div>
       )}
