@@ -1,31 +1,20 @@
-import asyncio
 import logging
-import tempfile
 from datetime import timedelta
-from pathlib import Path
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 from django_tasks import task
-from upath import UPath
 
-from shared.chips import (
-    chip_files,
-    chips_every_input_has,
-    require_tile_size,
-    upload_chips,
-    with_tile_size,
-)
 from shared.enums import PipelineRunStatus
-from shared.integrations.zenml import for_user
+from shared.integrations.zenml import get_master_client
 from shared.run_endpoints import RUN_GONE_ERROR, run_failure_reason, run_is_gone
-from shared.run_status import TERMINAL_STATUSES, get_run_status, is_terminal
+from shared.run_status import TERMINAL_STATUSES, get_run_status, is_terminal, latest_step_name
 from shared.storage import StoragePaths, remove_dir
 
 from .models import Prediction
+from .pipeline import stage_input_tiles, submit_map_request, whole_tile_count
 from .post_run import PredictionOutputError, post_process_prediction
 
 logger = logging.getLogger(__name__)
@@ -36,13 +25,12 @@ _SYNC_INTERVAL_S = settings.PREDICTION_SYNC_INTERVAL
 @task()
 def submit_prediction(*, prediction_id: int) -> None:
     prediction = Prediction.objects.get(id=prediction_id)
-    chips_by_input = materialize_prediction_input(prediction)
-
-    client = for_user(str(prediction.user.osm_id))
-    zenml_run_id = client.submit_predict(
-        local_model_id=prediction.local_model_stac_id,
-        input_images=chips_by_input,
-        params=prediction.params,
+    zenml_run_id = submit_map_request(
+        get_master_client(),
+        model_id=prediction.local_model_stac_id,
+        params=prediction.params,  # type: ignore[arg-type]
+        backend_image=settings.FAIR_BACKEND_IMAGE,
+        **_input_tiles_spec(prediction),
     )
     prediction.zenml_run_id = zenml_run_id
     prediction.status = PipelineRunStatus.SUBMITTED
@@ -82,10 +70,11 @@ def sync_prediction_status(*, prediction_id: int) -> None:
         if failed:
             delete_input_tiles(prediction)
         return
+    current_step = latest_step_name(prediction.zenml_run_id) if not is_terminal(new_status) else ""
     updated = (
         Prediction.objects.filter(id=prediction_id)
         .exclude(status__in=TERMINAL_STATUSES)
-        .update(status=new_status, last_polled_at=timezone.now())
+        .update(status=new_status, current_step=current_step, last_polled_at=timezone.now())
     )
     # A completed row awaiting post-run is expected; any other finished row was cancelled mid-poll.
     if not updated and prediction.status != PipelineRunStatus.COMPLETED:
@@ -153,63 +142,23 @@ def delete_input_tiles(prediction: Prediction) -> None:
         remove_dir(StoragePaths.prediction_input_dir_uri(prediction.id, name))
 
 
-def materialize_prediction_input(prediction: Prediction) -> dict[str, str]:
-    """Download each input's tiles for `prediction` and stage the tiles every input has on S3;
-    returns the chips prefix of each input."""
-    from geomltoolkits.geometry.tiles import get_tiles
-
-    imagery: dict[str, str] = prediction.imagery  # type: ignore[assignment]
-    zoom: int = int(prediction.zoom)
-    tile_size: int | None = prediction.tile_size  # type: ignore[assignment]
+def _input_tiles_spec(prediction: Prediction) -> dict:
+    zoom = int(prediction.zoom)
     geometry: dict = prediction.geometry  # type: ignore[assignment]
-
-    tile_count = len(get_tiles(zoom=zoom, geojson=geometry, within=True))
-    if not tile_count:
+    if not whole_tile_count(geometry, zoom):
         raise ValueError(f"Prediction {prediction.id}: AOI covers no whole tile at zoom {zoom}")
-    prefixes = {
-        name: UPath(StoragePaths.prediction_input_dir_uri(prediction.id, name)) for name in imagery
+    imagery: dict[str, str] = prediction.imagery  # type: ignore[assignment]
+    return {
+        "imagery": imagery,
+        "zoom": zoom,
+        "tile_size": prediction.tile_size,
+        "geometry": geometry,
+        "prefixes": {
+            name: StoragePaths.prediction_input_dir_uri(prediction.id, name) for name in imagery
+        },
     }
-    with tempfile.TemporaryDirectory(prefix=f"fair-predict-{prediction.id}-") as tmp:
-        downloads = {
-            name: _download_input_tiles(
-                url, zoom, tile_size, geometry, tile_count, Path(tmp) / name
-            )
-            for name, url in imagery.items()
-        }
-        shared = chips_every_input_has(downloads, f"Prediction {prediction.id}")
-        if not shared:
-            raise RuntimeError(
-                f"Prediction {prediction.id}: no tile has imagery for every input {sorted(imagery)}"
-            )
-        for name, files in downloads.items():
-            upload_chips(files, shared, prefixes[name])
-
-    chips_by_input = {name: str(prefix) for name, prefix in prefixes.items()}
-    logger.info(
-        "Prediction %s: staged %d tiles per input at %s", prediction.id, len(shared), chips_by_input
-    )
-    return chips_by_input
 
 
-def _download_input_tiles(
-    url: str, zoom: int, tile_size: int | None, geometry: dict, tile_count: int, local_dir: Path
-) -> dict[str, Path]:
-    """Download the tiles within `geometry` from `url`; returns each file by its relative path."""
-    from geomltoolkits.downloader.tms import download_tiles
-
-    local_chips = asyncio.run(
-        download_tiles(
-            tms=with_tile_size(url, tile_size),
-            zoom=zoom,
-            out=str(local_dir),
-            geojson=geometry,
-            within=True,
-            georeference=True,
-            is_tilejson=urlsplit(url).path.endswith("tilejson.json"),
-            # Edge tiles may miss the imagery; a run with no tile at all must stop.
-            max_failures=tile_count - 1,
-        )
-    )
-    files = chip_files(Path(local_chips))
-    require_tile_size(files, tile_size, url)
-    return files
+def materialize_prediction_input(prediction: Prediction) -> dict[str, str]:
+    """Stage `prediction`'s input tiles in this process; returns the chips prefix of each input."""
+    return stage_input_tiles(**_input_tiles_spec(prediction))

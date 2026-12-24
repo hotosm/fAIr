@@ -4,6 +4,8 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from upath import UPath
 
+DOWNLOAD_STEP = "download_input_tiles"
+
 logger = logging.getLogger(__name__)
 
 

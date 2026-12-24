@@ -18,6 +18,13 @@ class PipelineRunStatus(models.TextChoices):
     CANCELLED = "cancelled", "Cancelled"
 
 
+class PredictionStage(models.TextChoices):
+    QUEUED = "queued", "Queued"
+    DOWNLOADING_IMAGERY = "downloading_imagery", "Downloading imagery"
+    PREDICTING = "predicting", "Predicting"
+    WRITING_RESULTS = "writing_results", "Writing results"
+
+
 class DatasetStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     BUILDING = "building", "Building"

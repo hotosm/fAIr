@@ -3,7 +3,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { SortableHeader } from "@/features/models/components/table-header";
 import { TableSkeleton } from "@/features/models/components/skeletons";
 import { TOfflinePrediction } from "@/types";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn, formatDate, truncateString } from "@/utils";
 import { ToolTip } from "@/components/ui/tooltip";
 import { useNavigate } from "react-router-dom";
@@ -17,6 +17,7 @@ import {
   getResultPath,
 } from "@/features/user-profile/components/overview/map-request-fields";
 import { MapRequestStatusBadge } from "@/features/user-profile/components/overview/map-request-status-badge";
+import { MapRequestProgress } from "@/features/user-profile/components/overview/map-request-progress";
 
 // ---------------------------------------------------------------------------
 // Column definitions
@@ -106,17 +107,24 @@ const columnDefinitions = ({
       const resultReady = isResultReady(row.original);
       return (
         <div className="flex items-center justify-center gap-x-2">
-          <button
-            type="button"
-            disabled={!resultReady}
-            onClick={() => onViewResult(row.original)}
-            className={cn(
-              "rounded-[9.3px] text-off-white  bg-grey  px-3 py-1.5 transition-colors",
-              resultReady ? "cursor-pointer " : "cursor-not-allowed opacity-40",
-            )}
+          <MapRequestProgress
+            request={row.original}
+            className="rounded-[9.3px] text-off-white bg-grey px-3 py-1.5 cursor-pointer whitespace-nowrap"
           >
-            View result
-          </button>
+            <button
+              type="button"
+              disabled={!resultReady}
+              onClick={() => onViewResult(row.original)}
+              className={cn(
+                "rounded-[9.3px] text-off-white  bg-grey  px-3 py-1.5 transition-colors",
+                resultReady
+                  ? "cursor-pointer "
+                  : "cursor-not-allowed opacity-40",
+              )}
+            >
+              View result
+            </button>
+          </MapRequestProgress>
           {/* {renderRowMenu ? (
             renderRowMenu(row.original)
           ) : (
@@ -160,7 +168,6 @@ export const MapRequestsTable = ({
   isError,
   onViewResult,
   onOpenMenu,
-  renderRowMenu,
   mobileCardTone,
 }: MapRequestsTableProps) => {
   const navigate = useNavigate();
@@ -171,6 +178,24 @@ export const MapRequestsTable = ({
 
   const goToResult = (prediction: TOfflinePrediction) =>
     navigate(getResultPath(prediction));
+
+  const rowActions: RowActions = {
+    onViewResult: onViewResult ?? goToResult,
+    onOpenMenu: onOpenMenu ?? goToRequests,
+  };
+  const actions = useRef(rowActions);
+  useEffect(() => {
+    actions.current = rowActions;
+  });
+  // Stable column definitions, so a refetch doesn't remount cells and close a pinned tooltip.
+  const columns = useMemo(
+    () =>
+      columnDefinitions({
+        onViewResult: (prediction) => actions.current.onViewResult(prediction),
+        onOpenMenu: (prediction) => actions.current.onOpenMenu(prediction),
+      }),
+    [],
+  );
 
   if (isPending || isError) return <TableSkeleton />;
 
@@ -188,18 +213,14 @@ export const MapRequestsTable = ({
           "hidden md:block max-w-full overflow-x-auto [&_table]:min-w-[1024px] [&_table]:table-fixed",
           "[&_th]:h-8 [&_th]:px-5 [&_th]:text-[12px] [&_th]:font-normal [&_th]:text-[#404446]",
           "[&_td]:h-16 [&_td]:px-5 [&_td]:py-4 [&_td]:text-[13px] [&_td]:font-medium [&_td]:text-[#404446]",
-          "[&_th:nth-child(1)]:w-[9.3%] [&_th:nth-child(2)]:w-[21.4%] [&_th:nth-child(3)]:w-[14.8%]",
-          "[&_th:nth-child(4)]:w-[18.2%] [&_th:nth-child(5)]:w-[13.6%] [&_th:nth-child(6)]:w-[10.3%] [&_th:nth-child(7)]:w-[12.4%]",
+          "[&_th:nth-child(1)]:w-[9.3%] [&_th:nth-child(2)]:w-[18.8%] [&_th:nth-child(3)]:w-[14.8%]",
+          "[&_th:nth-child(4)]:w-[18.2%] [&_th:nth-child(5)]:w-[13.6%] [&_th:nth-child(6)]:w-[10.3%] [&_th:nth-child(7)]:w-[15%]",
         )}
       >
         <DataTable
           // @ts-ignore
           data={requests}
-          columns={columnDefinitions({
-            onViewResult: onViewResult ?? goToResult,
-            onOpenMenu: onOpenMenu ?? goToRequests,
-            renderRowMenu,
-          })}
+          columns={columns}
           sorting={sorting}
           setSorting={setSorting}
         />

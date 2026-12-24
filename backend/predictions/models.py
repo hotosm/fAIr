@@ -4,7 +4,8 @@ from django.db.models.functions import Coalesce
 
 from accounts.models import OsmUser
 from modelregistry.models import BaseModel, LocalModel
-from shared.enums import PipelineRunStatus, Visibility
+from shared.chips import DOWNLOAD_STEP
+from shared.enums import PipelineRunStatus, PredictionStage, Visibility
 from shared.imagery import InputImagery
 from shared.run_status import is_terminal
 
@@ -64,6 +65,9 @@ class Prediction(InputImagery):
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
     last_polled_at = models.DateTimeField(null=True, blank=True)
+    current_step = models.CharField(
+        max_length=100, blank=True, default="", help_text="The run's latest step at the last poll."
+    )
 
     objects = PredictionQuerySet.as_manager()
 
@@ -72,6 +76,18 @@ class Prediction(InputImagery):
         """The run is over and, if it completed, its outputs are written."""
         completed = self.status == PipelineRunStatus.COMPLETED
         return is_terminal(self.status) and (self.results_ready or not completed)
+
+    @property
+    def stage(self) -> PredictionStage | None:
+        if self.is_finished:
+            return None
+        if self.status == PipelineRunStatus.COMPLETED:
+            return PredictionStage.WRITING_RESULTS
+        if not (self.zenml_run_id and self.current_step):
+            return PredictionStage.QUEUED
+        if self.current_step == DOWNLOAD_STEP:
+            return PredictionStage.DOWNLOADING_IMAGERY
+        return PredictionStage.PREDICTING
 
     class Meta:
         indexes = [

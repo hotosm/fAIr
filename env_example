@@ -15,6 +15,8 @@ FAIR_DEV_TOKEN=dev-token
 # has an empty password. Point the FAIR_* pair at a remote deployment to use one.
 FAIR_ZENML_STORE_URL=http://zenml:8080
 FAIR_STAC_API_URL=http://stac:8080
+# The backend image that runs each map request's tile download step.
+FAIR_BACKEND_IMAGE=ghcr.io/hotosm/fair/api:develop
 ZENML_STORE_URL=http://zenml:8080
 ZENML_STORE_USERNAME=default
 ZENML_STORE_PASSWORD=

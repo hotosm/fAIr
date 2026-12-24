@@ -40,6 +40,8 @@ FAIR_STAC_DSN=
 ZENML_STORE_URL=http://localhost:8080
 ZENML_STORE_USERNAME=default
 ZENML_STORE_PASSWORD=
+# Image that runs each map request's tile download step. Default: ghcr.io/hotosm/fair/api:latest.
+FAIR_BACKEND_IMAGE=ghcr.io/hotosm/fair/api:develop
 
 # S3 / object storage
 BUCKET_NAME=fair-data

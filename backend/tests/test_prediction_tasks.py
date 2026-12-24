@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
@@ -12,14 +12,14 @@ from accounts.models import OsmUser
 from predictions.models import Prediction
 from fair.zenml.runs import LogEntry
 
+from predictions.pipeline import _download_input_tiles
 from predictions.tasks import (
     MAX_POST_RUN_ATTEMPTS,
-    _download_input_tiles,
     materialize_prediction_input,
     submit_prediction,
     sync_prediction_status,
 )
-from shared.enums import PipelineRunStatus
+from shared.enums import PipelineRunStatus, PredictionStage
 
 _TILEJSON_URL = "https://imagery.example.com/WebMercatorQuad/tilejson.json?assets=visual"
 _SQUARE = {
@@ -44,13 +44,12 @@ def prediction(db) -> Prediction:
 @override_settings(
     TASKS={"default": {"BACKEND": "django_tasks.backends.immediate.ImmediateBackend"}}
 )
+@patch("predictions.tasks.get_master_client")
 @patch("predictions.tasks.remove_dir")
 def test_failed_submission_marks_prediction_failed_and_deletes_its_tiles(
-    mock_remove, prediction: Prediction
+    mock_remove, _client, prediction: Prediction
 ) -> None:
-    with patch(
-        "predictions.tasks.materialize_prediction_input", side_effect=RuntimeError("no tiles")
-    ):
+    with patch("predictions.tasks.submit_map_request", side_effect=RuntimeError("no tiles")):
         submit_prediction.enqueue(prediction_id=prediction.id)
 
     prediction.refresh_from_db()
@@ -62,11 +61,10 @@ def test_failed_submission_marks_prediction_failed_and_deletes_its_tiles(
 @override_settings(
     TASKS={"default": {"BACKEND": "django_tasks.backends.immediate.ImmediateBackend"}}
 )
+@patch("predictions.tasks.get_master_client")
 @patch("predictions.tasks.remove_dir", side_effect=OSError("still exists after delete"))
-def test_failed_submission_survives_a_refused_tile_delete(_, prediction: Prediction) -> None:
-    with patch(
-        "predictions.tasks.materialize_prediction_input", side_effect=RuntimeError("no tiles")
-    ):
+def test_failed_submission_survives_a_refused_tile_delete(_, _client, prediction: Prediction) -> None:
+    with patch("predictions.tasks.submit_map_request", side_effect=RuntimeError("no tiles")):
         submit_prediction.enqueue(prediction_id=prediction.id)
 
     prediction.refresh_from_db()
@@ -151,20 +149,25 @@ def test_aoi_without_a_whole_tile_fails_before_downloading(prediction: Predictio
         materialize_prediction_input(prediction)
 
 
-def test_submit_forwards_the_prediction_params_to_the_pipeline(prediction: Prediction) -> None:
+@override_settings(FAIR_BACKEND_IMAGE="ghcr.io/hotosm/fair/api:test")
+def test_submit_hands_the_download_and_the_params_to_the_pipeline(prediction: Prediction) -> None:
     prediction.params = {"confidence_threshold": 0.3}
     prediction.save(update_fields=["params"])
-    client = MagicMock()
-    client.submit_predict.return_value = "run-1"
     with (
-        patch("predictions.tasks.materialize_prediction_input", return_value={"image": "s3://bucket/in"}),
-        patch("predictions.tasks.for_user", return_value=client),
+        patch("predictions.tasks.get_master_client"),
+        patch("predictions.tasks.submit_map_request", return_value="run-1") as submit,
         patch("predictions.tasks.sync_prediction_status"),
     ):
         submit_prediction.call(prediction_id=prediction.id)
 
-    assert client.submit_predict.call_args.kwargs["params"] == {"confidence_threshold": 0.3}
-    assert client.submit_predict.call_args.kwargs["input_images"] == {"image": "s3://bucket/in"}
+    kwargs = submit.call_args.kwargs
+    assert kwargs["params"] == {"confidence_threshold": 0.3}
+    assert kwargs["imagery"] == {"image": _TILEJSON_URL}
+    assert kwargs["zoom"] == 19
+    assert kwargs["backend_image"] == "ghcr.io/hotosm/fair/api:test"
+    assert kwargs["prefixes"]["image"].endswith(f"/{prediction.id}/input/image")
+    prediction.refresh_from_db()
+    assert prediction.zenml_run_id == "run-1"
 
 
 def _post_pre_prediction(prediction: Prediction) -> Prediction:
@@ -197,8 +200,8 @@ def _in_memory(uri: str) -> UPath:
 def test_each_input_stages_only_the_tiles_every_input_has(prediction: Prediction, tmp_path: Path) -> None:
     tiles = {"post": ["OAM-1-1-19.tif", "OAM-2-1-19.tif"], "pre": ["OAM-1-1-19.tif"]}
     with (
-        patch("predictions.tasks._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
-        patch("predictions.tasks.UPath", side_effect=_in_memory),
+        patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
+        patch("predictions.pipeline.UPath", side_effect=_in_memory),
     ):
         chips_by_input = materialize_prediction_input(_post_pre_prediction(prediction))
 
@@ -213,8 +216,8 @@ def test_each_input_stages_only_the_tiles_every_input_has(prediction: Prediction
 def test_inputs_without_a_shared_tile_fail_before_staging(prediction: Prediction, tmp_path: Path) -> None:
     tiles = {"post": ["OAM-1-1-19.tif"], "pre": ["OAM-2-1-19.tif"]}
     with (
-        patch("predictions.tasks._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
-        patch("predictions.tasks.UPath", side_effect=_in_memory),
+        patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
+        patch("predictions.pipeline.UPath", side_effect=_in_memory),
         pytest.raises(RuntimeError, match="no tile has imagery for every input"),
     ):
         materialize_prediction_input(_post_pre_prediction(prediction))
@@ -321,10 +324,11 @@ def test_run_is_gone_only_when_zenml_lists_no_run_with_that_id(listed: int, gone
 
 
 @pytest.mark.parametrize("zenml_says", [PipelineRunStatus.RUNNING, PipelineRunStatus.COMPLETED, PipelineRunStatus.FAILED])
+@patch("predictions.tasks.latest_step_name", return_value="run_inference")
 @patch("predictions.tasks.run_failure_reason", return_value="boom")
 @patch("predictions.tasks.post_process_prediction")
 def test_a_cancel_during_a_poll_wins_whatever_zenml_reports(
-    post_process, _reason, zenml_says, prediction: Prediction
+    post_process, _reason, _step, zenml_says, prediction: Prediction
 ) -> None:
     Prediction.objects.filter(pk=prediction.pk).update(zenml_run_id="run-1", status="running")
 
@@ -466,3 +470,37 @@ def test_a_post_run_that_keeps_failing_ends_the_map_request_as_failed(
     assert prediction.error == f"Writing the results failed {MAX_POST_RUN_ATTEMPTS} times."
     assert prediction.is_finished
     delete_tiles.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("row", "stage"),
+    [
+        ({"zenml_run_id": None, "status": "submitted"}, PredictionStage.QUEUED),
+        ({"zenml_run_id": "run-1", "status": "running", "current_step": ""}, PredictionStage.QUEUED),
+        ({"zenml_run_id": "run-1", "status": "running", "current_step": "download_input_tiles"}, PredictionStage.DOWNLOADING_IMAGERY),
+        ({"zenml_run_id": "run-1", "status": "running", "current_step": "run_inference"}, PredictionStage.PREDICTING),
+        ({"zenml_run_id": "run-1", "status": "completed", "results_ready": False}, PredictionStage.WRITING_RESULTS),
+        ({"zenml_run_id": "run-1", "status": "completed", "results_ready": True}, None),
+        ({"zenml_run_id": "run-1", "status": "failed"}, None),
+    ],
+)
+def test_the_stage_says_where_an_unfinished_map_request_is(row: dict, stage, prediction: Prediction) -> None:
+    from predictions.serializers import PredictionSerializer
+
+    Prediction.objects.filter(pk=prediction.pk).update(**row)
+    prediction.refresh_from_db()
+
+    assert PredictionSerializer(prediction).data["stage"] == stage
+
+
+@patch("predictions.tasks.latest_step_name", return_value="download_input_tiles")
+@patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.RUNNING)
+def test_a_poll_records_the_step_the_run_is_on(_status, latest, prediction: Prediction) -> None:
+    Prediction.objects.filter(pk=prediction.pk).update(zenml_run_id="run-1", status="submitted")
+
+    sync_prediction_status.call(prediction_id=prediction.pk)
+
+    prediction.refresh_from_db()
+    latest.assert_called_once_with("run-1")
+    assert prediction.current_step == "download_input_tiles"
+    assert prediction.stage == PredictionStage.DOWNLOADING_IMAGERY
