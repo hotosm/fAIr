@@ -193,6 +193,10 @@ export const TRAINING_AREA_TOUR_LOCAL_STORAGE_KEY =
  */
 export const TRY_FAIR_TOUR_LOCAL_STORAGE_KEY = "__fAIr_try_fair_tour";
 
+/** The key used to store whether hovering a prediction shows its details. */
+export const TRY_FAIR_HOVER_DETAILS_LOCAL_STORAGE_KEY =
+  "__fAIr_try_fair_hover_details";
+
 // ==============================================================================================================================
 // Training Area Configurations
 // ==============================================================================================================================

@@ -9,7 +9,10 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TryFairMapOutputType, TryFairResolution } from "@/enums/try-fair";
 import { TryFairSidebar } from "@/features/try-fair/components/try-fair-sidebar";
-import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import type {
+  BaseModelStacItem,
+  InferenceParam,
+} from "@/features/try-fair/api/stac";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
@@ -67,14 +70,29 @@ vi.mock("@/components/ui/dialog", () => ({
   ),
 }));
 
+const simplifyParam: InferenceParam = {
+  key: "simplify_m",
+  value: 0.5,
+  spec: {
+    key: "simplify_m",
+    type: "float",
+    default: 0.5,
+    min: 0,
+    max: 2,
+    description: "Simplify",
+  },
+};
+
 const renderSidebar = ({
   selectedModel = null,
   paramValues = {},
   mapUnavailableReason = null,
+  inferenceParams = [simplifyParam],
 }: {
   selectedModel?: BaseModelStacItem | null;
   paramValues?: Record<string, number>;
   mapUnavailableReason?: MapUnavailableReason | null;
+  inferenceParams?: InferenceParam[];
 } = {}) => {
   const onApplyAdvancedSettings = vi.fn();
   const onParamChange = vi.fn();
@@ -91,20 +109,7 @@ const renderSidebar = ({
       resolution={TryFairResolution.MID}
       onResolutionChange={onResolutionChange}
       groundLatitude={27.93}
-      inferenceParams={[
-        {
-          key: "simplify_m",
-          value: 0.5,
-          spec: {
-            key: "simplify_m",
-            type: "float",
-            default: 0.5,
-            min: 0,
-            max: 2,
-            description: "Simplify",
-          },
-        },
-      ]}
+      inferenceParams={inferenceParams}
       paramValues={paramValues}
       onParamChange={onParamChange}
       onApplyAdvancedSettings={onApplyAdvancedSettings}
@@ -199,6 +204,28 @@ describe("TryFairSidebar Advanced Settings", () => {
       params: {},
     });
     expect(screen.getByTestId("sheet")).toHaveAttribute("data-open", "false");
+  });
+
+  it("offers an exact confidence for a model whose only setting is confidence", () => {
+    screenSize.isSmallViewport = true;
+    renderSidebar({
+      inferenceParams: [
+        {
+          key: "confidence_threshold",
+          value: 0.5,
+          spec: {
+            key: "confidence_threshold",
+            type: "float",
+            default: 0.5,
+            min: 0,
+            max: 1,
+            description: "Confidence",
+          },
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Advanced Settings/ }));
+    expect(screen.getByTestId("sheet")).toHaveTextContent(/confidence/i);
   });
 
   it("drops an unapplied edit when the phone sheet is dismissed", () => {

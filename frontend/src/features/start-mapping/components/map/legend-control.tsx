@@ -2,7 +2,7 @@ import { LegendBookIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { START_MAPPING_PAGE_CONTENT } from "@/constants";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { PredictedFeatureStatus } from "@/enums/start-mapping";
 import { PREDICTED_LAYER_STATUS_COLORS } from "@/config";
 
@@ -63,8 +63,11 @@ export const LegendRow = ({
   fillColor,
   fillOpacity,
   shape,
-}: LegendItem) => (
-  <p className="w-full flex items-center text-dark gap-x-2 text-body-4 md:text-body-3 text-nowrap">
+  compact = false,
+}: LegendItem & { compact?: boolean }) => (
+  <p
+    className={`w-full flex items-center text-dark gap-x-2 text-nowrap ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
+  >
     <FillLegendStyle
       fillColor={fillColor}
       fillOpacity={fillOpacity}
@@ -80,6 +83,7 @@ export const Legend = ({
   subtitle,
   items,
   position = "bottom-right",
+  compact = false,
 }: {
   disableDefaultPrediction?: boolean;
   title?: string;
@@ -87,13 +91,29 @@ export const Legend = ({
   items?: LegendItem[];
   /** "static" leaves placement to the parent. */
   position?: "bottom-right" | "bottom-left" | "static";
+  /** Text sized to match the try-now side panel and Results card. */
+  compact?: boolean;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const [expandLegend, setExpandLegend] = useState(true);
+  const [touched, setTouched] = useState(false);
+  const cardRef = useRef<HTMLButtonElement>(null);
 
   const handleToggleExpand = useCallback(() => {
+    setTouched(true);
     setExpandLegend((prev) => !prev);
   }, []);
+
+  // A "static" legend on desktop starts folded while its parent column can't fit everything, until the user toggles it.
+  useEffect(() => {
+    const column = cardRef.current?.parentElement;
+    if (position !== "static" || isSmallViewport || !column || touched) return;
+    const observer = new ResizeObserver(() => {
+      if (column.scrollHeight > column.clientHeight) setExpandLegend(false);
+    });
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [position, isSmallViewport, touched]);
 
   const legendItems: LegendItem[] = items
     ? items
@@ -105,7 +125,9 @@ export const Legend = ({
 
   return (
     <button
-      className={`flex z-10 items-center gap-x-4 bg-white p-2.5 rounded-xl ${
+      ref={cardRef}
+      aria-expanded={expandLegend}
+      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl ${position === "static" ? "p-3" : "p-2.5"} ${
         isSmallViewport
           ? "border border-gray-border"
           : position === "bottom-right"
@@ -129,7 +151,9 @@ export const Legend = ({
       {!isSmallViewport && (
         <div className="w-full flex items-start justify-between gap-x-10">
           <div className="w-full">
-            <p className="w-full text-dark font-semibold text-body-2base">
+            <p
+              className={`w-full text-dark font-semibold ${compact ? "text-sm" : "text-body-2base"}`}
+            >
               {title}
             </p>
             {subtitle && expandLegend && (
@@ -155,7 +179,7 @@ export const Legend = ({
           className={`flex w-full ${isSmallViewport ? "flex-row gap-x-2" : "flex-col"} gap-y-3`}
         >
           {legendItems.map((item, id) => (
-            <LegendRow key={id} {...item} />
+            <LegendRow key={id} {...item} compact={compact} />
           ))}
         </div>
       )}

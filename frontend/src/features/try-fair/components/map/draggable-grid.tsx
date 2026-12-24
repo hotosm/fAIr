@@ -8,6 +8,7 @@ import { useTileGrid } from "@/features/try-fair/hooks/use-tile-grid";
 import { useGridDrag } from "@/features/try-fair/hooks/use-grid-drag";
 import { useGridVisibility } from "@/features/try-fair/hooks/use-grid-visibility";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
+import { useShowHoverDetails } from "@/features/try-fair/hooks/use-show-hover-details";
 import {
   describePredictedFeature,
   PredictionClassStyle,
@@ -105,8 +106,12 @@ export const TryFairDraggableGrid = ({
 
   const { mappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
+  const showHoverDetails = useShowHoverDetails();
   const showFeatureDetails =
-    isAuthenticated && mappingMode === "advanced" && !isFeedbackOpen;
+    isAuthenticated &&
+    mappingMode === "advanced" &&
+    !isFeedbackOpen &&
+    showHoverDetails;
   const [isNoResultsDismissed, setIsNoResultsDismissed] = useState(false);
 
   const { anchor, setAnchor } = useTileGrid({
@@ -167,7 +172,22 @@ export const TryFairDraggableGrid = ({
 
   const dragDisabled = isPredicting || gridCoversScreen;
 
-  const { isDragging, handlePointerDown } = useGridDrag({
+  // Shift+drag belongs to MapLibre's box select, so the grid lets the pointer through.
+  const [isShiftHeld, setIsShiftHeld] = useState(false);
+  useEffect(() => {
+    const update = (event: KeyboardEvent) => setIsShiftHeld(event.shiftKey);
+    const release = () => setIsShiftHeld(false);
+    window.addEventListener("keydown", update);
+    window.addEventListener("keyup", update);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", update);
+      window.removeEventListener("keyup", update);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
+
+  const { handlePointerDown } = useGridDrag({
     map,
     mapContainerRef,
     anchor,
@@ -218,11 +238,8 @@ export const TryFairDraggableGrid = ({
     `${verticalLines[0].x2},${verticalLines[0].y2}`,
   ].join(" ");
 
-  const cursorStyle = dragDisabled
-    ? "cursor-not-allowed"
-    : isDragging
-      ? "cursor-grabbing"
-      : "cursor-grab";
+  // The move cursor tells dragging the grid apart from panning the map, which shows the hand.
+  const cursorStyle = dragDisabled ? "cursor-not-allowed" : "cursor-move";
 
   const handleDragSurfacePointerMove = (
     e: React.PointerEvent<SVGPolygonElement>,
@@ -309,7 +326,7 @@ export const TryFairDraggableGrid = ({
         <polygon
           points={dragSurfacePoints}
           fill="transparent"
-          className={`${dragDisabled ? "pointer-events-none" : "pointer-events-auto"} ${cursorStyle}`}
+          className={`${dragDisabled || isShiftHeld ? "pointer-events-none" : "pointer-events-auto"} ${cursorStyle}`}
           style={{ touchAction: "none" }}
           onPointerDown={(event) => {
             setIsNoResultsDismissed(true);

@@ -40,5 +40,5 @@ export const TryFairPointsLegend = ({
   const items = pointLegendItems(predictions, classStyle);
   if (!items.length) return null;
 
-  return <Legend position={position} title="Legend" items={items} />;
+  return <Legend position={position} title="Legend" items={items} compact />;
 };

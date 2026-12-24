@@ -482,6 +482,7 @@ export const useTryFairParams = () => {
     linkedModelProblem: linkedModelProblem(),
     categoriesFailed:
       categories.errorUpdateCount > 0 && categories.data === undefined,
+    categoriesError: categories.error,
     resetParameters,
   };
 };
