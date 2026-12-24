@@ -127,7 +127,7 @@ export const Legend = ({
     <button
       ref={cardRef}
       aria-expanded={expandLegend}
-      className={`flex z-10 items-center gap-x-4 bg-white p-2.5 rounded-xl ${
+      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl ${position === "static" ? "p-3" : "p-2.5"} ${
         isSmallViewport
           ? "border border-gray-border"
           : position === "bottom-right"
