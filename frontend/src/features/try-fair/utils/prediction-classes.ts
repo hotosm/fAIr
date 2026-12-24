@@ -1,5 +1,6 @@
 import { ExpressionSpecification } from "maplibre-gl";
 import type { LegendItem } from "@/features/start-mapping/components/map/legend-control";
+import { upperFirst } from "@/features/try-fair/utils/model-input-names";
 import type {
   BaseModelStacItem,
   ClassificationClass,
@@ -137,6 +138,12 @@ export const buildClassColorExpression = (
   ] as ExpressionSpecification;
 };
 
+/** The classes and colours a style draws with; equal keys draw features alike. */
+export const classKey = (style?: PredictionClassStyle | null) =>
+  style?.colored
+    ? JSON.stringify(style.classes.map(({ label, color }) => [label, color]))
+    : "";
+
 /** One legend row per class present in the predictions, with its count; no-data classes are left out. */
 export const buildClassLegendItems = (
   style: PredictionClassStyle,
@@ -169,7 +176,7 @@ export const buildClassLegendItems = (
   const items: LegendItem[] = style.classes
     .filter((predictionClass) => counts.has(predictionClass.value))
     .map((predictionClass) => ({
-      label: `${predictionClass.label} (${counts.get(predictionClass.value)!.toLocaleString()})`,
+      label: `${upperFirst(predictionClass.label)} (${counts.get(predictionClass.value)!.toLocaleString()})`,
       fillColor: predictionClass.color,
       fillOpacity,
       shape,

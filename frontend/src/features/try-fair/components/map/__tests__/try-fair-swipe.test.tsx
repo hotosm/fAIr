@@ -76,9 +76,19 @@ describe("TryFairSwipe", () => {
     createdMaps.length = 0;
     layerMapProps.length = 0;
     overlayProps.length = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("renders nothing and creates no map without pre imagery", () => {
     renderSwipe(null);
@@ -163,6 +173,53 @@ describe("TryFairSwipe", () => {
     expect(clippedOverlay()).toBe("inset(0 95% 0 0)");
   });
 
+  it("stops the handle where the left label starts, clear of the side panel, also after a resize", () => {
+    let width = 2000;
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {
+          resized();
+        }
+        disconnect() {}
+      },
+    );
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(() => ({ left: 0, width }) as DOMRect);
+    try {
+      render(
+        <TryFairSwipe
+          map={mainMap}
+          preImageryUrl="https://pre.example/{z}/{x}/{y}"
+          predictions={null}
+          predictionBBox={null}
+          outputType={TryFairMapOutputType.POLYGON}
+          labelInset={{ top: 20, left: 332 }}
+        />,
+      );
+      const handle = screen.getByRole("slider", {
+        name: /compare pre and post/i,
+      });
+
+      for (let press = 0; press < 20; press++) {
+        fireEvent.keyDown(handle, { key: "ArrowLeft" });
+      }
+      expect(handle.getAttribute("aria-valuenow")).toBe("17");
+
+      width = 1000;
+      act(() => resized());
+      expect(handle.getAttribute("aria-valuenow")).toBe("33");
+      expect(handle.getAttribute("aria-valuemin")).toBe("33");
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("labels each side with the compared results", () => {
     render(
       <TryFairSwipe
@@ -220,7 +277,19 @@ describe("TryFairSwipe", () => {
 });
 
 describe("TryFairSwipe marks", () => {
-  afterEach(() => cleanup());
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("draws the marks on the pre map once it loads", () => {
     createdMaps.length = 0;

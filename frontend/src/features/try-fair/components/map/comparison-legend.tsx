@@ -1,0 +1,87 @@
+import { ChevronDownIcon, LegendBookIcon } from "@/components/ui/icons";
+import { ToolTip } from "@/components/ui/tooltip";
+import { START_MAPPING_PAGE_CONTENT } from "@/constants";
+import {
+  type LegendItem,
+  LegendRow,
+} from "@/features/start-mapping/components/map/legend-control";
+import { cn } from "@/utils";
+import { useEffect, useRef, useState } from "react";
+
+type Props = { sides: { title: string; items: LegendItem[] }[] };
+
+const { toolTip } = START_MAPPING_PAGE_CONTENT.map.controls.legendControl;
+
+/** One legend for two compared results, each model's classes folded under its title. */
+export const TryFairComparisonLegend = ({ sides }: Props) => {
+  const [expanded, setExpanded] = useState(true);
+  const [openSides, setOpenSides] = useState<number[]>([]);
+  const [touched, setTouched] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Starts folded while the column it sits in can't fit everything, until the user toggles it.
+  useEffect(() => {
+    const column = cardRef.current?.parentElement;
+    if (!column || touched) return;
+    const observer = new ResizeObserver(() => {
+      if (column.scrollHeight > column.clientHeight) setExpanded(false);
+    });
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [touched]);
+
+  return (
+    <div
+      ref={cardRef}
+      className="flex flex-col gap-y-4 bg-white p-2.5 text-left rounded-xl border border-gray-border"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        className="sticky top-0 z-[1] -mt-2.5 -mb-2 pt-2.5 pb-2 bg-white w-full flex items-start justify-between gap-x-10"
+        onClick={() => {
+          setTouched(true);
+          setExpanded((previous) => !previous);
+        }}
+      >
+        <p className="w-full text-left text-dark font-semibold text-body-2base">
+          Legend
+        </p>
+        <ToolTip content={expanded ? toolTip.hide : toolTip.show}>
+          <LegendBookIcon className="icon shrink-0" />
+        </ToolTip>
+      </button>
+      {expanded &&
+        sides.map(({ title, items }, index) => {
+          const open = openSides.includes(index);
+          return (
+            <div key={index} className="flex flex-col gap-y-3">
+              <button
+                type="button"
+                aria-expanded={open}
+                className="w-full flex gap-4 items-center justify-between text-sm font-medium text-dark"
+                onClick={() => {
+                  setTouched(true);
+                  setOpenSides((previous) =>
+                    open
+                      ? previous.filter((side) => side !== index)
+                      : [...previous, index],
+                  );
+                }}
+              >
+                {title}
+                <ChevronDownIcon
+                  className={cn(
+                    "size-4 text-grey shrink-0 transition-transform",
+                    open && "rotate-180",
+                  )}
+                />
+              </button>
+              {open &&
+                items.map((item, row) => <LegendRow key={row} {...item} />)}
+            </div>
+          );
+        })}
+    </div>
+  );
+};
