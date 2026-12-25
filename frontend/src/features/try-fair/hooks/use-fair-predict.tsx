@@ -70,6 +70,8 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     Error,
     PredictArgs
   >({
+    // The default networkMode pauses an offline run before it has an abort signal, then resumes it on reconnect.
+    networkMode: "always",
     mutationFn: async ({
       model,
       modelUri,

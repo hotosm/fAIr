@@ -250,7 +250,7 @@ export const TryFairSidebar = ({
       )}
 
       {isMapped && !isPredicting && (
-        <p role="status" className="text-xs text-grey">
+        <p role="status" className="!mt-1 text-xs text-grey">
           {TRY_FAIR_PAGE_CONTENT.sidebar.mapButtonUpToDate}
         </p>
       )}

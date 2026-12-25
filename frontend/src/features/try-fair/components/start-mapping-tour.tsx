@@ -298,7 +298,7 @@ const tourSteps = (
           ? {
               title: "Validate the results",
               body: isSmallViewport
-                ? "Log in to validate the results. Open Menu, then select Request larger area."
+                ? "To validate the results, open Menu and select Log in."
                 : "Log in to validate the results.",
               target: () =>
                 tourElement(isSmallViewport ? "menu" : "larger-area"),

@@ -1,5 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PropsWithChildren } from "react";
 import {
@@ -294,6 +298,55 @@ describe("saved prediction results", () => {
     await act(async () => finishRun());
 
     expect(result.current.result).toBeNull();
+  });
+
+  it("keeps a run started offline off the map once stopped and cleared", async () => {
+    vi.mocked(waitForModel).mockResolvedValue();
+    let finishRun: () => void = () => {};
+    vi.mocked(runPredict).mockImplementation(
+      (_endpoint, _body, signal) =>
+        new Promise((resolve, reject) => {
+          signal?.addEventListener("abort", () =>
+            reject(new Error("canceled")),
+          );
+          finishRun = () => resolve(saved.predictions);
+        }),
+    );
+    const model = {
+      id: "buildings",
+      properties: { "mlm:input": [{ name: "image" }] },
+      assets: {
+        "mlm:inference-endpoint": { href: "https://example.com/predict" },
+      },
+    } as unknown as BaseModelStacItem;
+    const { result } = renderHook(() => useFairPredict(), {
+      wrapper: wrapper(),
+    });
+    onlineManager.setOnline(false);
+    try {
+      act(() =>
+        result.current.predict({
+          model,
+          modelUri: "model.onnx",
+          imageUri: saved.imageUri,
+          bbox: saved.bbox,
+          gridZoom: saved.gridZoom,
+          resolution: saved.resolution,
+          params: saved.params,
+        }),
+      );
+      await waitFor(() => expect(runPredict).toHaveBeenCalled());
+      act(() => {
+        result.current.cancelPrediction();
+        result.current.clearPredictions();
+      });
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await act(async () => finishRun());
+
+    expect(result.current.result).toBeNull();
+    await waitFor(() => expect(result.current.isPredicting).toBe(false));
   });
 
   it("stops waiting for the model when the page closes", async () => {

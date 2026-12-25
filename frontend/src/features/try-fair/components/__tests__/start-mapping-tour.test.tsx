@@ -468,9 +468,7 @@ describe("StartMappingTour", () => {
       screen.getByRole("dialog", { name: "Validate the results" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Log in to validate the results. Open Menu, then select Request larger area.",
-      ),
+      screen.getByText("To validate the results, open Menu and select Log in."),
     ).toBeInTheDocument();
     const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
     expect(ring?.style.left).toBe("34px");

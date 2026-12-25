@@ -160,7 +160,7 @@ describe("TryFairSidebar Advanced Settings", () => {
   it("says why Map is off when the results are already up to date", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: true });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Already mapped. Move the outlined box or change a setting to map again.",
+      "Already mapped. Move the box or change a setting.",
     );
   });
 

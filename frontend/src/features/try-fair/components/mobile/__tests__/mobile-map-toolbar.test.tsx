@@ -20,6 +20,7 @@ vi.mock("@/features/try-fair/components/mapping-mode", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  actions.isAuthenticated = true;
   actions.hasPredictions = false;
 });
 
@@ -40,6 +41,16 @@ describe("MobileMapToolbar", () => {
     render(<MobileMapToolbar />);
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(actions[action]).toHaveBeenCalledOnce();
+  });
+
+  it("offers Log in in place of Request larger area when signed out", () => {
+    actions.isAuthenticated = false;
+    render(<MobileMapToolbar />);
+    expect(
+      screen.queryByRole("button", { name: "Request larger area" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(actions.mapLargeArea).toHaveBeenCalledOnce();
   });
 
   it("leaves changing the imagery to the sidebar's imagery row", () => {

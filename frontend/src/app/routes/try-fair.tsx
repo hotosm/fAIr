@@ -89,7 +89,6 @@ import {
   tileThumbnailUrl,
 } from "@/features/try-fair/components/model-input-row";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
-import { SignInPromptDialog } from "@/features/try-fair/components/modals/sign-in-prompt";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import type { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
 import { MapLargeAreaRequestSuccess } from "@/features/try-fair/components/start-mapping/map-large-area-request-success-dialog";
@@ -227,8 +226,6 @@ export const TryFairPage = ({
   );
 
   const {
-    showSigninModal,
-    setShowSigninModal,
     downloadType,
     setDownloadType,
     setPredictions: setPredictionsInStore,
@@ -237,8 +234,6 @@ export const TryFairPage = ({
     setOutputType: setOutputTypeInStore,
   } = useStartMappingStore(
     useShallow((state) => ({
-      showSigninModal: state.showSigninModal,
-      setShowSigninModal: state.setShowSigninModal,
       downloadType: state.downloadType,
       setDownloadType: state.setDownloadType,
       setPredictions: state.setPredictions,
@@ -1539,10 +1534,6 @@ export const TryFairPage = ({
           }
           applyMainImagery(chosen);
         }}
-      />
-      <SignInPromptDialog
-        isOpened={showSigninModal}
-        closeDialog={() => setShowSigninModal(false)}
       />
 
       <MapLargeAreaRequestSuccess

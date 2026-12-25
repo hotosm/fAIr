@@ -27,6 +27,7 @@ type MenuAction = {
  */
 export const MobileMapToolbar = () => {
   const {
+    isAuthenticated,
     hasPredictions,
     downloadResults,
     mapLargeArea,
@@ -37,7 +38,11 @@ export const MobileMapToolbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const actions: MenuAction[] = [
-    { label: "Request larger area", Icon: MapIcon, onClick: mapLargeArea },
+    {
+      label: isAuthenticated ? "Request larger area" : "Log in",
+      Icon: MapIcon,
+      onClick: mapLargeArea,
+    },
     {
       label: "Download results",
       Icon: CloudDownloadIcon,
