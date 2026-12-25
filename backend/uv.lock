@@ -1020,7 +1020,7 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.8.1" },
+    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.8.3" },
     { name = "fsspec", specifier = ">=2026.4.0" },
     { name = "geomltoolkits", specifier = ">=2.1.4" },
     { name = "geopandas", specifier = ">=1.2" },
@@ -1056,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.8.1"
+version = "0.8.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1069,9 +1069,9 @@ dependencies = [
     { name = "typer" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/65/dc/be8914b82fefa55a767207dfac33f5f308374bbcb442c61e6b06129abc21/fair_py_ops-0.8.1.tar.gz", hash = "sha256:555a19bb39db2aaccbe6a14286f8d3d5a06070a0d802a813bc85016cd7bfd937", size = 14393407, upload-time = "2026-12-21T14:37:15.758Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/47/d5/68fe22030fa2ccd02acd8f84a845942d8bfa620e6922a12a747c723fc3da/fair_py_ops-0.8.3.tar.gz", hash = "sha256:6568a989b7b5f20c90d3f74b2082c065afc1a19ca03d5cfabe5c0ae7612ef14a", size = 14395005, upload-time = "2026-12-25T13:51:32.792Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/94/c9228b5b4bfe681b27f159f1a51994619529be31d0bc6a0794f153d6feca/fair_py_ops-0.8.1-py3-none-any.whl", hash = "sha256:5a56b8a65028566ed42f9d06cb967bf575db198f230b8b2e6a553f4229b23b43", size = 132910, upload-time = "2026-12-21T14:37:13.732Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/19/480cdeb836bd1c2716a2c61b6ecb57cabf51cbe15114c46ae2595acd92bf/fair_py_ops-0.8.3-py3-none-any.whl", hash = "sha256:53f669091d6c6affdc3a443ba9eb439b603842415cb0c3acaa6f3f5d090c718e", size = 133538, upload-time = "2026-12-25T13:51:31.053Z" },
 ]
 
 [package.optional-dependencies]
