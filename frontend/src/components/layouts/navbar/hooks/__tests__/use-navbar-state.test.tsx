@@ -74,3 +74,31 @@ describe("navbar result route", () => {
     },
   );
 });
+
+describe("sticky navigation", () => {
+  it.each([
+    ["/", true],
+    ["/about", true],
+    ["/learn", true],
+    ["/learn/getting-started", true],
+    ["/try-fair", false],
+    ["/try-fair/demo", false],
+    ["/map-requests/42", false],
+    ["/start-mapping/42", false],
+    ["/profile", false],
+    ["/ai-models", false],
+    ["/datasets", false],
+    ["/learn-more", false],
+  ])(
+    "uses sticky navigation on informational route %s: %s",
+    (path, expected) => {
+      const { result } = renderHook(useNavbarState, {
+        wrapper: ({ children }) => (
+          <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+        ),
+      });
+
+      expect(result.current.isSticky).toBe(expected);
+    },
+  );
+});

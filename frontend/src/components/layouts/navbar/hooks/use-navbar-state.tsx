@@ -26,6 +26,13 @@ export function useNavbarState() {
     isMapRequestResult,
 
     // use this approach to specify what shows where, if a new condition is to be added, you can add it here
+    // Keep navigation available on long informational pages without taking
+    // space from mapping tools or other application-specific layouts.
+    isSticky:
+      Boolean(matchPath(APPLICATION_ROUTES.HOMEPAGE, pathname)) ||
+      Boolean(matchPath(APPLICATION_ROUTES.ABOUT, pathname)) ||
+      Boolean(matchPath(APPLICATION_ROUTES.LEARN_BASE, pathname)) ||
+      Boolean(matchPath(`${APPLICATION_ROUTES.LEARN_BASE}/:slug`, pathname)),
     showBackButton: isMapRequests,
     showDashboardLink: isAuthenticated && isTryFair,
     showDesktopLinks: !isTryFair && !isProfile,
