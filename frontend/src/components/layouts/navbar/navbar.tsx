@@ -37,7 +37,7 @@ export const NavBar = () => {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { showBackButton, showMappingMode, isMapRequestResult } =
+  const { showBackButton, showMappingMode, isMapRequestResult, isSticky } =
     useNavbarState();
   const resultMatch = useMatch(APPLICATION_ROUTES.MAP_REQUEST_RESULT);
   const initialPrediction = (
@@ -100,7 +100,7 @@ export const NavBar = () => {
       </Drawer>
 
       <nav
-        className={`${styles.nav} relative app-padding z-30 py-1 border-b border-gray-border`}
+        className={`${styles.nav} ${isSticky ? "sticky top-0 shrink-0 bg-white" : "relative"} app-padding z-30 py-1 border-b border-gray-border`}
       >
         <div className="min-w-0 flex-1 flex gap-4 items-center justify-start">
           {showBackButton && (
