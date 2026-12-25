@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -177,9 +178,10 @@ describe("StartMappingTour", () => {
       ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
     dialog.append(sample);
     document.elementFromPoint = () => sample;
-    expect(
-      await screen.findByRole("dialog", { name: "Start with a sample" }),
-    ).toHaveFocus();
+    const card = await screen.findByRole("dialog", {
+      name: "Start with a sample",
+    });
+    await waitFor(() => expect(card).toHaveFocus());
   });
 
   it("focuses the card when it shows inside a dialog that holds focus itself", async () => {
@@ -196,9 +198,10 @@ describe("StartMappingTour", () => {
       ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
     dialog.append(sample);
     document.elementFromPoint = () => sample;
-    expect(
-      await screen.findByRole("dialog", { name: "Start with a sample" }),
-    ).toHaveFocus();
+    const card = await screen.findByRole("dialog", {
+      name: "Start with a sample",
+    });
+    await waitFor(() => expect(card).toHaveFocus());
   });
 
   it("leaves focus alone when a dialog closes and the card returns to the page", async () => {
