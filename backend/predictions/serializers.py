@@ -15,6 +15,7 @@ from shapely.validation import explain_validity
 
 from accounts.serializers import UserSerializer
 from shared.enums import PredictionStage
+from shared.imagery_license import PUBLISH_LICENSES, ImageryLicenseSerializer
 from shared.serializers import (
     MAX_ZOOM,
     MIN_ZOOM,
@@ -161,6 +162,24 @@ def _reject_json_constant(name: str) -> None:
     raise ValueError(f"{name} is not valid JSON")
 
 
+class PredictionPublishSerializer(ImageryLicenseSerializer):
+    license = serializers.ChoiceField(
+        choices=PUBLISH_LICENSES,
+        required=False,
+        help_text=(
+            "SPDX id of the license of the published features: `CC-BY-4.0` by default. Features "
+            "with shapes from OpenStreetMap can only be `ODbL-1.0`, their default."
+        ),
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=1000,
+        help_text="What people should know before they use it; saved as the item's description.",
+    )
+
+
 class PredictionInputUploadSerializer(serializers.Serializer):
     file = serializers.FileField(
         help_text=(
@@ -236,6 +255,8 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
     model_title = serializers.SerializerMethodField(
         help_text="Title of the model that ran, from its STAC item; null when STAC is unavailable."
     )
+    star_count = serializers.IntegerField(read_only=True, default=0)
+    is_starred = serializers.BooleanField(read_only=True, default=False)
     assets = serializers.SerializerMethodField()
     image_uri = serializers.SerializerMethodField(help_text="Imagery of the model's first input.")
     stage = serializers.ChoiceField(
@@ -293,6 +314,10 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "results_ready",
             "feature_count",
             "assets",
+            "stac_id",
+            "star_count",
+            "is_starred",
+            "is_pinned",
             "user",
             "submitted_at",
             "last_polled_at",
@@ -310,6 +335,10 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "feature_count",
             "assets",
             "visibility",
+            "stac_id",
+            "star_count",
+            "is_starred",
+            "is_pinned",
             "user",
             "submitted_at",
             "last_polled_at",

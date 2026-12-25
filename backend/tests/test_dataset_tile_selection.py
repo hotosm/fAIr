@@ -191,7 +191,14 @@ def _bounds_of(chip_id: str):
     return tuple(mercantile.bounds(int(x), int(y), int(z)))
 
 
-def _materialize(dataset: Dataset, download, labels=None, outside=frozenset(), blank=frozenset()):
+def _materialize(
+    dataset: Dataset,
+    download,
+    labels=None,
+    outside=frozenset(),
+    blank=frozenset(),
+    sleep=lambda _s: None,
+):
     with (
         patch("datasets.tasks._fetch_osm_features", return_value=labels or [_label_inside(MIDDLE)]),
         patch("datasets.tasks._outside_imagery", return_value={chip_name(t) for t in outside}),
@@ -199,6 +206,7 @@ def _materialize(dataset: Dataset, download, labels=None, outside=frozenset(), b
             "datasets.tasks._download_chips",
             side_effect=lambda *args: (download(*args), {chip_name(t) for t in blank}),
         ),
+        patch("datasets.tasks.time.sleep", sleep),
         patch("datasets.tasks.upload_chips"),
         patch(
             "datasets.tasks.chip_bounds",
@@ -332,6 +340,29 @@ def test_a_build_leaves_out_blank_label_tiles_and_counts_their_labels(dataset):
 
 
 @pytest.mark.django_db
+def test_a_build_keeps_asking_for_blank_tiles_with_labels_only(dataset):
+    west = mercantile.Tile(MIDDLE.x - 1, MIDDLE.y, Z)
+    blank, calls, waits = {MIDDLE, west}, [], []
+
+    def download(_tms, _zoom, _tile_size, tiles, _local_dir):
+        calls.append(tiles)
+        if len(calls) == 2:
+            blank.remove(MIDDLE)
+            return {}
+        return _chip_files(tiles - blank)
+
+    write, materialized = _materialize(dataset, download, blank=blank, sleep=waits.append)
+
+    assert calls[0] >= {MIDDLE, west}
+    assert calls[1:] == [{MIDDLE}, {MIDDLE}]
+    assert waits == [30, 30]
+    chips = write.call_args.args[0]["image"]
+    assert f"OAM-{MIDDLE.x}-{MIDDLE.y}-{Z}" in chips
+    assert f"OAM-{west.x}-{west.y}-{Z}" not in chips
+    assert materialized.labels_outside_imagery == 0
+
+
+@pytest.mark.django_db
 def test_a_build_fails_when_every_label_tile_is_blank(dataset):
     def download(_tms, _zoom, _tile_size, tiles, _local_dir):
         return _chip_files(tiles - {MIDDLE})
@@ -452,7 +483,7 @@ def test_a_tile_that_is_not_an_image_is_requested_once_more(tmp_path):
         assert chip.crs is not None
 
 
-def test_blank_chips_are_left_out_and_not_requested_again(tmp_path):
+def test_chips_that_stay_blank_are_requested_once_more_and_left_out(tmp_path):
     def bands(*values):
         return np.stack([np.full((10, 10), v, dtype="uint8") for v in values])
 
@@ -512,11 +543,49 @@ def test_blank_chips_are_left_out_and_not_requested_again(tmp_path):
             "https://t.example/{z}/{x}/{y}", Z, None, set(tiles.values()), tmp_path
         )
 
-    assert calls == [len(chips)]
+    assert calls == [len(chips), len(blank_kinds)]
     assert set(files) == {chip_name(tiles[kind]) for kind in chips.keys() - blank_kinds}
     assert blank == {chip_name(tiles[kind]) for kind in blank_kinds}
     assert all(path.exists() for path in files.values())
     assert not list((tmp_path / "chips").glob(f"{chip_name(tiles['black'])}*"))
+
+
+def test_a_tile_that_is_blank_only_at_first_is_kept(tmp_path):
+    calls: list[int] = []
+
+    async def download_tiles(*, geojson, out, **kwargs):
+        calls.append(len(geojson["features"]))
+        chips = Path(out) / "chips"
+        chips.mkdir(exist_ok=True)
+        value = 0 if len(calls) == 1 else 120
+        _tif(chips, MIDDLE, np.full((3, 10, 10), value, dtype="uint8"))
+        return str(chips)
+
+    with patch("geomltoolkits.downloader.tms.download_tiles", download_tiles):
+        files, blank = _download_chips("https://t.example/{z}/{x}/{y}", Z, None, {MIDDLE}, tmp_path)
+
+    assert calls == [1, 1]
+    assert blank == set()
+    with rasterio.open(files[chip_name(MIDDLE)]) as chip:
+        assert chip.read().min() == 120
+
+
+def test_a_blank_tile_that_then_fails_counts_as_failed(tmp_path):
+    calls: list[int] = []
+
+    async def download_tiles(*, geojson, out, **kwargs):
+        calls.append(len(geojson["features"]))
+        chips = Path(out) / "chips"
+        chips.mkdir(exist_ok=True)
+        if len(calls) == 1:
+            _tif(chips, MIDDLE, np.zeros((3, 10, 10), dtype="uint8"))
+        return str(chips)
+
+    with patch("geomltoolkits.downloader.tms.download_tiles", download_tiles):
+        result = _download_chips("https://t.example/{z}/{x}/{y}", Z, None, {MIDDLE}, tmp_path)
+
+    assert calls == [1, 1]
+    assert result == ({}, set())
 
 
 def test_large_downloads_go_in_batches(tmp_path):

@@ -3,7 +3,12 @@ from django.core.files.uploadedfile import UploadedFile
 from django.utils.http import MAX_URL_LENGTH
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
-from fair.bundle import DEFAULT_IMAGERY_QUALITY, IMAGERY_QUALITIES
+from fair.bundle import (
+    DEFAULT_IMAGERY_FORMAT,
+    DEFAULT_IMAGERY_QUALITY,
+    IMAGERY_FORMATS,
+    IMAGERY_QUALITIES,
+)
 from fair.datasets import DEFAULT_CLASS_PROPERTY
 from fair.osm import ENGINES, check_tags
 from rest_framework import serializers
@@ -140,8 +145,17 @@ class DatasetCreateSerializer(serializers.Serializer):
         choices=list(IMAGERY_QUALITIES),
         default=DEFAULT_IMAGERY_QUALITY,
         help_text=(
-            f"WebP quality of the dataset's imagery PMTiles (default {DEFAULT_IMAGERY_QUALITY}); "
+            f"WebP quality of the dataset's imagery files (default {DEFAULT_IMAGERY_QUALITY}); "
             "lossless keeps every pixel, high and medium are smaller."
+        ),
+    )
+    imagery_format = serializers.ChoiceField(
+        choices=list(IMAGERY_FORMATS),
+        default=DEFAULT_IMAGERY_FORMAT,
+        help_text=(
+            f"Format of the dataset's imagery (default {DEFAULT_IMAGERY_FORMAT}). cog adds one "
+            "Cloud Optimized GeoTIFF of each input to the PMTiles, for QGIS and Python; the build "
+            "fails when the AOIs are too far apart for one file."
         ),
     )
     tile_size = serializers.IntegerField(
@@ -264,6 +278,9 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
     stac_url = serializers.SerializerMethodField()
     star_count = serializers.IntegerField(read_only=True, default=0)
     is_starred = serializers.BooleanField(read_only=True, default=False)
+    models_count = serializers.IntegerField(
+        read_only=True, default=0, help_text="Public local models trained on this dataset."
+    )
     stac = serializers.SerializerMethodField()
     assets = serializers.SerializerMethodField()
     source_imagery = serializers.SerializerMethodField(help_text="Imagery of the primary input.")
@@ -284,6 +301,8 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "user",
             "star_count",
             "is_starred",
+            "is_pinned",
+            "models_count",
             "stac",
             "assets",
             "created_at",
@@ -300,6 +319,8 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "user",
             "star_count",
             "is_starred",
+            "is_pinned",
+            "models_count",
             "stac",
             "assets",
             "created_at",

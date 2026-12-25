@@ -69,7 +69,8 @@ RUN ref="v$(/app/.venv/bin/python -c 'from importlib.metadata import version; pr
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONPATH=/opt/fair-models \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    TIPPECANOE_MAX_THREADS=2
 
 EXPOSE 8000
 

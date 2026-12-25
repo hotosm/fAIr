@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { TaskLabel, taskName } from "@/components/shared/task-label";
 import { Dialog } from "@/components/ui/dialog";
 import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
 import { ToolTip } from "@/components/ui/tooltip";
@@ -78,7 +79,7 @@ const Fact = ({
   className = "",
 }: {
   label: string;
-  value?: string | null;
+  value?: ReactNode;
   info?: string;
   change?: string | null;
   className?: string;
@@ -448,7 +449,17 @@ export const ModelDetailsDialog = ({
             )}
             <Fact
               label="Tasks"
-              value={properties["mlm:tasks"]?.map(humanize).join(", ")}
+              value={
+                properties["mlm:tasks"]?.length > 0 && (
+                  <span className="flex flex-wrap gap-x-3">
+                    {properties["mlm:tasks"].map((task) => (
+                      <TaskLabel key={task} task={taskName([task])}>
+                        {humanize(task)}
+                      </TaskLabel>
+                    ))}
+                  </span>
+                )
+              }
             />
             <Fact label="Created" value={formatDay(model.created_at)} />
             <Fact label="Updated" value={formatDay(model.last_modified)} />

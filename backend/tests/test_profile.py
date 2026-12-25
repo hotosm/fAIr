@@ -103,3 +103,12 @@ def test_auth_me_request_email_verification_400s_without_email(client):
 def test_auth_me_requires_authentication(anon_client):
     response = anon_client.get(ME)
     assert response.status_code in (401, 403)
+
+
+def test_a_user_sees_but_cannot_change_their_admin_status(client, user):
+    response = client.patch(ME, {"is_staff": True}, format="json")
+
+    assert response.status_code == 200
+    assert client.get(ME).json()["is_staff"] is False
+    user.refresh_from_db()
+    assert user.is_staff is False

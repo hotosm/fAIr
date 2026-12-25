@@ -48,6 +48,7 @@ from shared.integrations.stac import (
 )
 from shared.stac_expand import StacExpandMixin
 from shared.stars import annotate_stars
+from shared.throttles import FileRateThrottle
 
 from .deletion import delete_base_model, release_base_model_service
 from .models import BaseModel, Category, LocalModel
@@ -415,12 +416,17 @@ class LocalModelViewSet(StacExpandMixin, ModelMetadataMixin, viewsets.ReadOnlyMo
         "is_pinned",
         "user",
         "stac_item_id",
+        "runs__dataset",
     ]
     search_fields = ["name"]
     ordering_fields = ["created_at", "last_modified", "star_count", "total_runs"]
 
     def get_queryset(self):
-        qs = LocalModel.objects.select_related("base_model").all().annotate(run_count=Count("runs"))
+        qs = (
+            LocalModel.objects.select_related("base_model")
+            .all()
+            .annotate(run_count=Count("runs", distinct=True))
+        )
         user = self.request.user
         public = Q(visibility=Visibility.PUBLIC, status=LocalModel.Status.ACTIVE) & ~Q(
             base_model__status=BaseModel.Status.ARCHIVED
@@ -668,6 +674,7 @@ class StacAssetDownloadView(APIView):
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
+    throttle_classes = [FileRateThrottle]
 
     _COLLECTIONS = {BASE_MODELS_COLLECTION, LOCAL_MODELS_COLLECTION, DATASETS_COLLECTION}
 
@@ -697,6 +704,7 @@ class ArtifactPresignView(APIView):
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
+    throttle_classes = [FileRateThrottle]
 
     @staticmethod
     def _dataset_root() -> str:
@@ -722,12 +730,16 @@ class ArtifactPresignView(APIView):
 
         resolved = self._validated_key(bucket, key)
         try:
-            settings.S3_CLIENT.head_object(Bucket=settings.BUCKET_NAME, Key=resolved)
+            stored = settings.S3_CLIENT.head_object(Bucket=settings.BUCKET_NAME, Key=resolved)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey"}:
                 raise NotFound("Artifact not available.") from exc
             raise
-        return HttpResponse(status=200)
+        return HttpResponse(
+            status=200,
+            content_type="application/octet-stream",
+            headers={"Content-Length": stored["ContentLength"], "Accept-Ranges": "bytes"},
+        )
 
     @extend_schema(
         description="Redirect to a presigned download of a model or dataset artifact.",

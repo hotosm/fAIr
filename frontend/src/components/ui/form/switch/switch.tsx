@@ -6,11 +6,13 @@ type SwitchProps = {
   disabled?: boolean;
   handleSwitchChange: (args: any) => void;
   checked: boolean;
+  children?: React.ReactNode;
 };
 const Switch: React.FC<SwitchProps> = ({
   checked,
   disabled,
   handleSwitchChange,
+  children,
 }) => {
   return (
     <SlSwitch
@@ -18,7 +20,9 @@ const Switch: React.FC<SwitchProps> = ({
       disabled={disabled}
       onSlChange={handleSwitchChange}
       className={cn(`${styles.customSwitch} ${checked && styles.checked}`)}
-    ></SlSwitch>
+    >
+      {children}
+    </SlSwitch>
   );
 };
 

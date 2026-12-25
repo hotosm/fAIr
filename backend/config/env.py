@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     training_rate_limit: str = "10/h"
     prediction_rate_limit: str = "50/h"
     model_run_rate_limit: str = "600/h"
+    file_rate_limit: str = "6000/h"
     validation_answer_rate_limit: str = "1200/h"
     validation_answer_network_rate_limit: str = "12000/h"
     validation_read_network_rate_limit: str = "6000/h"

@@ -1,0 +1,180 @@
+import bbox from "@turf/bbox";
+import type { Map } from "maplibre-gl";
+import { useEffect, useMemo } from "react";
+import { MapSkeleton } from "@/components/map/map-skeleton";
+import { TryFairMapOutputType } from "@/enums";
+import { FullScreenButton } from "@/features/dataset-catalog/components/full-screen-button";
+import { usePageScrollOverMap } from "@/features/dataset-catalog/hooks/use-page-scroll-over-map";
+import type { CatalogEntry } from "@/features/dataset-catalog/types";
+import type { ClassShare } from "@/features/dataset-catalog/utils/classes";
+import {
+  clusterLayers,
+  clusterPoints,
+  zoomToCluster,
+} from "@/features/dataset-catalog/utils/clusters";
+import { imagerySource } from "@/features/dataset-catalog/utils/overlay-style";
+import { ResultMap } from "@/features/try-fair/components/map/result-map";
+import { useIsDrawing } from "@/features/try-fair/hooks/use-is-drawing";
+import { PREDICTION_LAYER_IDS } from "@/features/try-fair/utils/common";
+import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import { useMapInstance } from "@/hooks/use-map-instance";
+import type { BBOX } from "@/types";
+
+const IMAGERY = "catalog-imagery";
+const CLUSTERS = "catalog-feature-clusters";
+/** Roads are long enough to see from further out than buildings or trees. */
+const VISIBLE_ZOOM = { lines: 14, others: 16 };
+const LABEL_INSET = { top: 12, left: 12 };
+
+/** Rendered before the features, so its layer is added under theirs. */
+const ImageryLayer = ({ map, url }: { map: Map | null; url?: string }) => {
+  useEffect(() => {
+    if (!map || !url) return;
+    map.addSource(IMAGERY, imagerySource(url));
+    map.addLayer({ id: IMAGERY, type: "raster", source: IMAGERY });
+  }, [map]);
+  return null;
+};
+
+/** Stands in for the features while the map is too far out to draw them visibly. */
+const FeatureClusters = ({
+  map,
+  features,
+  classStyle,
+  bounds,
+}: {
+  map: Map | null;
+  features: GeoJSON.FeatureCollection | null;
+  classStyle: PredictionClassStyle | null;
+  bounds: BBOX | null;
+}) => {
+  useEffect(() => {
+    if (!map || !features?.features.length) return;
+    const maxzoom = features.features[0].geometry?.type.endsWith("LineString")
+      ? VISIBLE_ZOOM.lines
+      : VISIBLE_ZOOM.others;
+    map.addSource(CLUSTERS, {
+      type: "geojson",
+      data: clusterPoints(features),
+      cluster: true,
+      clusterRadius: 50,
+      clusterMaxZoom: maxzoom,
+    });
+    const layers = clusterLayers(CLUSTERS, CLUSTERS);
+    layers.forEach((layer) => map.addLayer({ ...layer, maxzoom }));
+    const showFeaturesFrom = (minzoom: number) =>
+      PREDICTION_LAYER_IDS.filter((id) => map.getLayer(id)).forEach((id) =>
+        map.setLayerZoomRange(id, minzoom, 24),
+      );
+    showFeaturesFrom(maxzoom);
+    const point = `${CLUSTERS}-point`;
+    const canvas = map.getCanvas();
+    const resetCursor = () => {
+      canvas.style.cursor = "";
+    };
+    const subscriptions = [
+      map.on("click", CLUSTERS, ({ features: hits }) => {
+        if (hits) void zoomToCluster(map, hits[0]);
+      }),
+      map.on("click", point, ({ lngLat }) => {
+        map.easeTo({ center: lngLat, zoom: 18, duration: 300 });
+      }),
+      ...[CLUSTERS, point].flatMap((layer) => [
+        map.on("mouseenter", layer, () => (canvas.style.cursor = "pointer")),
+        map.on("mouseleave", layer, resetCursor),
+      ]),
+    ];
+    return () => {
+      subscriptions.forEach((each) => each.unsubscribe());
+      resetCursor();
+      if (!map.getStyle()) return;
+      layers.forEach(({ id }) => map.removeLayer(id));
+      map.removeSource(CLUSTERS);
+      showFeaturesFrom(0);
+    };
+    // The features are redrawn when classStyle or bounds change, over the clusters and at every zoom.
+  }, [map, features, classStyle, bounds]);
+  return null;
+};
+
+type EntryMapProps = {
+  entry: CatalogEntry;
+  features: GeoJSON.FeatureCollection | null;
+  isLoading: boolean;
+  classStyle: PredictionClassStyle | null;
+  shares: ClassShare[];
+  swipeLabels: [string, string];
+};
+
+export const EntryMap = ({
+  entry,
+  features,
+  isLoading,
+  classStyle,
+  shares,
+  swipeLabels,
+}: EntryMapProps) => {
+  const bounds = useMemo(
+    () => (entry.geometry ? (bbox(entry.geometry) as BBOX) : null),
+    [entry.geometry],
+  );
+  const { map, mapContainerRef } = useMapInstance(
+    false,
+    false,
+    "default",
+    undefined,
+    bounds,
+  );
+  usePageScrollOverMap(map);
+
+  useEffect(() => {
+    if (!map || !features?.features.length) return;
+    map.fitBounds(bbox(features) as BBOX, {
+      padding: 40,
+      maxZoom: 18,
+      duration: 0,
+    });
+  }, [map, features]);
+
+  const isDrawing = useIsDrawing(map, features, CLUSTERS);
+  const isPoint = features?.features[0]?.geometry?.type === "Point";
+  return (
+    <figure className="relative h-[300px] overflow-hidden rounded-lg bg-off-white md:h-[460px] lg:h-full lg:min-h-[520px]">
+      <ResultMap
+        map={map}
+        mapContainerRef={mapContainerRef}
+        predictions={features}
+        predictionBBox={bounds}
+        outputType={TryFairMapOutputType.POLYGON}
+        classStyle={classStyle}
+        swipe={{
+          preImageryUrl: entry.beforeImageryUrl,
+          labels: swipeLabels,
+          labelInset: LABEL_INSET,
+        }}
+        legendItems={
+          entry.kind === "training"
+            ? shares.map(({ label, color, count }) => ({
+                label: `${label} (${count.toLocaleString()})`,
+                fillColor: color,
+                fillOpacity: isPoint ? 1 : 0.3,
+                shape: isPoint ? "circle" : "square",
+              }))
+            : undefined
+        }
+        controls={<FullScreenButton />}
+        imagery={<ImageryLayer map={map} url={entry.imageryUrl} />}
+      >
+        {!entry.beforeImageryUrl && (
+          <FeatureClusters
+            map={map}
+            features={features}
+            classStyle={classStyle}
+            bounds={bounds}
+          />
+        )}
+      </ResultMap>
+      {(isLoading || isDrawing) && <MapSkeleton />}
+    </figure>
+  );
+};

@@ -1,6 +1,5 @@
 import { TryFairMapOutputType } from "@/enums";
 import { errorMessages } from "@/constants";
-import { MapComponent, ZoomControls } from "@/components/map";
 import {
   useCallback,
   useDeferredValue,
@@ -11,20 +10,16 @@ import {
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { showErrorToast } from "@/utils";
 import { BBOX } from "@/types";
-import { Spinner } from "@/components/ui/spinner";
-import { TryFairPredictionsLayer } from "@/features/try-fair/components/map/try-fair-prediction-results";
-import {
-  SWIPE_LABEL_INSET,
-  TryFairSwipe,
-} from "@/features/try-fair/components/map/try-fair-swipe";
+import { MapSkeleton } from "@/components/map/map-skeleton";
+import { ResultMap } from "@/features/try-fair/components/map/result-map";
+import { SWIPE_LABEL_INSET } from "@/features/try-fair/components/map/try-fair-swipe";
 import {
   getSecondaryImagery,
   inputLabel,
 } from "@/features/try-fair/utils/common";
-import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
-import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
+import { useIsDrawing } from "@/features/try-fair/hooks/use-is-drawing";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import useScreenSize from "@/hooks/use-screen-size";
 import {
@@ -93,19 +88,22 @@ export const resultFitBox = (
 ): BBOX | null =>
   (predictions && bboxFromFeatureCollection(predictions)) ?? fallback;
 
-// Cached by URL; the parent query keeps geojsonUrl stable, so returning to the tab shows no loading flash.
-export const useResultFeatures = (geojsonUrl: string | undefined) =>
+// Cached by URL; the parent query keeps geojsonUrl stable.
+export const useResultFeatures = (
+  geojsonUrl: string | undefined,
+  failureMessage = errorMessages.RESULTS_LOAD_FAILURE,
+) =>
   useQuery<GeoJSON.FeatureCollection>({
     queryKey: ["geojson", geojsonUrl],
     queryFn: geojsonUrl
       ? async () => {
           // fetch rejects when the server can't be reached; that also needs the message.
           const res = await fetch(geojsonUrl).catch((error: unknown) => {
-            showErrorToast(undefined, errorMessages.RESULTS_LOAD_FAILURE);
+            showErrorToast(undefined, failureMessage);
             throw error;
           });
           if (!res.ok) {
-            showErrorToast(undefined, errorMessages.RESULTS_LOAD_FAILURE);
+            showErrorToast(undefined, failureMessage);
             throw new Error(String(res.status));
           }
           return res.json() as Promise<GeoJSON.FeatureCollection>;
@@ -209,77 +207,35 @@ export const MapRequestResultMap = ({
 
   useEffect(fitToResult, [fitToResult]);
 
+  const isDrawing = useIsDrawing(map, shownPredictions);
+
   return (
     <div ref={mapWrapperRef} className="relative h-full w-full overflow-hidden">
-      <MapComponent
-        hasTileServiceLayer
-        basemaps
-        zoomControls={false}
+      <ResultMap
+        map={map}
+        mapContainerRef={mapContainerRef}
         tileServiceURL={imageryUrl}
         onTileServiceFitToBounds={fitToResult}
-        mapContainerRef={mapContainerRef}
-        map={map}
-      >
-        {map && (
-          <div className="absolute top-5 right-3 map-elements-z-index flex flex-col gap-y-4">
-            <div className="flex bg-white rounded-[4px] border border-gray-border md:border-0 shadow-sm flex-col gap-y-0">
-              <ZoomControls
-                map={map}
-                rounded={false}
-                className="gap-y-0"
-                buttonClassName="size-8 p-1.5 bg-white border-0 flex items-center justify-center text-dark rounded-none"
-                zoomInClassName="border-b text-dark border-[#E4E4E4] border-t-0 border-x-0 rounded-t-[4px]"
-                zoomOutClassName="border-b text-dark border-[#E4E4E4] border-t-0 border-x-0 rounded-none"
-                iconClassName="size-4 p-0 text-base leading-none"
-              />
-            </div>
-          </div>
-        )}
-
-        <TryFairSwipe
-          map={map}
-          preImageryUrl={secondaryImagery?.url}
-          predictions={shownPredictions}
-          predictionBBox={effectiveBounds}
-          predictionGridZoom={gridZoom}
-          outputType={outputType}
-          classStyle={classStyle}
-          labelInset={SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"]}
-          feedback={feedback}
-          canMark={canMark}
-          labels={
+        predictions={shownPredictions}
+        predictionBBox={effectiveBounds}
+        predictionGridZoom={gridZoom}
+        outputType={outputType}
+        classStyle={classStyle}
+        isFeedbackOpen={feedback.selectedIds.length > 0}
+        swipe={{
+          preImageryUrl: secondaryImagery?.url,
+          labelInset: SWIPE_LABEL_INSET[isSmallViewport ? "phone" : "desktop"],
+          feedback,
+          canMark,
+          labels:
             secondaryImagery && modelItem
               ? [
                   inputLabel(secondaryImagery.input),
                   inputLabel(modelItem.properties["mlm:input"][0]),
                 ]
-              : undefined
-          }
-        />
-
-        <TryFairPredictionsLayer
-          map={map}
-          predictions={shownPredictions}
-          predictionBBox={effectiveBounds}
-          predictionGridZoom={gridZoom}
-          outputType={outputType}
-          classStyle={classStyle}
-          isFeedbackOpen={feedback.selectedIds.length > 0}
-        />
-
-        {!isSmallViewport &&
-          (outputType === TryFairMapOutputType.POINTS ? (
-            <TryFairPointsLegend
-              predictions={shownPredictions}
-              classStyle={classStyle}
-            />
-          ) : outputType === TryFairMapOutputType.POLYGON ? (
-            <TryFairPolygonLegend
-              predictions={shownPredictions}
-              classStyle={classStyle}
-            />
-          ) : null)}
-      </MapComponent>
+              : undefined,
+        }}
+      />
 
       <FeatureFeedbackLayer
         map={map}
@@ -291,16 +247,7 @@ export const MapRequestResultMap = ({
         classStyle={classStyle}
       />
 
-      {/* Only show on first load — once predictions are cached this never shows again. */}
-      {resultsLoading && !predictions && (
-        <div
-          className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-white/40"
-          aria-live="polite"
-          aria-busy="true"
-        >
-          <Spinner style={{ fontSize: "2.5rem" }} />
-        </div>
-      )}
+      {(resultsLoading || isDrawing) && <MapSkeleton />}
       {resultsFailed && (
         <p
           role="alert"

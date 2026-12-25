@@ -39,6 +39,8 @@ describe("navbar mode switcher", () => {
     ["/profile", false, false],
     ["/try-fair", false, true],
     ["/try-fair?mappingMode=advanced", false, true],
+    ["/datasets", false, true],
+    ["/datasets/predictions/3", true, true],
   ])(
     "uses route %s and authentication %s to show mode switcher %s",
     (path, signedIn, expected) => {
@@ -52,6 +54,24 @@ describe("navbar mode switcher", () => {
     },
   );
 });
+
+it.each([
+  ["/datasets", true, true],
+  ["/datasets", false, false],
+  ["/try-fair", true, false],
+  ["/profile", true, false],
+])(
+  "on phones, %s with authentication %s has the mode switcher in the navbar: %s",
+  (path, signedIn, expected) => {
+    auth.isAuthenticated = signedIn;
+    const { result } = renderHook(useNavbarState, {
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+      ),
+    });
+    expect(result.current.showMobileMappingMode).toBe(expected);
+  },
+);
 
 describe("navbar result route", () => {
   it.each([

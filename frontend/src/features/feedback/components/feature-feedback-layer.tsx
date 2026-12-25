@@ -95,13 +95,13 @@ export const feedbackPaint = (
     .filter((predictionClass) => predictionClass.nodata)
     .map((predictionClass) => predictionClass.value);
   const acceptedLine: ExpressionSpecification = nodataValues.length
-    ? [
+    ? ([
         "match",
         ["get", classStyle.property!],
         nodataValues,
         ACCEPTED_NODATA_OUTLINE,
         classColor,
-      ]
+      ] as ExpressionSpecification)
     : classColor;
   return {
     fill: {

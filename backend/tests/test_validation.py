@@ -1527,3 +1527,33 @@ def test_a_bundle_project_with_a_class_map_writes_merged_labels(user, tmp_path) 
     assert (zoom, mapping) == (19, class_map)
     assert (tmp_path / "labels.pmtiles").read_bytes() == b"merged"
     assert (tmp_path / "imagery.pmtiles").read_bytes() == b"imagery.pmtiles"
+
+
+def test_the_summary_counts_tiles_with_enough_answers_and_the_accepted_ones(
+    anon_client, user
+) -> None:
+    project = _project(user, answers_needed=2)
+    tiles = sorted(zxy_to_tileid(19, x, 20) for x in range(10, 14))
+    votes = {tiles[0]: [True, True], tiles[1]: [True, False], tiles[2]: [True]}
+    for tile_id, answers in votes.items():
+        for place, valid in enumerate(answers):
+            ValidationAnswer.objects.create(
+                project=project, tile_id=tile_id, respondent=f"g:{place}", valid=valid
+            )
+    files = {
+        "tiles.bin": np.array(tiles, dtype="<u8").tobytes(),
+        "labelled.bin": bytes([0b0110]),
+    }
+
+    with patch.object(UPath, "read_bytes", lambda self: files[self.name]):
+        every = anon_client.get(f"{URL}{project.slug}/summary/").json()
+        ValidationProject.objects.filter(id=project.id).update(config={"labelled_tiles_only": True})
+        labelled = anon_client.get(f"{URL}{project.slug}/summary/").json()
+
+    assert every == {"tiles": 4, "checked": 2, "accepted": 1}
+    assert labelled == {"tiles": 2, "checked": 1, "accepted": 0}
+
+
+def test_a_draft_has_no_summary(client, user) -> None:
+    project = _project(user, status="draft")
+    assert client.get(f"{URL}{project.slug}/summary/").status_code == 404

@@ -260,6 +260,7 @@ describe("MapRequestResultPage marking", () => {
     prediction.value = {
       id: 134,
       local_model_stac_id: "damage-local",
+      user: { osm_id: 8 },
       assets: { geojson: "https://example.com/result.geojson" },
       bbox: [0, 0, 1, 1],
       zoom: 18,

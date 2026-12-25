@@ -1,4 +1,5 @@
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
@@ -7,6 +8,8 @@ from upath import UPath
 DOWNLOAD_STEP = "download_input_tiles"
 
 logger = logging.getLogger(__name__)
+
+UPLOAD_WORKERS = 8
 
 
 def chip_files(directory: Path) -> dict[str, Path]:
@@ -28,8 +31,11 @@ def chips_every_input_has(downloads: dict[str, dict[str, Path]], context: str) -
 
 
 def upload_chips(files: dict[str, Path], names: set[str], prefix: UPath) -> None:
-    for name in names:
+    def upload(name: str) -> None:
         (prefix / name).write_bytes(files[name].read_bytes())
+
+    with ThreadPoolExecutor(max_workers=UPLOAD_WORKERS) as pool:
+        list(pool.map(upload, names))
 
 
 def with_tile_size(url: str, tile_size: int | None) -> str:

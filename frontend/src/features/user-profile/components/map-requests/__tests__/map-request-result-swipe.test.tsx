@@ -166,6 +166,46 @@ describe("MapRequestResultMap marking", () => {
   });
 });
 
+describe("MapRequestResultMap skeleton", () => {
+  afterEach(cleanup);
+
+  it("covers loaded features until they are drawn, and nothing when none are shown", () => {
+    const url = "https://results.example.com/r.geojson";
+    const results: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [0, 0] },
+          properties: {},
+        },
+      ],
+    };
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["geojson", url], results);
+    const resultMap = (shown: GeoJSON.FeatureCollection) => (
+      <QueryClientProvider client={queryClient}>
+        <MapRequestResultMap
+          geojsonUrl={url}
+          imageryUrl={PREVIEW_POST}
+          outputType={TryFairMapOutputType.POLYGON}
+          bounds={null}
+          modelStacId="damage"
+          shownPredictions={shown}
+          feedback={noMarks}
+          canMark={false}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(resultMap(results));
+    const cover = () => screen.queryByRole("status", { name: "Loading map" });
+    expect(cover()).toBeInTheDocument();
+
+    rerender(resultMap({ ...results, features: [] }));
+    expect(cover()).toBeNull();
+  });
+});
+
 describe("useShownResultFeatures", () => {
   it("keeps only the features that pass the filter", () => {
     const queryClient = new QueryClient();

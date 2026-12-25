@@ -11,8 +11,8 @@ The frontend is a React 19 single-page app built with Vite and TypeScript, manag
 
 The app is organized by feature, not by technical layer.
 
-- `app/` holds `providers/` and `routes/`. Routes include the landing page, try-fair, start-mapping, ai-predictions, datasets, models, and profile.
-- `features/` contains one self-contained slice per feature (for example `try-fair`, `model-creation`, `ai-predictions`, `datasets`, `mapswipe`, `user-profile`), each with its own `api/`, `components/`, and `hooks/`.
+- `app/` holds `providers/` and `routes/`. Routes include the landing page, try-fair, start-mapping, datasets, models, and profile.
+- `features/` contains one self-contained slice per feature (for example `try-fair`, `model-creation`, `dataset-catalog`, `datasets`, `mapswipe`, `user-profile`), each with its own `api/`, `components/`, and `hooks/`.
 - `services/` holds the API client, routes, auth, and query configuration.
 - `components/`, `config/`, `constants/`, `hooks/`, `store/`, `styles/`, `types/`, and `utils/` hold shared code.
 

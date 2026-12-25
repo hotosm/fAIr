@@ -192,6 +192,7 @@ REST_FRAMEWORK = {
         "training_submit": settings.training_rate_limit,
         "prediction_submit": settings.prediction_rate_limit,
         "model_run": settings.model_run_rate_limit,
+        "files": settings.file_rate_limit,
         "validation_answers": settings.validation_answer_rate_limit,
         "validation_answers_network": settings.validation_answer_network_rate_limit,
         "validation_read_network": settings.validation_read_network_rate_limit,
@@ -343,6 +344,7 @@ SPECTACULAR_SETTINGS = {
         "DatasetStatus": "shared.enums.DatasetStatus.choices",
         "LocalModelStatus": "shared.enums.LocalModelStatus.choices",
         "BaseModelStatus": "shared.enums.BaseModelStatus.choices",
+        "PublishLicense": "shared.imagery_license.PUBLISH_LICENSES",
     },
 }
 

@@ -37,8 +37,12 @@ export const NavBar = () => {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { showBackButton, showMappingMode, isMapRequestResult } =
-    useNavbarState();
+  const {
+    showBackButton,
+    showMappingMode,
+    showMobileMappingMode,
+    isMapRequestResult,
+  } = useNavbarState();
   const resultMatch = useMatch(APPLICATION_ROUTES.MAP_REQUEST_RESULT);
   const initialPrediction = (
     location.state as { prediction?: TOfflinePrediction } | null
@@ -147,6 +151,7 @@ export const NavBar = () => {
 
         {/* Phones: menu and HOT apps; Dashboard lives in the menu. */}
         <div className="flex items-center gap-x-3 sm:hidden">
+          {showMobileMappingMode && <MappingMode />}
           <button
             className={styles.hamburgerMenu}
             onClick={() => setOpen(true)}
