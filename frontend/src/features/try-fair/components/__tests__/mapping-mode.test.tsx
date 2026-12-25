@@ -100,13 +100,12 @@ describe("MappingMode options", () => {
   it.each([
     ["Basic", "Sample models and imagery, ready to try."],
     ["Advanced", "Any model, imagery and settings."],
-  ])("shows what %s mode is in the option's tooltip", (name, description) => {
+  ])("describes %s mode under its name", (name, description) => {
     renderAt("/try-fair");
     const options = screen.getAllByRole("button", { name });
-    const tooltip = options[options.length - 1].closest("sl-tooltip");
-    expect(tooltip?.querySelector('[slot="content"]')).toHaveTextContent(
+    expect(options[options.length - 1]).toHaveAccessibleDescription(
       description,
     );
-    expect(screen.getAllByText(description)).toHaveLength(1);
+    expect(screen.getByText(description)).toBeVisible();
   });
 });

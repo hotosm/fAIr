@@ -488,3 +488,8 @@ sl-tooltip.tooltip-off-screen-edges::part(body) {
     --max-width: min(20rem, calc(100vw - 2rem));
   }
 }
+
+.maplibregl-map .maplibregl-ctrl-bottom-left,
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  bottom: var(--map-bottom-inset, 0);
+}

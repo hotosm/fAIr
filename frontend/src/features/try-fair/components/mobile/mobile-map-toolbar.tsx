@@ -54,7 +54,9 @@ export const MobileMapToolbar = () => {
 
   return (
     <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
-      <MappingMode variant="chip" />
+      <div className="sm:hidden">
+        <MappingMode variant="chip" />
+      </div>
 
       <DropDown
         ref={dropdownRef}

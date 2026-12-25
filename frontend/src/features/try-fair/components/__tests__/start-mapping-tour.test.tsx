@@ -427,7 +427,7 @@ describe("StartMappingTour", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
-  it("points signed-out users at Sign in to validate the results", () => {
+  it("points signed-out users at Log in to validate the results", () => {
     const signIn = document.createElement("button");
     signIn.dataset.tour = "larger-area";
     signIn.getBoundingClientRect = () =>
@@ -441,7 +441,7 @@ describe("StartMappingTour", () => {
       screen.getByRole("dialog", { name: "Validate the results" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Sign in to validate the results."),
+      screen.getByText("Log in to validate the results."),
     ).toBeInTheDocument();
     const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
     expect(ring?.style.left).toBe("294px");
@@ -469,7 +469,7 @@ describe("StartMappingTour", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Open Menu, then select Request larger area to sign in.",
+        "Log in to validate the results. Open Menu, then select Request larger area.",
       ),
     ).toBeInTheDocument();
     const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");

@@ -46,7 +46,10 @@ import {
   getPredictionName,
 } from "@/features/user-profile/components/overview/map-request-fields";
 import { Spinner } from "@/components/ui/spinner";
-import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
+import {
+  MAP_ABOVE_SHEET_STYLE,
+  MapBottomSheet,
+} from "@/components/ui/drawer/map-bottom-sheet";
 import useScreenSize from "@/hooks/use-screen-size";
 import { BBOX, TOfflinePrediction } from "@/types";
 import {
@@ -450,8 +453,11 @@ export const MapRequestResultPage = () => {
     <>
       <Head title={`${name} — Result`} />
       {/* Same shell as the Try fAIr page. */}
-      <div className="flex h-screen md:h-[92vh] flex-col fullscreen">
-        <div className="flex-grow relative">
+      <div className="flex min-h-0 flex-1 flex-col fullscreen">
+        <div
+          className="flex-grow relative"
+          style={isSmallViewport ? MAP_ABOVE_SHEET_STYLE : undefined}
+        >
           {geojsonUrl ? (
             <MapRequestResultMap
               imageryUrl={imageryUrl}
@@ -475,26 +481,24 @@ export const MapRequestResultPage = () => {
           )}
 
           {!isSmallViewport && (
-            <div className="absolute top-4 left-4 z-10">
-              <ResultInfoCard
-                imageryName={imageryName}
-                imageryLink={prediction.image_uri ?? ""}
-                featureMapped={featureMapped}
-                modelName={getModelUsed(prediction)}
-                modelStacId={prediction.local_model_stac_id}
-                outputType={outputType}
-                onOutputTypeChange={setOutputType}
-                zoom={prediction.zoom}
-                params={prediction.params}
-                showDownloadResult={isAuthenticated}
-                geojsonUrl={geojsonUrl}
-                predictionId={prediction.id}
-                feedback={feedbackContext ? featureFeedback : null}
-                filter={filter}
-                onFilterChange={setFilter}
-                className="max-h-[calc(92vh-2rem)] overflow-y-auto"
-              />
-            </div>
+            <ResultInfoCard
+              imageryName={imageryName}
+              imageryLink={prediction.image_uri ?? ""}
+              featureMapped={featureMapped}
+              modelName={getModelUsed(prediction)}
+              modelStacId={prediction.local_model_stac_id}
+              outputType={outputType}
+              onOutputTypeChange={setOutputType}
+              zoom={prediction.zoom}
+              params={prediction.params}
+              showDownloadResult={isAuthenticated}
+              geojsonUrl={geojsonUrl}
+              predictionId={prediction.id}
+              feedback={feedbackContext ? featureFeedback : null}
+              filter={filter}
+              onFilterChange={setFilter}
+              className="absolute top-4 left-4 z-10 max-h-[calc(100%-2rem)] overflow-y-auto"
+            />
           )}
 
           {isSmallViewport && (

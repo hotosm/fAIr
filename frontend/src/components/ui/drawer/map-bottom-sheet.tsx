@@ -12,6 +12,11 @@ const NO_DRAG_SELECTOR =
 
 export const MAP_BOTTOM_SHEET_COLLAPSED_FRACTION = 0.2;
 
+/** On the map under a collapsed sheet, lifts the map's bottom controls (the credits) above it. */
+export const MAP_ABOVE_SHEET_STYLE = {
+  "--map-bottom-inset": `${MAP_BOTTOM_SHEET_COLLAPSED_FRACTION * 100}dvh`,
+} as React.CSSProperties;
+
 type MapBottomSheetProps = {
   children: React.ReactNode;
   /** Accessible name of the sheet. */

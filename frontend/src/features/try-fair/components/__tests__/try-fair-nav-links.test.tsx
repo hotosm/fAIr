@@ -24,12 +24,12 @@ describe("StartMappingNavlinks", () => {
     expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
   });
 
-  it("asks signed-out visitors to sign in for a larger area", () => {
+  it("asks signed-out visitors to log in for a larger area", () => {
     actions.isAuthenticated = false;
     render(<StartMappingNavlinks />);
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(
-      screen.getByText("Sign in to request a larger area"),
+      screen.getByText("Log in to request a larger area"),
     ).toBeInTheDocument();
   });
 

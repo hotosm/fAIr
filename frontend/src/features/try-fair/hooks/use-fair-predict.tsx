@@ -153,6 +153,11 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     onSuccess: setResult,
   });
 
+  const cancelPrediction = useCallback(
+    () => abortControllerRef.current?.abort(),
+    [],
+  );
+
   const clearPredictions = useCallback(() => {
     setResult(null);
     reset();
@@ -170,6 +175,6 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     error: error?.message ?? null,
     restoreResult: setResult,
     clearPredictions,
-    cancelPrediction: () => abortControllerRef.current?.abort(),
+    cancelPrediction,
   };
 };

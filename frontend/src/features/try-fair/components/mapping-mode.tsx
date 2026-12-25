@@ -12,6 +12,7 @@ import {
   type MappingModeType,
 } from "@/features/try-fair/hooks/use-try-fair-params";
 import { cn } from "@/utils";
+import { useId } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { APPLICATION_ROUTES } from "@/constants/routes";
 
@@ -47,6 +48,7 @@ const MappingMode = ({
   variant?: "pill" | "chip";
 }) => {
   const isChip = variant === "chip";
+  const descriptionId = useId();
   const { mappingMode, setMappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
   const mode: ModeKey = isAuthenticated ? mappingMode : "basic";
@@ -87,7 +89,14 @@ const MappingMode = ({
 
   // Signed out: shown but disabled; Advanced needs an account.
   if (!isAuthenticated) {
-    return <ToolTip content="Sign in to use Advanced mode">{trigger}</ToolTip>;
+    return (
+      <ToolTip
+        content="Log in to use Advanced mode"
+        placement={isChip ? ToolTipPlacement.BOTTOM : undefined}
+      >
+        {trigger}
+      </ToolTip>
+    );
   }
 
   return (
@@ -102,35 +111,40 @@ const MappingMode = ({
       <div
         className={cn(
           "rounded-lg bg-white p-1",
-          fullWidth ? "w-full" : "w-[155px]",
+          fullWidth ? "w-full" : "w-[220px]",
         )}
       >
         {Object.entries(MODES).map(([key, { label, description, Icon }]) => {
           const isSelected = key === mode;
           return (
-            <ToolTip
+            <button
               key={key}
-              content={description}
-              placement={ToolTipPlacement.RIGHT}
+              type="button"
+              aria-label={label}
+              aria-describedby={`${descriptionId}-${key}`}
+              onClick={() => {
+                setMappingMode(key as MappingModeType);
+                onDropdownHide();
+                if (key === "basic" && isOtherProfilePage) {
+                  navigate(APPLICATION_ROUTES.PROFILE_BASE);
+                }
+              }}
+              className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-light-gray transition-colors"
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setMappingMode(key as MappingModeType);
-                  onDropdownHide();
-                  if (key === "basic" && isOtherProfilePage) {
-                    navigate(APPLICATION_ROUTES.PROFILE_BASE);
-                  }
-                }}
-                className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-light-gray transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Icon className="size-5" />
+              <div className="flex items-start gap-2 text-left">
+                <Icon className="size-5 shrink-0" />
+                <span className="flex flex-col">
                   <span className="text-dark text-xs">{label}</span>
-                </div>
-                {isSelected && <FeatureCheckIcon className="size-4" />}
-              </button>
-            </ToolTip>
+                  <span
+                    id={`${descriptionId}-${key}`}
+                    className="text-grey text-xs"
+                  >
+                    {description}
+                  </span>
+                </span>
+              </div>
+              {isSelected && <FeatureCheckIcon className="size-4 shrink-0" />}
+            </button>
           );
         })}
       </div>

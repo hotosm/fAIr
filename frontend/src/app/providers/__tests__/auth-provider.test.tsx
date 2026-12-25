@@ -30,7 +30,7 @@ vi.mock("@/config", () => ({
 vi.mock("@/constants", () => ({
   APPLICATION_ROUTES: { TRY_FAIR: "/try-fair", HOMEPAGE: "/" },
   TOAST_NOTIFICATIONS: {
-    sessionExpired: "Your session expired. Sign in again.",
+    sessionExpired: "Your session expired. Log in again.",
   },
 }));
 vi.mock("@/services/api-client", () => ({
@@ -304,7 +304,7 @@ describe("token sign-in messages", () => {
     expect(showErrorToast).toHaveBeenCalledTimes(1);
     expect(showErrorToast).toHaveBeenCalledWith(
       expect.anything(),
-      "Your session expired. Sign in again.",
+      "Your session expired. Log in again.",
     );
   });
 
@@ -317,7 +317,7 @@ describe("token sign-in messages", () => {
     expect(result.current.isAuthenticated).toBe(false);
     expect(showErrorToast).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      "Your session expired. Sign in again.",
+      "Your session expired. Log in again.",
     );
     await advance(10 * 60_000);
     expect(getUser).toHaveBeenCalledTimes(2);

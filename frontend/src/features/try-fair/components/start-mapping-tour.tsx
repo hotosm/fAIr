@@ -277,7 +277,7 @@ const tourSteps = (
     predictions?.features.length === 0
       ? {
           title: "Nothing found this time",
-          body: `fAIr didn't find any features in this area. Move the map and select Map again, or select another ${path === "samples" ? "sample" : "model"}.`,
+          body: `fAIr didn't find any features in this area. Move the outlined box and select Map again, or select another ${path === "samples" ? "sample" : "model"}.`,
           target: () => null,
         }
       : canMark
@@ -298,8 +298,8 @@ const tourSteps = (
           ? {
               title: "Validate the results",
               body: isSmallViewport
-                ? "Open Menu, then select Request larger area to sign in."
-                : "Sign in to validate the results.",
+                ? "Log in to validate the results. Open Menu, then select Request larger area."
+                : "Log in to validate the results.",
               target: () =>
                 tourElement(isSmallViewport ? "menu" : "larger-area"),
             }
@@ -312,7 +312,7 @@ const tourSteps = (
       title: "Map a larger area",
       body: isAuthenticated
         ? `${openMenu} Request larger area and send a request. fAIr maps the area in the background. Find the results in Map Requests, under Dashboard.`
-        : `Sign in, then ${isSmallViewport ? "open Menu and select" : "select"} Request larger area. fAIr maps the area in the background.`,
+        : `Log in, then ${isSmallViewport ? "open Menu and select" : "select"} Request larger area. fAIr maps the area in the background.`,
       target: () => tourElement(isSmallViewport ? "menu" : "larger-area"),
     },
   ];

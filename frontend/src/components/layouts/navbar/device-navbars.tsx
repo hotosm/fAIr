@@ -27,7 +27,7 @@ type AuthSectionProps = {
 
 /**
  * Account part of the mobile menu: the user's account (avatar, email, My HOT
- * Account, Sign out) when signed in, otherwise a Sign in button.
+ * Account, Log out) when signed in, otherwise a Log in button.
  */
 export const MobileAuthSection = ({
   isAuthenticated,

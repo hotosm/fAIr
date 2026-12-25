@@ -252,6 +252,50 @@ describe("saved prediction results", () => {
     expect(runPredict).not.toHaveBeenCalled();
   });
 
+  it("keeps a stopped run's late result off the map once cleared", async () => {
+    vi.mocked(waitForModel).mockResolvedValue();
+    let finishRun: () => void = () => {};
+    vi.mocked(runPredict).mockImplementation(
+      (_endpoint, _body, signal) =>
+        new Promise((resolve, reject) => {
+          signal?.addEventListener("abort", () =>
+            reject(new Error("canceled")),
+          );
+          finishRun = () => resolve(saved.predictions);
+        }),
+    );
+    const model = {
+      id: "buildings",
+      properties: { "mlm:input": [{ name: "image" }] },
+      assets: {
+        "mlm:inference-endpoint": { href: "https://example.com/predict" },
+      },
+    } as unknown as BaseModelStacItem;
+    const { result } = renderHook(() => useFairPredict(), {
+      wrapper: wrapper(),
+    });
+
+    act(() =>
+      result.current.predict({
+        model,
+        modelUri: "model.onnx",
+        imageUri: saved.imageUri,
+        bbox: saved.bbox,
+        gridZoom: saved.gridZoom,
+        resolution: saved.resolution,
+        params: saved.params,
+      }),
+    );
+    await waitFor(() => expect(runPredict).toHaveBeenCalled());
+    act(() => {
+      result.current.cancelPrediction();
+      result.current.clearPredictions();
+    });
+    await act(async () => finishRun());
+
+    expect(result.current.result).toBeNull();
+  });
+
   it("stops waiting for the model when the page closes", async () => {
     let aborted = false;
     vi.mocked(waitForModel).mockImplementation(

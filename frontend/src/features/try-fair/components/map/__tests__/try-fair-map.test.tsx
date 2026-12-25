@@ -45,9 +45,6 @@ vi.mock(
 vi.mock("@/features/try-fair/components/map/try-fair-layer-control", () => ({
   TryFairLayerControl: () => null,
 }));
-vi.mock("@/features/try-fair/components/map/try-fair-download-button", () => ({
-  TryFairDownloadButton: () => null,
-}));
 vi.mock("@/components/map/controls", () => ({
   FitToBounds: () => null,
   ZoomControls: () => null,
