@@ -45,7 +45,6 @@ import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair
 import useScreenSize from "@/hooks/use-screen-size";
 import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
-import { TryFairDownloadButton } from "@/features/try-fair/components/map/try-fair-download-button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/utils";
 import type { PredictResult } from "@/features/try-fair/hooks/use-fair-predict";
@@ -322,7 +321,8 @@ export const TryFairMap = ({
       />
 
       {notice && (
-        <div className="absolute left-1/2 top-1/2 z-[5] -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap rounded-full border border-gray-border bg-white px-3 py-1.5 text-xs font-medium text-dark shadow-md">
+        // From md the 316px settings panel covers the map's left edge; centre in the rest.
+        <div className="absolute left-1/2 md:left-[calc(50%+158px)] top-1/2 z-[5] -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap rounded-full border border-gray-border bg-white px-3 py-1.5 text-xs font-medium text-dark shadow-md">
           {notice}
         </div>
       )}
@@ -371,26 +371,14 @@ export const TryFairMap = ({
             />
           </div>
 
-          {/* Group 2: Layer control, Download predictions */}
+          {/* Group 2: Layer control */}
           <div className="flex bg-white rounded-[4px] border border-gray-border md:border-0 shadow-sm flex-col gap-y-0">
             <TryFairLayerControl
               map={map}
               hasActivePrediction={hasPredictions}
               hasTileServiceLayer={tileServiceValid}
               predictionLayerIds={PREDICTION_LAYER_IDS}
-              className="border-[#E4E4E4] md:border-b md:rounded-b-none lg:border-b-0 lg:rounded-b-[4px]"
             />
-
-            {/* Phones download from the map menu, and from lg the header has the button. */}
-            <div className="hidden md:block lg:hidden">
-              <TryFairDownloadButton
-                predictions={predictions}
-                outputType={outputType}
-                predictionBBox={predictionBBox}
-                predictionGridZoom={predictionGridZoom}
-                className="border-0 rounded-b-[4px] rounded-t-none"
-              />
-            </div>
           </div>
 
           {onHelp && (
@@ -422,7 +410,7 @@ export const TryFairMap = ({
         hasPredictions && (
           // Under the Mode/Menu chips and the swipe labels; the cap keeps it above the Results card over the 20dvh sheet.
           <div
-            className={`absolute left-3 z-10 max-h-[calc(80dvh-18.5rem)] overflow-y-auto ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
+            className={`absolute left-3 z-10 max-h-[calc(80dvh-20.5rem)] overflow-y-auto ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
           >
             {comparisonLegend ?? legend}
           </div>

@@ -99,14 +99,20 @@ export const useResultFeatures = (geojsonUrl: string | undefined) =>
     queryKey: ["geojson", geojsonUrl],
     queryFn: geojsonUrl
       ? async () => {
-          const res = await fetch(geojsonUrl);
+          // fetch rejects when the server can't be reached; that also needs the message.
+          const res = await fetch(geojsonUrl).catch((error: unknown) => {
+            showErrorToast(undefined, errorMessages.RESULTS_LOAD_FAILURE);
+            throw error;
+          });
           if (!res.ok) {
-            showErrorToast(undefined, errorMessages.MAP_LOAD_FAILURE);
+            showErrorToast(undefined, errorMessages.RESULTS_LOAD_FAILURE);
             throw new Error(String(res.status));
           }
           return res.json() as Promise<GeoJSON.FeatureCollection>;
         }
       : skipToken,
+    // Each failure shows a message, so a retry would show it twice.
+    retry: false,
     staleTime: Infinity,
     gcTime: Infinity,
     refetchOnWindowFocus: false,
@@ -165,8 +171,11 @@ export const MapRequestResultMap = ({
     [modelItem],
   );
 
-  const { data: predictions = null, isPending: resultsLoading } =
-    useResultFeatures(geojsonUrl);
+  const {
+    data: predictions = null,
+    isPending: resultsLoading,
+    isError: resultsFailed,
+  } = useResultFeatures(geojsonUrl);
 
   // Derive a fallback bbox from the loaded predictions so the polygon/points
   // layers still have a usable extent even when prediction.bbox is absent.
@@ -291,6 +300,14 @@ export const MapRequestResultMap = ({
         >
           <Spinner style={{ fontSize: "2.5rem" }} />
         </div>
+      )}
+      {resultsFailed && (
+        <p
+          role="alert"
+          className="absolute left-1/2 top-1/2 z-[5] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 md:left-[calc(50%+158px)] md:max-w-[calc(100%-340px)] rounded-full border border-gray-border bg-white px-3 py-1.5 text-xs font-medium text-dark shadow-md"
+        >
+          {errorMessages.RESULTS_LOAD_FAILURE}
+        </p>
       )}
     </div>
   );

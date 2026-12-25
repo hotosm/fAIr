@@ -83,11 +83,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const handleRedirection = () => {
     const redirectTo = getSessionValue(HOT_FAIR_SESSION_REDIRECT_KEY);
-    if (redirectTo) {
-      removeSessionValue(HOT_FAIR_SESSION_REDIRECT_KEY);
-      setSessionValue(HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY, "success");
-      window.location.replace(redirectTo);
-    }
+    if (!redirectTo) return;
+    removeSessionValue(HOT_FAIR_SESSION_REDIRECT_KEY);
+    if (redirectTo === window.location.pathname + window.location.search)
+      return;
+    setSessionValue(HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY, "success");
+    window.location.replace(window.location.origin + redirectTo);
   };
 
   /**

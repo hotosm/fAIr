@@ -75,6 +75,7 @@ type TryFairSidebarProps = {
   isPredicting: boolean;
   predictStages: PredictStage[];
   isMapButtonDisabled: boolean;
+  isMapped: boolean;
   /** Set when Map is off because there's no model to map with. */
   mapUnavailableReason?: MapUnavailableReason | null;
   /** The feature being mapped, for the "no model" notice. */
@@ -107,6 +108,7 @@ export const TryFairSidebar = ({
   isPredicting,
   predictStages,
   isMapButtonDisabled,
+  isMapped,
   mapUnavailableReason = null,
   featureLabel = "",
   className,
@@ -245,6 +247,12 @@ export const TryFairSidebar = ({
             </li>
           ))}
         </ol>
+      )}
+
+      {isMapped && !isPredicting && (
+        <p role="status" className="!mt-1 text-xs text-grey">
+          {TRY_FAIR_PAGE_CONTENT.sidebar.mapButtonUpToDate}
+        </p>
       )}
 
       {mapUnavailableReason === "no-model-chosen" && (

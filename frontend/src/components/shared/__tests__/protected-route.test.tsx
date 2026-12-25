@@ -30,7 +30,9 @@ describe("ProtectedRoute session resolution", () => {
       ).toBeInTheDocument();
       expect(screen.queryByText("Private page")).not.toBeInTheDocument();
       expect(
-        screen.queryByText("Sign in to open this page."),
+        screen.queryByText(
+          "Some pages, such as your map requests, are only for logged-in users. Log in to open this one.",
+        ),
       ).not.toBeInTheDocument();
 
       auth.isAuthLoading = false;
@@ -48,7 +50,9 @@ describe("ProtectedRoute session resolution", () => {
       else {
         expect(screen.queryByText("Private page")).not.toBeInTheDocument();
         expect(
-          screen.getByText("Sign in to open this page."),
+          screen.getByText(
+            "Some pages, such as your map requests, are only for logged-in users. Log in to open this one.",
+          ),
         ).toBeInTheDocument();
       }
     },

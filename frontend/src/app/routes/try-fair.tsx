@@ -39,13 +39,17 @@ import {
 } from "@/features/try-fair/api/stac";
 import { useImageryMappingModel } from "@/features/try-fair/hooks/use-imagery-mapping-model";
 import useScreenSize from "@/hooks/use-screen-size";
-import { MapBottomSheet } from "@/components/ui/drawer/map-bottom-sheet";
+import {
+  MAP_ABOVE_SHEET_STYLE,
+  MapBottomSheet,
+} from "@/components/ui/drawer/map-bottom-sheet";
 import { mapFitPadding } from "@/features/try-fair/utils/map-fit-padding";
 import {
   isSetupApplied,
   useSetupTourImagery,
 } from "@/features/try-fair/hooks/use-setup-tour-imagery";
 import { useKeepHistoryAcrossSignIn } from "@/features/try-fair/hooks/use-keep-history-across-sign-in";
+import { useClearOnHistoryNavigation } from "@/features/try-fair/hooks/use-clear-on-history-navigation";
 import { useOpenPickerOnLanding } from "@/features/try-fair/hooks/use-open-picker-on-landing";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 import { cleanFeatureLabel } from "@/features/try-fair/utils/common";
@@ -61,6 +65,7 @@ import {
   getModelOutputType,
   hasPolygonOutput,
   predictErrorMessage,
+  overridesMatchDefaults,
 } from "@/features/try-fair/utils/common";
 import { Dialog } from "@/components/ui/dialog";
 import { useDialog } from "@/hooks/use-dialog";
@@ -84,7 +89,6 @@ import {
   tileThumbnailUrl,
 } from "@/features/try-fair/components/model-input-row";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
-import { SignInPromptDialog } from "@/features/try-fair/components/modals/sign-in-prompt";
 import type { ImagerySelection } from "@/features/try-fair/types/imagery-types";
 import type { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
 import { MapLargeAreaRequestSuccess } from "@/features/try-fair/components/start-mapping/map-large-area-request-success-dialog";
@@ -222,8 +226,6 @@ export const TryFairPage = ({
   );
 
   const {
-    showSigninModal,
-    setShowSigninModal,
     downloadType,
     setDownloadType,
     setPredictions: setPredictionsInStore,
@@ -232,8 +234,6 @@ export const TryFairPage = ({
     setOutputType: setOutputTypeInStore,
   } = useStartMappingStore(
     useShallow((state) => ({
-      showSigninModal: state.showSigninModal,
-      setShowSigninModal: state.setShowSigninModal,
       downloadType: state.downloadType,
       setDownloadType: state.setDownloadType,
       setPredictions: state.setPredictions,
@@ -261,6 +261,7 @@ export const TryFairPage = ({
     resolution,
     confidence,
     setModelId,
+    pickModel,
     setSelectedModelId,
     setOutputType,
     setResolution,
@@ -493,7 +494,8 @@ export const TryFairPage = ({
     [defaultParamValues, parameterOverrides],
   );
   const isParametersDefault =
-    hasDefaultParameters && Object.keys(parameterOverrides).length === 0;
+    hasDefaultParameters &&
+    overridesMatchDefaults(parameterOverrides, defaultParamValues);
 
   const previousMappingModel = useRef(initialProject?.state.model.id);
   useEffect(() => {
@@ -677,8 +679,15 @@ export const TryFairPage = ({
     setRestoredSnapshot(null);
   }, [clearPredictions]);
 
+  useClearOnHistoryNavigation(
+    useCallback(() => {
+      cancelPrediction();
+      handleClearResults();
+    }, [cancelPrediction, handleClearResults]),
+  );
+
   const applyModelSettings = (model: BaseModelStacItem) => {
-    setModelId(model.id);
+    if (model.id !== modelId) pickModel(model.id);
     setResolution(getModelDefaultResolution(model));
     // Keep the feature in step with the chosen model. Otherwise e.g. the
     // Freetown Trees sample leaves feature=buildings, and the advanced picker
@@ -1526,20 +1535,17 @@ export const TryFairPage = ({
           applyMainImagery(chosen);
         }}
       />
-      <SignInPromptDialog
-        isOpened={showSigninModal}
-        closeDialog={() => setShowSigninModal(false)}
-      />
 
       <MapLargeAreaRequestSuccess
         isOpen={isLargeAreaSuccessDialogOpen}
         onClose={() => setIsLargeAreaSuccessDialogOpen(false)}
       />
 
-      {/* Phones: the screen minus the 63px navbar, so the page never
-          scrolls the navbar away (dvh follows the browser's toolbars). */}
-      <div className="flex h-[calc(100dvh-63px)] md:h-[92vh] flex-col fullscreen">
-        <div className="flex-grow relative">
+      <div className="flex min-h-0 flex-1 flex-col fullscreen">
+        <div
+          className="flex-grow relative"
+          style={isSmallViewport ? MAP_ABOVE_SHEET_STYLE : undefined}
+        >
           <PredictionHistoryPanel
             open={showPredictionHistory}
             entries={predictionHistory}
@@ -1657,6 +1663,7 @@ export const TryFairPage = ({
                 isPredicting={isPredicting}
                 predictStages={predictStages}
                 isMapButtonDisabled={isMapButtonDisabled}
+                isMapped={!isDirty && mapUnavailableReason === null}
                 mapUnavailableReason={mapUnavailableReason}
                 featureLabel={cleanFeatureLabel(feature)}
                 openMobileModelPickerDialog={openModelPickerDialog}
@@ -1696,9 +1703,9 @@ export const TryFairPage = ({
           {isSmallViewport && <MobileMapToolbar />}
 
           {isSmallViewport && resultsProps && (
-            // Floats just above the collapsed settings sheet (20% of the
-            // screen); the expanded sheet slides over it.
-            <div className="fixed inset-x-3 bottom-[calc(20dvh+12px)] z-[5]">
+            // Floats above the map credits over the collapsed settings sheet
+            // (20% of the screen); the expanded sheet slides over it.
+            <div className="fixed inset-x-3 bottom-[calc(20dvh+44px)] z-[5]">
               <MobileResultsPanel
                 {...resultsProps}
                 // Selecting a feature collapses Results so the 👍/👎 popup
@@ -1738,6 +1745,7 @@ export const TryFairPage = ({
                     isPredicting={isPredicting}
                     predictStages={predictStages}
                     isMapButtonDisabled={isMapButtonDisabled}
+                    isMapped={!isDirty && mapUnavailableReason === null}
                     mapUnavailableReason={mapUnavailableReason}
                     featureLabel={cleanFeatureLabel(feature)}
                     className="w-full shadow-none"

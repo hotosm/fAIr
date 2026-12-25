@@ -208,6 +208,27 @@ describe("useTryFairParams", () => {
     expect(result.current.modelId).toBe("chosen-buildings");
   });
 
+  it.each([
+    ["a model the user picks", "push", "pickModel"],
+    ["a model set by the page", "replace", "setModelId"],
+  ] as const)(
+    "adds %s to the browser history with %s",
+    async (_case, history, setter) => {
+      const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+      const { result } = renderHook(() => useTryFairParams(), {
+        wrapper: createWrapper({ model: "chesapeake-rsc-v2" }, onUrlUpdate),
+      });
+      await act(async () => {
+        await result.current[setter]("bogota-trees");
+      });
+      expect(onUrlUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({ history }),
+        }),
+      );
+    },
+  );
+
   it("reports the default sample without writing it to the URL itself", async () => {
     catalogue.base = [{ ...stacModel(), id: "chosen-buildings" }];
     catalogue.buildingsDefault = "chosen-buildings";

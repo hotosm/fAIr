@@ -22,7 +22,7 @@ vi.mock("@/hooks/use-map-instance", () => ({
         getNorth: () => 40,
       })),
       getSource: vi.fn(() => null),
-      getStyle: vi.fn(() => ({})),
+      getStyle: vi.fn(() => ({ layers: [] })),
       isStyleLoaded: vi.fn(() => true),
       getLayer: vi.fn(() => null),
       addSource: vi.fn(),

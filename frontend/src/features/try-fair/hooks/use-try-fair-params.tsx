@@ -410,6 +410,8 @@ export const useTryFairParams = () => {
       mappingMode: _mappingMode,
       ...snapshot
     }: typeof params) => setParams(snapshot),
+    /** A user's own pick adds a history entry, so Back returns to the previous model. */
+    pickModel: (id: string) => setParams({ model: id }, { history: "push" }),
     setModelId: (id: string) => setParams({ model: id }),
     setSelectedModelId: (id: string | null) =>
       setParams({ selectedModelId: id }),

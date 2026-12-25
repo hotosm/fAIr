@@ -1,3 +1,12 @@
+## v3.8.1 (2026-12-25)
+
+### Fix
+
+- fit the mapped note on phones, label the phone log in, stop offline runs on Back
+- smooth the first-time flow on Start Mapping and map requests
+- return first-time users to their page after sign-in
+- **chart**: bump chart to 3.8.0
+
 ## v3.8.0 (2026-12-24)
 
 ### Feat

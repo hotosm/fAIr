@@ -25,7 +25,7 @@ export const MapUnavailableNotice = ({
   const title = `A model for ${featureLabel} isn't available yet`;
   const body = `Map is turned off. ${
     !isAuthenticated
-      ? "Choose another feature, or sign in to use any model."
+      ? "Choose another feature, or log in and switch to Advanced to use any model."
       : isAdvancedMode
         ? "Choose another feature or another model."
         : "Choose another feature, or switch to Advanced to use any model."

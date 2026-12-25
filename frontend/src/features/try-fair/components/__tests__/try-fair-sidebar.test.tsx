@@ -88,11 +88,15 @@ const renderSidebar = ({
   paramValues = {},
   mapUnavailableReason = null,
   inferenceParams = [simplifyParam],
+  isMapButtonDisabled = false,
+  isMapped = false,
 }: {
   selectedModel?: BaseModelStacItem | null;
   paramValues?: Record<string, number>;
   mapUnavailableReason?: MapUnavailableReason | null;
   inferenceParams?: InferenceParam[];
+  isMapButtonDisabled?: boolean;
+  isMapped?: boolean;
 } = {}) => {
   const onApplyAdvancedSettings = vi.fn();
   const onParamChange = vi.fn();
@@ -126,7 +130,8 @@ const renderSidebar = ({
           done: false,
         },
       ]}
-      isMapButtonDisabled={false}
+      isMapButtonDisabled={isMapButtonDisabled}
+      isMapped={isMapped}
       modelInput={{
         title: "Freetown drone",
         subtext: "OpenAerialMap",
@@ -151,6 +156,18 @@ const typeZoom = (zoom: string) =>
 
 describe("TryFairSidebar Advanced Settings", () => {
   afterEach(cleanup);
+
+  it("says why Map is off when the results are already up to date", () => {
+    renderSidebar({ isMapButtonDisabled: true, isMapped: true });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Already mapped. Move the box or change a setting.",
+    );
+  });
+
+  it("shows no up-to-date message before a run", () => {
+    renderSidebar({ isMapButtonDisabled: true, isMapped: false });
+    expect(screen.queryByText(/Already mapped/)).not.toBeInTheDocument();
+  });
 
   it("asks for a model when none is chosen", () => {
     renderSidebar({ mapUnavailableReason: "no-model-chosen" });

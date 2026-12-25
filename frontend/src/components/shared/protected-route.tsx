@@ -4,7 +4,8 @@ import { SHARED_CONTENT } from "@/constants";
 import { ShieldIcon } from "@/components/ui/icons";
 import { useAuth } from "@/app/providers/auth-provider";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AUTH_PROVIDER, HANKO_URL, FRONTEND_URL } from "@/config";
+import { AUTH_PROVIDER, FRONTEND_URL } from "@/config";
+import { signInWithHanko } from "@/services/hanko-sign-in";
 import { Spinner } from "@/components/ui/spinner";
 
 type ProtectedRouteProps = {
@@ -19,7 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const handleLogin = () => {
     if (AUTH_PROVIDER === "hanko") {
       const returnTo = `${FRONTEND_URL}${location.pathname}${location.search}${location.hash}`;
-      window.location.href = `${HANKO_URL}/app?return_to=${encodeURIComponent(returnTo)}`;
+      signInWithHanko(returnTo);
     } else {
       /*
        * Set the `backgroundLocation` in location state so that when we open the authentication modal we still see the current page in the background.
