@@ -37,11 +37,17 @@ export const RootLayout = () => {
    * Therefore, we can disable the footer.
    */
   const { modelId } = useParams();
+  // Map pages fill the screen below the navbar, whatever its height.
+  const isFullScreenMap =
+    pathname.startsWith(APPLICATION_ROUTES.TRY_FAIR) ||
+    pathname.startsWith(`${APPLICATION_ROUTES.MAP_REQUEST_BASE}/`);
 
   return (
     <>
       <HotTracking />
-      <main className="min-h-screen relative flex flex-col">
+      <main
+        className={`${isFullScreenMap ? "h-dvh" : "min-h-screen"} relative flex flex-col`}
+      >
         {!pathname.includes(APPLICATION_ROUTES.AUTH_CALLBACK) &&
           !pathname.includes(APPLICATION_ROUTES.EMAIL_VERIFICATION_CALLBACK) &&
           !pathname.includes(APPLICATION_ROUTES.START_MAPPING_BASE) &&
@@ -59,7 +65,7 @@ export const RootLayout = () => {
 
         <div
           // Disable global padding on landing page.
-          className={`flex-1 mx-auto w-full ${pathname.includes(APPLICATION_ROUTES.PROFILE_BASE) ? "flex flex-col" : ""} ${pathname === APPLICATION_ROUTES.HOMEPAGE ? "" : "app-padding"} ${pathname.includes(MODELS_ROUTES.CREATE_MODEL_BASE) || modelId ? "bg-frosted-blue" : ""}`}
+          className={`flex-1 mx-auto w-full ${pathname.includes(APPLICATION_ROUTES.PROFILE_BASE) ? "flex flex-col" : ""} ${isFullScreenMap ? "flex min-h-0 flex-col" : ""} ${pathname === APPLICATION_ROUTES.HOMEPAGE ? "" : "app-padding"} ${pathname.includes(MODELS_ROUTES.CREATE_MODEL_BASE) || modelId ? "bg-frosted-blue" : ""}`}
         >
           <Outlet />
         </div>

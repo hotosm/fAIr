@@ -209,12 +209,21 @@ export const useTileServiceLayer = ({
           });
         }
 
-        map.addLayer({
-          id: TMS_LAYER_ID,
-          type: "raster",
-          source: TMS_SOURCE_ID,
-          layout: { visibility: "visible" },
-        });
+        // Overlays can be added before the imagery loads; keep the imagery under them.
+        const firstOverlayId = map
+          .getStyle()
+          .layers.find(
+            (layer) => layer.type !== "raster" && layer.type !== "background",
+          )?.id;
+        map.addLayer(
+          {
+            id: TMS_LAYER_ID,
+            type: "raster",
+            source: TMS_SOURCE_ID,
+            layout: { visibility: "visible" },
+          },
+          firstOverlayId,
+        );
         sourceModeRef.current = mode;
       }
     } catch (e) {

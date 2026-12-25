@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -177,9 +178,10 @@ describe("StartMappingTour", () => {
       ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
     dialog.append(sample);
     document.elementFromPoint = () => sample;
-    expect(
-      await screen.findByRole("dialog", { name: "Start with a sample" }),
-    ).toHaveFocus();
+    const card = await screen.findByRole("dialog", {
+      name: "Start with a sample",
+    });
+    await waitFor(() => expect(card).toHaveFocus());
   });
 
   it("focuses the card when it shows inside a dialog that holds focus itself", async () => {
@@ -196,9 +198,10 @@ describe("StartMappingTour", () => {
       ({ x: 100, y: 100, width: 200, height: 80 }) as DOMRect;
     dialog.append(sample);
     document.elementFromPoint = () => sample;
-    expect(
-      await screen.findByRole("dialog", { name: "Start with a sample" }),
-    ).toHaveFocus();
+    const card = await screen.findByRole("dialog", {
+      name: "Start with a sample",
+    });
+    await waitFor(() => expect(card).toHaveFocus());
   });
 
   it("leaves focus alone when a dialog closes and the card returns to the page", async () => {
@@ -424,7 +427,7 @@ describe("StartMappingTour", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
-  it("points signed-out users at Sign in to validate the results", () => {
+  it("points signed-out users at Log in to validate the results", () => {
     const signIn = document.createElement("button");
     signIn.dataset.tour = "larger-area";
     signIn.getBoundingClientRect = () =>
@@ -438,7 +441,7 @@ describe("StartMappingTour", () => {
       screen.getByRole("dialog", { name: "Validate the results" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Sign in to validate the results."),
+      screen.getByText("Log in to validate the results."),
     ).toBeInTheDocument();
     const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
     expect(ring?.style.left).toBe("294px");
@@ -465,9 +468,7 @@ describe("StartMappingTour", () => {
       screen.getByRole("dialog", { name: "Validate the results" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Open Menu, then select Request larger area to sign in.",
-      ),
+      screen.getByText("To validate the results, open Menu and select Log in."),
     ).toBeInTheDocument();
     const ring = document.querySelector<HTMLElement>("[aria-hidden].fixed");
     expect(ring?.style.left).toBe("34px");

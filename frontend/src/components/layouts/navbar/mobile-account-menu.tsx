@@ -12,7 +12,7 @@ type HotosmAuthElement = HTMLElement & { handleLogout?: () => Promise<void> };
 
 /**
  * Signed-in account section of the mobile menu: the user's avatar and email,
- * which open "My HOT Account" and "Sign out".
+ * which open "My HOT Account" and "Log out".
  */
 export const MobileAccountMenu = ({
   returnTo,
@@ -80,12 +80,12 @@ export const MobileAccountMenu = ({
             onClick={handleLogout}
             className="text-lg text-primary"
           >
-            Sign out
+            Log out
           </button>
         </>
       )}
 
-      {/* Hidden: provides the HOT sign-out used by Sign out. */}
+      {/* Hidden: provides the HOT sign-out used by Log out. */}
       {IS_HANKO_AUTH && (
         <div ref={hankoRef} hidden>
           <HankoAuthComponent redirectAfterLogin={returnTo} />

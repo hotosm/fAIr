@@ -34,7 +34,11 @@ describe("MapUnavailableNotice", () => {
   });
 
   it.each([
-    [false, false, "Choose another feature, or sign in to use any model."],
+    [
+      false,
+      false,
+      "Choose another feature, or log in and switch to Advanced to use any model.",
+    ],
     [
       true,
       false,

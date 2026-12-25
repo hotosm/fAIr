@@ -70,6 +70,8 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     Error,
     PredictArgs
   >({
+    // The default networkMode pauses an offline run before it has an abort signal, then resumes it on reconnect.
+    networkMode: "always",
     mutationFn: async ({
       model,
       modelUri,
@@ -153,6 +155,11 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     onSuccess: setResult,
   });
 
+  const cancelPrediction = useCallback(
+    () => abortControllerRef.current?.abort(),
+    [],
+  );
+
   const clearPredictions = useCallback(() => {
     setResult(null);
     reset();
@@ -170,6 +177,6 @@ export const useFairPredict = (initialResult: PredictResult | null = null) => {
     error: error?.message ?? null,
     restoreResult: setResult,
     clearPredictions,
-    cancelPrediction: () => abortControllerRef.current?.abort(),
+    cancelPrediction,
   };
 };

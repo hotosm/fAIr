@@ -16,7 +16,7 @@ export const StartMappingNavlinks: React.FC = () => {
   } = useTryFairActions();
 
   return (
-    <div className="hidden shrink-0 items-center gap-4 lg:flex">
+    <div className="hidden shrink-0 items-center gap-4 md:flex">
       {/* Help — text link */}
       <PredictionHistoryButton />
       {/* Download — icon button */}
@@ -54,7 +54,7 @@ export const StartMappingNavlinks: React.FC = () => {
         content={
           isAuthenticated
             ? `Map an area up to ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² in the background.`
-            : "Sign in to request a larger area"
+            : "Log in to request a larger area"
         }
       >
         <button
@@ -62,9 +62,9 @@ export const StartMappingNavlinks: React.FC = () => {
           onClick={mapLargeArea}
           data-tour="larger-area"
           className={`${isAuthenticated ? "bg-grey" : "bg-dark"} text-xs px-3 flex shrink-0 items-center whitespace-nowrap text-white !w-fit !h-8 md:min-w-fit !rounded-md min-w-[7.5rem]`}
-          aria-label={isAuthenticated ? "Request larger area" : "Sign in"}
+          aria-label={isAuthenticated ? "Request larger area" : "Log in"}
         >
-          {isAuthenticated ? "Request larger area" : "Sign in"}
+          {isAuthenticated ? "Request larger area" : "Log in"}
         </button>
       </ToolTip>
     </div>

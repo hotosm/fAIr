@@ -20,7 +20,6 @@ type TryFairLayerControlProps = {
   hasActivePrediction: boolean;
   hasTileServiceLayer: boolean;
   predictionLayerIds: string[];
-  className?: string;
 };
 
 type LayerRowProps = {
@@ -123,7 +122,6 @@ export const TryFairLayerControl = ({
   hasActivePrediction,
   hasTileServiceLayer,
   predictionLayerIds,
-  className,
 }: TryFairLayerControlProps) => {
   const [layersVisibility, setLayersVisibility] = useState({
     prediction: true,
@@ -192,12 +190,7 @@ export const TryFairLayerControl = ({
         disableCheveronIcon
         distance={10}
         triggerComponent={
-          <div
-            className={cn(
-              "size-8 p-0 bg-white rounded-[4px] border-0 relative flex items-center justify-center text-dark cursor-pointer",
-              className,
-            )}
-          >
+          <div className="size-8 p-0 bg-white rounded-[4px] border-0 relative flex items-center justify-center text-dark cursor-pointer">
             <LayerStackIcon className="size-5" />
           </div>
         }

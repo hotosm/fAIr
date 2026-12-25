@@ -86,6 +86,12 @@ export const getConfidencePreset = (threshold: number): number =>
     CONFIDENCE_PRESETS[0].value,
   );
 
+export const overridesMatchDefaults = (
+  overrides: Record<string, number | string | boolean>,
+  defaults: Record<string, number | string | boolean>,
+): boolean =>
+  Object.entries(overrides).every(([key, value]) => defaults[key] === value);
+
 /** Ground covered by one pixel of a 256 px Web Mercator tile, e.g. "26 cm" or "1.1 m". */
 export const groundSizePerPixel = (zoom: number, latitude: number): string => {
   const metres =

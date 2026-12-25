@@ -316,6 +316,7 @@ export type TSharedContent = {
     hamburgerMenuAlt: string;
     hamburgerMenuTitle: string;
     routes: {
+      startMapping: string;
       exploreModels: string;
       about: string;
       resources: string;
@@ -814,6 +815,7 @@ export type TTryFairPageContent = {
     };
     mapButton: string;
     mapButtonRunning: string;
+    mapButtonUpToDate: string;
     mapOutput: {
       label: string;
     };
