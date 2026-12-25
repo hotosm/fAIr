@@ -344,6 +344,7 @@ SPECTACULAR_SETTINGS = {
         "DatasetStatus": "shared.enums.DatasetStatus.choices",
         "LocalModelStatus": "shared.enums.LocalModelStatus.choices",
         "BaseModelStatus": "shared.enums.BaseModelStatus.choices",
+        "PublishLicense": "shared.imagery_license.PUBLISH_LICENSES",
     },
 }
 
