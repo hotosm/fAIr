@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { usePublishPrediction } from "@/features/dataset-catalog/api/catalog";
+import { useImageryItems } from "@/features/dataset-catalog/api/imagery-items";
+import { LicenseSelect } from "@/features/dataset-catalog/components/license-select";
+import type { PredictionRow } from "@/features/dataset-catalog/types";
+import {
+  entryPath,
+  hasOsmShapes,
+} from "@/features/dataset-catalog/utils/entries";
+import {
+  isModelNonCommercial,
+  isNonCommercial,
+  isUnlicensed,
+  licenseLabel,
+  OSM_LICENSE,
+  PUBLISH_LICENSES,
+} from "@/features/dataset-catalog/utils/licenses";
+import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
+import { useResultFeatures } from "@/features/user-profile/components/map-requests/map-request-result-map";
+import type { TOfflinePrediction } from "@/types";
+import { showSuccessToast } from "@/utils";
+
+type PublishBoxProps = {
+  prediction: TOfflinePrediction | PredictionRow;
+  /** Links to the page in Datasets; leave off on that page itself. */
+  showLink?: boolean;
+};
+
+const BUTTON = "min-h-11 px-4 font-medium disabled:opacity-50";
+
+const useSources = (prediction: PublishBoxProps["prediction"]) => {
+  const [first, second] = Object.values(
+    prediction.imagery ?? { image: prediction.image_uri },
+  );
+  const latest = useImageryItems(first, prediction.geometry);
+  const other = useImageryItems(second, prediction.geometry);
+  const images = [latest, ...(second ? [other] : [])];
+  const { data: model } = useStacModelItem(prediction.local_model_stac_id);
+  const { data: result, isLoading: isResultLoading } = useResultFeatures(
+    prediction.assets?.geojson,
+  );
+  const warnings = [
+    [...(latest.data ?? []), ...(other.data ?? [])].some(({ license }) =>
+      isNonCommercial(license ?? ""),
+    ) && "Imagery: non-commercial",
+    (latest.isError || other.isError) && "Imagery: license could not be loaded",
+    isModelNonCommercial(model) && "Model: non-commercial",
+  ].filter((warning) => typeof warning === "string");
+  return {
+    warnings,
+    isLoading: latest.isLoading || other.isLoading || isResultLoading,
+    needsImageryLicense: images.some(
+      ({ data, isLoading }) =>
+        !isLoading &&
+        (!data?.length || isUnlicensed(data.map(({ license }) => license))),
+    ),
+    isFromOsm: hasOsmShapes(result),
+  };
+};
+
+const PublishForm = ({ prediction }: PublishBoxProps) => {
+  const publish = usePublishPrediction(prediction.id);
+  const { warnings, isLoading, isFromOsm, needsImageryLicense } =
+    useSources(prediction);
+  const [imageryLicense, setImageryLicense] = useState("");
+  const [choice, setLicense] = useState(PUBLISH_LICENSES[0]);
+  const license = isFromOsm ? OSM_LICENSE : choice;
+  const [note, setNote] = useState("");
+  const submit = () =>
+    publish.mutate(
+      {
+        license,
+        note: note.trim(),
+        ...(needsImageryLicense && { imagery_license: imageryLicense }),
+      },
+      {
+        onSuccess: () => showSuccessToast("Prediction published"),
+      },
+    );
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="leading-normal">
+        Publishing lists this prediction in Datasets for anyone to download.
+      </p>
+      {isFromOsm ? (
+        <div>
+          <p className="font-medium">License</p>
+          <p>{licenseLabel(OSM_LICENSE)} (OpenStreetMap shapes)</p>
+        </div>
+      ) : (
+        <LicenseSelect label="License" value={license} onChange={setLicense} />
+      )}
+      {needsImageryLicense && (
+        <LicenseSelect
+          label="Imagery license"
+          value={imageryLicense}
+          onChange={setImageryLicense}
+        />
+      )}
+      {warnings.length > 0 && (
+        <div role="note" className="text-[13px] leading-normal">
+          <Badge variant="yellow" className="mb-1.5 h-fit [&_span]:normal-case">
+            Source licenses
+          </Badge>
+          <ul className="list-disc pl-4">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <label className="flex flex-col gap-1.5">
+        Notes for users (optional)
+        <textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={1000}
+          rows={3}
+          className="rounded-md border border-gray-border bg-white p-2.5 outline-none focus:border-grey"
+        />
+      </label>
+      <button
+        type="button"
+        disabled={
+          isLoading ||
+          publish.isPending ||
+          (needsImageryLicense && !imageryLicense)
+        }
+        onClick={submit}
+        className={`${BUTTON} bg-dark text-white`}
+      >
+        Publish prediction
+      </button>
+    </div>
+  );
+};
+
+const Published = ({ prediction, showLink = false }: PublishBoxProps) => {
+  const publish = usePublishPrediction(prediction.id);
+  return (
+    <>
+      <p className="leading-normal">
+        Listed in Datasets for anyone to download.
+      </p>
+      {showLink && (
+        <Link
+          to={entryPath({ kind: "predictions", id: prediction.id })}
+          className="flex min-h-11 items-center justify-center bg-dark px-4 font-medium text-white"
+        >
+          View in Datasets
+        </Link>
+      )}
+      <button
+        type="button"
+        disabled={publish.isPending}
+        onClick={() =>
+          publish.mutate(null, {
+            onSuccess: () => showSuccessToast("Prediction unpublished"),
+          })
+        }
+        className={`${BUTTON} border border-dark bg-white`}
+      >
+        Unpublish
+      </button>
+    </>
+  );
+};
+
+export const PublishBox = (props: PublishBoxProps) => {
+  const isPrivate = props.prediction.visibility === "private";
+  return (
+    <section
+      aria-label="Sharing"
+      className="flex flex-col gap-2.5 rounded-lg bg-gray-white p-4 text-sm text-dark"
+    >
+      <h2 className="text-base font-semibold">
+        {isPrivate ? "Private" : "Published"}
+      </h2>
+      {isPrivate ? <PublishForm {...props} /> : <Published {...props} />}
+    </section>
+  );
+};

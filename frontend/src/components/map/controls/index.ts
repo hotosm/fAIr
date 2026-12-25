@@ -5,3 +5,4 @@ export { LayerControl } from "./layer-control";
 export { MapCursorToolTip } from "./map-cursor-tooltip";
 export { FitToBounds } from "./fit-to-bounds-control";
 export { GeolocationControl } from "./geolocation-control";
+export { MapButtons } from "./map-buttons";

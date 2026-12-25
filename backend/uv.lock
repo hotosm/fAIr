@@ -1020,9 +1020,9 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.8.3" },
+    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.9.0" },
     { name = "fsspec", specifier = ">=2026.4.0" },
-    { name = "geomltoolkits", specifier = ">=2.1.4" },
+    { name = "geomltoolkits", specifier = ">=2.1.5" },
     { name = "geopandas", specifier = ">=1.2" },
     { name = "gpxpy", specifier = ">=1.6" },
     { name = "gunicorn", specifier = ">=23.0" },
@@ -1056,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.8.3"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1069,9 +1069,9 @@ dependencies = [
     { name = "typer" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/47/d5/68fe22030fa2ccd02acd8f84a845942d8bfa620e6922a12a747c723fc3da/fair_py_ops-0.8.3.tar.gz", hash = "sha256:6568a989b7b5f20c90d3f74b2082c065afc1a19ca03d5cfabe5c0ae7612ef14a", size = 14395005, upload-time = "2026-12-25T13:51:32.792Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/35/0a3d17d79fa347b1b5f2a7baf357f119dbda96cfefa82393b6d118ab6306/fair_py_ops-0.9.0.tar.gz", hash = "sha256:a48bd731ac2216ce697dab148f64c17fbc825702c5d10da2d7fcd685d5a05915", size = 14397254, upload-time = "2026-12-25T17:56:41.653Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/19/480cdeb836bd1c2716a2c61b6ecb57cabf51cbe15114c46ae2595acd92bf/fair_py_ops-0.8.3-py3-none-any.whl", hash = "sha256:53f669091d6c6affdc3a443ba9eb439b603842415cb0c3acaa6f3f5d090c718e", size = 133538, upload-time = "2026-12-25T13:51:31.053Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/d2/822aa22a9639af85015628c3d718d07a1814582f90a26986aa5530c12eab/fair_py_ops-0.9.0-py3-none-any.whl", hash = "sha256:85a2b1c26805d98fc482071446c289b9592208eb2d75557fc0c7e35ade35b320", size = 136316, upload-time = "2026-12-25T17:56:40.244Z" },
 ]
 
 [package.optional-dependencies]
@@ -1082,6 +1082,7 @@ bundle = [
     { name = "pmtiles" },
     { name = "pyarrow" },
     { name = "rasterio" },
+    { name = "tifffile" },
 ]
 hf = [
     { name = "geopandas" },
@@ -1091,6 +1092,7 @@ hf = [
     { name = "pmtiles" },
     { name = "pyarrow" },
     { name = "rasterio" },
+    { name = "tifffile" },
 ]
 k8s = [
     { name = "kubernetes" },
@@ -1330,7 +1332,7 @@ wheels = [
 
 [[package]]
 name = "geomltoolkits"
-version = "2.1.4"
+version = "2.1.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1348,9 +1350,9 @@ dependencies = [
     { name = "tenacity" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a0/9e/97bbe792e093e747c357f018f082ab4a488704d2d6462f4bab1d918a9c2a/geomltoolkits-2.1.4.tar.gz", hash = "sha256:f4b997b041c6a44bc32cd6f0f6dbd396680da0c9fdaa6e7ee6903127d18bed7c", size = 28104, upload-time = "2026-12-21T13:14:18.241Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/32/bb7bcfca2658fe2110c349f9597bac4ea4dcab912461e50851b4b3c2eb7d/geomltoolkits-2.1.5.tar.gz", hash = "sha256:78934a55158284ed6f361c93f54d2c592ea8fe7aa8f218c2b3453eab5e2fa291", size = 28135, upload-time = "2026-12-25T13:56:36.04Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/a6/41e4cfa9e3c3eb489dafd794b84a6ecfb8adaf8c4eeae5fd830cbeebf8e3/geomltoolkits-2.1.4-py3-none-any.whl", hash = "sha256:45ba2a80e1accd2a401c7c60bc7a88962d6a6a59d6d106b28eb8f712ea3d1f67", size = 37885, upload-time = "2026-12-21T13:14:17.438Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/d4/932e7878c623cbf49bcbfbc24b92b71647444e969f482c40fb2c73ebc47c/geomltoolkits-2.1.5-py3-none-any.whl", hash = "sha256:faf3c822e849529057e18b8c9f1c54d00ddff3548c2256e6e46993073ffb3070", size = 37904, upload-time = "2026-12-25T13:56:35.288Z" },
 ]
 
 [[package]]
@@ -4111,6 +4113,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b7/4d/08c89e34946fce2aec4fbb45c9016efd5f4d7f24af8e5d93296e935631d8/threadpoolctl-3.6.0.tar.gz", hash = "sha256:8ab8b4aa3491d812b623328249fab5302a68d2d71745c8a4c719a2fcaba9f44e", size = 21274, upload-time = "2025-03-13T13:49:23.031Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/32/d5/f9a850d79b0851d1d4ef6456097579a9005b31fea68726a4ae5f2d82ddd9/threadpoolctl-3.6.0-py3-none-any.whl", hash = "sha256:43a0b8fd5a2928500110039e43a5eed8480b918967083ea48dc3ab9f13c4a7fb", size = 18638, upload-time = "2025-03-13T13:49:21.846Z" },
+]
+
+[[package]]
+name = "tifffile"
+version = "2026.12.12"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e1/35/16a25011299b138daee1d38c244cdd95ed1e3f3542c8e1deaab3de0144d7/tifffile-2026.12.12.tar.gz", hash = "sha256:6a1aa48dafab2a1308d81a7ae87b4a8ba5a72fea38aa49dfdc7c92a3a6e7c85d", size = 465087, upload-time = "2026-12-13T04:49:04.457Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/c5/fbf5566b31a24cda6c28bf8c9f6daf27f55db9d3b8dfb1877ad06df58861/tifffile-2026.12.12-py3-none-any.whl", hash = "sha256:3330e1fcafb4ac7f00f0519195fde10943bd2f35615b6ef3985a79e6ddbb5fb2", size = 283049, upload-time = "2026-12-13T04:49:03.293Z" },
 ]
 
 [[package]]

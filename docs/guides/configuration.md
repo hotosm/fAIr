@@ -104,6 +104,7 @@ DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool o
 | `TRAINING_RATE_LIMIT`   | no       | `10/h`   | Training submission throttle.                          |
 | `PREDICTION_RATE_LIMIT` | no       | `50/h`   | Prediction submission throttle.                        |
 | `MODEL_RUN_RATE_LIMIT`  | no       | `600/h`  | Try-now run count throttle, per user or IP.            |
+| `FILE_RATE_LIMIT`       | no       | `6000/h` | Throttle on dataset, model and prediction file links, per user or IP. |
 | `VALIDATION_ANSWER_RATE_LIMIT` | no | `1200/h` | Validation answer throttle per signed-in user. |
 | `VALIDATION_ANSWER_NETWORK_RATE_LIMIT` | no | `12000/h` | Validation answer throttle per IP for guests. |
 | `VALIDATION_READ_NETWORK_RATE_LIMIT` | no | `6000/h` | Throttle per IP for guests reading validation projects and their files. |
@@ -161,6 +162,7 @@ Only checked when `DEBUG=false`.
 | `STAC_BULK_FETCH_WORKERS`       | no       | `16`    | Thread pool size for parallel STAC item fetches when `?expand=stac` is used on list endpoints.                                                 |
 | `PMTILES_MIN_ZOOM`              | no       | `10`    | Min zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
 | `PMTILES_MAX_ZOOM`              | no       | `20`    | Max zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
+| `TIPPECANOE_MAX_THREADS` | no | `2` in the backend image | Threads `tippecanoe` uses for PMTiles generation, rounded down to a power of 2. `tippecanoe` reads it from the process environment. When unset, it uses the host's CPU count, ignores the container's CPU limit and takes more memory. |
 | `VALIDATION_REFRESH_INTERVAL` | no | `300` | Seconds between rewrites of a published validation project's `done.bin` and `results.parquet`. |
 | `VALIDATION_BUILD_TIMEOUT` | no | `3600` | Seconds a validation build may stay `building` before the next `GET /validation/projects/{slug}/` queues it again. That discards the result of a build still running, so set it above the longest build. |
 | `DATASET_BUILD_TIMEOUT` | no | `21600` | Seconds from submitting a dataset build until it fails, including time waiting for a worker. The build checks it at the start, after each AOI and before publishing; past it, the dataset becomes `failed`. A build whose worker stopped stays `building` until `POST /datasets/{id}/cancel/`. |

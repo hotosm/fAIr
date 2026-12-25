@@ -14,7 +14,7 @@ export const DEFAULT_PREDICTION_COLOR = "#A243DC";
 const COLOR_HINT_PATTERN = /^[0-9A-Fa-f]{6}$/;
 
 export type PredictionClass = {
-  value: number;
+  value: number | string;
   label: string;
   color: string;
   nodata: boolean;
@@ -157,7 +157,7 @@ export const buildClassLegendItems = (
       predictionClass,
     ]),
   );
-  const counts = new Map<number, number>();
+  const counts = new Map<number | string, number>();
   let unclassifiedCount = 0;
   predictions.features.forEach((feature) => {
     const predictionClass = classesByValue.get(

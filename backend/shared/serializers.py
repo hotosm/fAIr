@@ -92,6 +92,13 @@ class StacAssetSerializer(serializers.Serializer):
     roles = serializers.ListField(child=serializers.CharField(), required=False)
 
 
+class MapPointsSerializer(serializers.Serializer):
+    """GeoJSON FeatureCollection of points with `id`, `title` and `category` properties."""
+
+    type = serializers.CharField(default="FeatureCollection")
+    features = serializers.ListField(child=serializers.DictField())
+
+
 class StacFacetSerializer(serializers.Serializer):
     """The slice of a STAC item the API merges into list/detail responses.
 

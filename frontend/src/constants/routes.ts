@@ -47,6 +47,8 @@ export const APPLICATION_ROUTES = {
 
   DATASETS: "/datasets",
   DATASET_DETAILS: "/datasets/:id",
+  PREDICTION_DATASETS: "/datasets/predictions",
+  PREDICTION_DATASET_DETAILS: "/datasets/predictions/:id",
   START_MAPPING_BASE: "/start-mapping/",
   START_MAPPING: "/start-mapping/:modelId",
   HEADER_START_MAPPING: "/ai-models",
@@ -70,9 +72,6 @@ export const APPLICATION_ROUTES = {
   MAP_REQUEST_RESULT: "/map-requests/:id",
   TRY_FAIR: "/try-fair",
   TRY_FAIR_PROJECT: "/try-fair/:pid",
-
-  // Published AI Predictions
-  AI_PREDICTIONS: "/ai-predictions",
 };
 
 export const HOT_PRIVACY_POLICY_URL: string = "https://www.hotosm.org/privacy";

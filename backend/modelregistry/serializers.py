@@ -186,11 +186,14 @@ class BaseModelRegisterSerializer(serializers.Serializer):
         return attrs
 
 
-class ModelPinSerializer(serializers.Serializer):
+class PinSerializer(serializers.Serializer):
+    is_pinned = serializers.BooleanField(default=True)
+
+
+class ModelPinSerializer(PinSerializer):
     """Pin or unpin a model; `preview_imagery` (TMS template) and `preview_location` (GeoJSON
     Point) update the imagery, center and place of its STAC `fair:preview`."""
 
-    is_pinned = serializers.BooleanField(default=True)
     preview_imagery = serializers.CharField(required=False)
     preview_location = serializers.JSONField(required=False)
 

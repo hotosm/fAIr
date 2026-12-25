@@ -39,9 +39,12 @@ def test_get_rejects_prefix_outside_model_collections() -> None:
 @pytest.mark.django_db
 def test_head_ok_when_object_exists() -> None:
     fake = MagicMock()
+    fake.head_object.return_value = {"ContentLength": 1234}
     with patch.object(settings, "S3_CLIENT", fake):
         resp = APIClient().head(_url(_valid_key()))
     assert resp.status_code == 200
+    assert resp["Content-Length"] == "1234"
+    assert resp["Accept-Ranges"] == "bytes"
     fake.head_object.assert_called_once()
 
 
@@ -106,7 +109,7 @@ def test_a_bundle_key_without_a_dataset_is_not_found() -> None:
 def test_head_answers_for_a_private_dataset_bundle(user) -> None:
     _bundle_dataset(user, Visibility.PRIVATE)
     with patch.object(settings, "S3_CLIENT") as client:
-        client.head_object.return_value = {}
+        client.head_object.return_value = {"ContentLength": 1234}
         assert APIClient().head(_url(_dataset_key("d1"))).status_code == 200
 
 

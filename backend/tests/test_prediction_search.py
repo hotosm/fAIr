@@ -40,3 +40,13 @@ def test_anonymous_prediction_search_only_returns_public_rows(user: OsmUser) -> 
     response = APIClient().get("/api/v1/predictions/?search=waste")
 
     assert [row["description"] for row in response.json()["results"]] == ["Kathmandu solid waste"]
+
+
+def test_predictions_can_be_filtered_to_the_pinned_ones(user: OsmUser) -> None:
+    pinned = _prediction(user, "Banepa buildings", visibility=Visibility.PUBLIC)
+    _prediction(user, "Kathmandu solid waste", visibility=Visibility.PUBLIC)
+    Prediction.objects.filter(pk=pinned.pk).update(is_pinned=True)
+
+    response = APIClient().get("/api/v1/predictions/?is_pinned=true")
+
+    assert [row["id"] for row in response.json()["results"]] == [pinned.pk]

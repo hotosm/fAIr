@@ -30,8 +30,10 @@ def built(building: Dataset) -> Dataset:
     return building
 
 
+@pytest.mark.usefixtures("licensed_imagery")
+@patch("datasets.views.get_dataset", return_value=pystac.Item("d", None, None, datetime.now(UTC), {}))
 @patch("datasets.views.publish_dataset_to_hf")
-def test_an_admin_queues_a_built_dataset_for_publishing(mock_task, admin_client, built, hf_org):
+def test_an_admin_queues_a_built_dataset_for_publishing(mock_task, _, admin_client, built, hf_org):
     response = admin_client.post(f"/api/v1/datasets/{built.id}/publish-hf/")
 
     assert response.status_code == 202, response.content
@@ -149,10 +151,11 @@ def _built_item(dataset: Dataset, tmp_path: Path) -> pystac.Item:
     return item
 
 
+@patch("datasets.tasks.publish_item")
 @patch("fair.hf.publish_dataset")
 @patch("datasets.tasks.get_dataset")
-def test_publishing_sends_the_bundle_to_a_repo_named_after_the_dataset(
-    mock_get, mock_publish, built, hf_org, tmp_path
+def test_publishing_sends_the_bundle_to_a_repo_and_links_it_in_stac(
+    mock_get, mock_publish, mock_publish_item, built, hf_org, tmp_path
 ):
     mock_get.return_value = _built_item(built, tmp_path)
     sent = {}
@@ -164,8 +167,14 @@ def test_publishing_sends_the_bundle_to_a_repo_named_after_the_dataset(
     mock_publish.side_effect = keep_bundle
 
     publish_dataset_to_hf.call(dataset_id=built.id)
+    publish_dataset_to_hf.call(dataset_id=built.id)
 
-    mock_get.assert_called_once_with(built.stac_id)
+    mock_get.assert_called_with(built.stac_id)
+    collection, item = mock_publish_item.call_args.args
+    assert collection == "datasets"
+    assert [link.target for link in item.get_links("alternate")] == [
+        "https://huggingface.co/datasets/x"
+    ]
     args, kwargs = mock_publish.call_args
     assert args[0] is mock_get.return_value
     assert args[2] == f"{hf_org}/{built.stac_id}"

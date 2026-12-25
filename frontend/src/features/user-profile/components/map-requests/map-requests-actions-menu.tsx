@@ -11,7 +11,6 @@ import { downloadFileAs, showSuccessToast } from "@/utils";
 type MapRequestsActionsMenuProps = {
   prediction: TOfflinePrediction;
   onCreateMapswipe?: (prediction: TOfflinePrediction) => void;
-  onPublishResult?: (prediction: TOfflinePrediction) => void;
 };
 
 const hasResults = (prediction: TOfflinePrediction): boolean =>
@@ -21,7 +20,6 @@ const hasResults = (prediction: TOfflinePrediction): boolean =>
 export const MapRequestsActionsMenu = ({
   prediction,
   onCreateMapswipe,
-  onPublishResult,
 }: MapRequestsActionsMenuProps) => {
   const { copyToClipboard } = useCopyToClipboard();
 
@@ -70,16 +68,6 @@ export const MapRequestsActionsMenu = ({
         showSuccessToast("Copied imagery link to clipboard.");
       },
     },
-    ...(onPublishResult
-      ? [
-          {
-            label: prediction.published ? "Retract result" : "Publish Result",
-            value: "publish",
-            disabled: !resultReady,
-            onClick: () => onPublishResult(prediction),
-          },
-        ]
-      : []),
   ];
 
   return (

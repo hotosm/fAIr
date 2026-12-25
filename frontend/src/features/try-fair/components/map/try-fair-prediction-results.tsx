@@ -16,7 +16,7 @@ import {
   PredictionClassStyle,
 } from "@/features/try-fair/utils/prediction-classes";
 
-const SOURCE_ID = "try-fair-predictions";
+export const SOURCE_ID = "try-fair-predictions";
 const FILL_LAYER = "try-fair-predictions-fill";
 const CASING_LAYER = "try-fair-predictions-casing";
 const OUTLINE_LAYER = "try-fair-predictions-outline";
@@ -25,7 +25,7 @@ const CLUSTER_LAYER = "try-fair-predictions-cluster";
 const CLUSTER_COUNT_LAYER = "try-fair-predictions-cluster-count";
 const CHOROPLETH_FILL_LAYER = "try-fair-predictions-choropleth-fill";
 const CHOROPLETH_OUTLINE_LAYER = "try-fair-predictions-choropleth-outline";
-const POINT_SOURCE_ID = `${SOURCE_ID}-points`;
+export const POINT_SOURCE_ID = `${SOURCE_ID}-points`;
 
 export const ALL_LAYER_IDS = [
   FILL_LAYER,

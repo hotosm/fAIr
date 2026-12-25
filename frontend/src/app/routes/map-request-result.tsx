@@ -33,6 +33,7 @@ import {
   resultFilterOptions,
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
+import { PublishBox } from "@/features/dataset-catalog/components/publish-box";
 import { ResultFiltersPanel } from "@/features/user-profile/components/map-requests/result-filters-panel";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import {
@@ -82,6 +83,7 @@ export const ResultInfoCard = ({
   feedback,
   filter,
   onFilterChange,
+  sharing,
   className,
 }: {
   imageryName: string;
@@ -100,6 +102,7 @@ export const ResultInfoCard = ({
   feedback: FeatureFeedbackState | null;
   filter: ResultFilter;
   onFilterChange: (filter: ResultFilter) => void;
+  sharing?: React.ReactNode;
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
@@ -317,6 +320,8 @@ export const ResultInfoCard = ({
           }
         />
       )}
+
+      {sharing}
     </div>
   );
 };
@@ -439,6 +444,12 @@ export const MapRequestResultPage = () => {
   }
 
   const name = getPredictionName(prediction);
+  const canPublish =
+    isAuthenticated &&
+    (user.is_staff || user.osm_id === prediction.user.osm_id);
+  const sharing = canPublish && prediction.results_ready && (
+    <PublishBox prediction={prediction} showLink />
+  );
 
   const imageryUrl = imageryItem
     ? getImageryTileJSONUrl(
@@ -497,6 +508,7 @@ export const MapRequestResultPage = () => {
               feedback={feedbackContext ? featureFeedback : null}
               filter={filter}
               onFilterChange={setFilter}
+              sharing={sharing}
               className="absolute top-4 left-4 z-10 max-h-[calc(100%-2rem)] overflow-y-auto"
             />
           )}
@@ -520,6 +532,7 @@ export const MapRequestResultPage = () => {
                   feedback={feedbackContext ? featureFeedback : null}
                   filter={filter}
                   onFilterChange={setFilter}
+                  sharing={sharing}
                   className="w-full shadow-none"
                 />
               </MapBottomSheet>

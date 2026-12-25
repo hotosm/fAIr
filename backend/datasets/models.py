@@ -2,12 +2,13 @@ from django.contrib.gis.db import models as geomodels
 from django.db import models, transaction
 
 from accounts.models import OsmUser
+from modelregistry.models import Pinnable
 from shared.enums import DatasetStatus, Visibility
 from shared.imagery import InputImagery
 from shared.validators import validate_geometry
 
 
-class Dataset(InputImagery):
+class Dataset(InputImagery, Pinnable):
     # Module-level enum: a nested class body cannot see it from inside Meta.
     Status = DatasetStatus
 

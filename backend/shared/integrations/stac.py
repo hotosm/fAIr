@@ -19,6 +19,7 @@ from fair.stac.constants import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
 )
 
 from .zenml import get_master_client
@@ -30,9 +31,11 @@ __all__ = [
     "FAIR_PINNED_PROPERTY",
     "FAIR_PREVIEW_PROPERTY",
     "LOCAL_MODELS_COLLECTION",
+    "PREDICTIONS_COLLECTION",
     "add_stac_extensions",
     "apply_item_patch",
     "bulk_get_cached_items",
+    "delete_item",
     "get_active_local_model_item",
     "get_base_model",
     "get_cached_item",
@@ -40,11 +43,15 @@ __all__ = [
     "get_local_model",
     "invalidate_stac_cache",
     "item_exists",
+    "item_href",
+    "item_ids_with_keywords",
     "list_base_models",
     "list_datasets",
     "list_local_models",
+    "list_predictions",
     "mirror_and_relink_assets",
     "patch_item",
+    "publish_item",
     "serialize_item",
     "set_item_property",
 ]
@@ -53,6 +60,8 @@ __all__ = [
 # link to a stable, presign-backed download instead of the internal store.
 DOWNLOADABLE_STAC_ASSETS = ("model", "checkpoint", "training-metrics", "download")
 _ASSET_MIRROR_TIMEOUT_S = 900
+_KEYWORD_SEARCH_LIMIT = 1000
+_KEYWORD_SEARCH_TIMEOUT_S = 10
 
 FAIR_PINNED_PROPERTY = "fair:pinned"
 FAIR_PREVIEW_PROPERTY = "fair:preview"
@@ -95,8 +104,43 @@ def list_local_models(*, limit: int | None = None) -> list[pystac.Item]:
     return _backend().list_items(LOCAL_MODELS_COLLECTION, limit=limit)
 
 
+def list_predictions(*, limit: int | None = None) -> list[pystac.Item]:
+    return _backend().list_items(PREDICTIONS_COLLECTION, limit=limit)
+
+
 def item_exists(collection_id: str, item_id: str) -> bool:
     return _backend().item_exists(collection_id, item_id)
+
+
+def item_ids_with_keywords(collection_id: str, keywords: list[str]) -> list[str]:
+    """Ids of the collection's items that carry every keyword."""
+    response = httpx.post(
+        f"{settings.FAIR_STAC_API_URL.rstrip('/')}/search",
+        json={
+            "collections": [collection_id],
+            "limit": _KEYWORD_SEARCH_LIMIT,
+            "filter-lang": "cql2-json",
+            "filter": {"op": "a_contains", "args": [{"property": "keywords"}, keywords]},
+            "fields": {"include": ["id"], "exclude": ["geometry", "assets", "links", "properties"]},
+        },
+        timeout=_KEYWORD_SEARCH_TIMEOUT_S,
+    )
+    response.raise_for_status()
+    return [feature["id"] for feature in response.json()["features"]]
+
+
+def item_href(collection_id: str, item_id: str) -> str:
+    return _backend().item_href(collection_id, item_id)
+
+
+def publish_item(collection_id: str, item: pystac.Item) -> None:
+    _backend().publish_item(collection_id, item)
+    invalidate_stac_cache(collection_id, item.id)
+
+
+def delete_item(collection_id: str, item_id: str) -> None:
+    _backend().delete_item(collection_id, item_id)
+    invalidate_stac_cache(collection_id, item_id)
 
 
 def _public_links(links: list[dict]) -> list[dict]:

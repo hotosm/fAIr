@@ -11,17 +11,7 @@ export const navLinks: TNavBarLinks = [
   {
     title: SHARED_CONTENT.navbar.routes.exploreDatasets,
     href: APPLICATION_ROUTES.DATASETS,
-    active: false,
-    children: [
-      {
-        title: "Training Datasets",
-        href: APPLICATION_ROUTES.DATASETS,
-      },
-      {
-        title: "AI Predictions",
-        href: APPLICATION_ROUTES.AI_PREDICTIONS,
-      },
-    ],
+    active: true,
   },
   {
     title: SHARED_CONTENT.navbar.routes.learn,
@@ -40,16 +30,13 @@ export const navLinks: TNavBarLinks = [
   },
 ];
 
-/** Returns false for a disabled nav item, its children, and every route below them. */
+/** Returns false for a disabled nav item and every route below it. */
 export const isNavigationRouteEnabled = (pathname: string): boolean => {
   return !navLinks.some((link) => {
-    if (link.active) return false;
+    if (link.active || !link.href) return false;
 
-    return [link, ...(link.children ?? [])].some(({ href }) => {
-      if (!href) return false;
-      const route = href.replace(/\/$/, "");
-      return pathname === route || pathname.startsWith(`${route}/`);
-    });
+    const route = link.href.replace(/\/$/, "");
+    return pathname === route || pathname.startsWith(`${route}/`);
   });
 };
 
@@ -66,14 +53,9 @@ export const footerLinks: TFooterGroupLinks = {
       active: false,
     },
     {
-      title: "Training datasets",
+      title: "Datasets",
       route: APPLICATION_ROUTES.DATASETS,
-      active: false,
-    },
-    {
-      title: "AI Predictions",
-      route: APPLICATION_ROUTES.AI_PREDICTIONS,
-      active: false,
+      active: true,
     },
     {
       title: "Learn",

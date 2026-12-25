@@ -5,10 +5,12 @@ import pystac
 from botocore.exceptions import ClientError
 from django.conf import settings
 from django.core.signing import BadSignature, Signer
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
-from django_filters.rest_framework import DjangoFilterBackend
+from django_filters.rest_framework import CharFilter, DjangoFilterBackend
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
     OpenApiParameter,
@@ -26,31 +28,47 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from shapely.geometry import mapping, shape
 
 from accounts.permissions import (
+    IsAdmin,
     IsOwnerOrAdmin,
     IsOwnerOrAdminOrReadOnly,
     PublishedReadOrAuthenticatedWrite,
     is_admin,
 )
+from modelregistry.serializers import PinSerializer
 from modelregistry.usage import model_titles, registered_model_name
 from shared.enums import Visibility
+from shared.exceptions import ResourceInUseException
+from shared.hashtags import without_hashtags
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
+    FAIR_PINNED_PROPERTY,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
+    get_cached_item,
     get_item,
     item_exists,
+    set_item_property,
 )
+from shared.ownership import ListedFilter
 from shared.public_urls import require_public_url
+from shared.qgis import layer_definition, qlr_response
 from shared.run_endpoints import mark_cancelled, stop_pipeline_run
+from shared.serializers import MapPointsSerializer
+from shared.stars import annotate_stars
+from shared.throttles import FileRateThrottle
 
 from .models import Prediction
+from .publication import publish_prediction, result_file_url, unpublish_prediction
 from .serializers import (
     PREDICTION_INPUT_MAX_BYTES,
     RESULT_INPUT_SALT,
     PredictionInputSerializer,
     PredictionInputUploadSerializer,
+    PredictionPublishSerializer,
     PredictionResultSerializer,
     PredictionSerializer,
     PredictionSubmitSerializer,
@@ -85,13 +103,27 @@ def _require_public_url_params(params: dict, model_item: pystac.Item) -> None:
             require_public_url(value, ("http", "https"))
 
 
+class PredictionFilter(ListedFilter):
+    category = CharFilter(field_name="category", help_text="Category slug of the model used.")
+
+    class Meta:
+        model = Prediction
+        fields = ["local_model_stac_id", "user", "status", "visibility", "is_pinned"]
+
+
 @extend_schema_view(
     list=extend_schema(description="List predictions visible to the caller."),
     retrieve=extend_schema(description="Retrieve one prediction by id."),
     submit=extend_schema(description="Enqueue an inference ZenML pipeline run."),
     run_cancel=extend_schema(description="Stop a running inference pipeline."),
-    publish=extend_schema(description="Mark the prediction as public-readable (owner/admin)."),
-    unpublish=extend_schema(description="Revoke public-read access (owner/admin)."),
+    publish=extend_schema(
+        request=PredictionPublishSerializer,
+        description="Make the prediction public and list it in STAC (owner/admin). 409 until "
+        "`results_ready`.",
+    ),
+    unpublish=extend_schema(
+        description="Make the prediction private and take it out of STAC (owner/admin)."
+    ),
     result=extend_schema(
         description="Presigned URLs for each output; PMTiles only when the result has features.",
         responses=PredictionResultSerializer,
@@ -102,14 +134,15 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = PredictionSerializer
     permission_classes = [PublishedReadOrAuthenticatedWrite, IsOwnerOrAdminOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ["local_model_stac_id", "user", "status", "visibility"]
+    filterset_class = PredictionFilter
     search_fields = ["description"]
-    ordering_fields = ["submitted_at", "last_polled_at"]
+    ordering_fields = ["submitted_at", "last_polled_at", "star_count", "is_pinned"]
     throttle_scope = "prediction_submit"
 
     def get_queryset(self):
-        qs = Prediction.objects.with_model_details().select_related("user")
         user = self.request.user
+        qs = Prediction.objects.with_model_details().with_star_key().select_related("user")
+        qs = annotate_stars(qs, self.request, key_field="star_key")
         if not user.is_authenticated:
             return qs.filter(visibility=Visibility.PUBLIC)
         if is_admin(user):
@@ -134,6 +167,8 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
     def get_permissions(self):
         if self.action in {"publish", "unpublish", "submit", "run_cancel"}:
             return [IsAuthenticated(), IsOwnerOrAdmin()]
+        if self.action == "pin":
+            return [IsAuthenticated(), IsAdmin()]
         return super().get_permissions()
 
     @extend_schema(
@@ -284,8 +319,14 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="publish")
     def publish(self, request, pk: int | None = None) -> Response:
         prediction = self.get_object()
-        prediction.visibility = Visibility.PUBLIC
-        prediction.save(update_fields=["visibility"])
+        payload = PredictionPublishSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        publish_prediction(
+            prediction,
+            payload.validated_data.get("license"),
+            payload.validated_data["note"],
+            payload.validated_data.get("imagery_license"),
+        )
         return Response(
             PredictionSerializer(prediction, context=self._with_titles([prediction])).data
         )
@@ -293,11 +334,83 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="unpublish")
     def unpublish(self, request, pk: int | None = None) -> Response:
         prediction = self.get_object()
-        prediction.visibility = Visibility.PRIVATE
-        prediction.save(update_fields=["visibility"])
+        unpublish_prediction(prediction)
         return Response(
             PredictionSerializer(prediction, context=self._with_titles([prediction])).data
         )
+
+    @extend_schema(
+        request=PinSerializer,
+        responses=PredictionSerializer,
+        description="Pin or unpin a published prediction (admin only). 409 while it is private.",
+    )
+    @action(detail=True, methods=["patch"], url_path="pin")
+    def pin(self, request, pk: int | None = None) -> Response:
+        prediction = self._published_prediction()
+        payload = PinSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        with transaction.atomic():
+            prediction.is_pinned = payload.validated_data["is_pinned"]
+            prediction.save(update_fields=["is_pinned"])
+            set_item_property(
+                PREDICTIONS_COLLECTION,
+                prediction.stac_id,
+                FAIR_PINNED_PROPERTY,
+                prediction.is_pinned,
+            )
+        return Response(
+            PredictionSerializer(prediction, context=self._with_titles([prediction])).data
+        )
+
+    @extend_schema(
+        responses=MapPointsSerializer, description="One map point per listed prediction."
+    )
+    @action(detail=False, methods=["get"], url_path="centroid", pagination_class=None)
+    def centroid(self, request) -> Response:
+        points = [
+            {
+                "type": "Feature",
+                "geometry": mapping(shape(row.geometry).centroid),
+                "properties": {
+                    "id": row.id,
+                    "title": without_hashtags(row.description) or f"Map request #{row.id}",
+                    "category": row.category,
+                },
+            }
+            for row in self.filter_queryset(self.get_queryset())
+        ]
+        return Response({"type": "FeatureCollection", "features": points})
+
+    @extend_schema(responses={302: None, 404: None, 409: None})
+    def result_file(self, request, pk: int, key_builder) -> HttpResponseRedirect:
+        """Redirect to a presigned download of one result file of a published prediction."""
+        from shared.storage import presigned_get_url
+
+        return HttpResponseRedirect(presigned_get_url(key_builder(self._published_prediction().id)))
+
+    @extend_schema(responses={(200, "application/x-qgis-layer-definition"): OpenApiTypes.BINARY})
+    def qgis_layers(self, request, pk: int) -> HttpResponse:
+        """A QGIS layer definition that opens a published prediction over its imagery."""
+        prediction = self._published_prediction()
+        item = get_cached_item(PREDICTIONS_COLLECTION, prediction.stac_id)
+        keywords = item["properties"]["keywords"]
+        geometry_type = next(
+            (name for name in ("point", "line", "polygon") if name in keywords), "polygon"
+        )
+        content = layer_definition(
+            item["properties"]["title"],
+            "Features",
+            result_file_url(prediction, "geojson"),
+            prediction.imagery,
+            geometry_type,
+        )
+        return qlr_response(prediction.stac_id, content)
+
+    def _published_prediction(self) -> Prediction:
+        prediction = self.get_object()
+        if prediction.visibility != Visibility.PUBLIC:
+            raise ResourceInUseException(f"Prediction {prediction.id} is not published.")
+        return prediction
 
     @extend_schema(
         request=None,
@@ -395,6 +508,7 @@ def _valid_result_token(pk: int, token: str) -> bool:
 class PredictionResultInputView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
+    throttle_classes = [FileRateThrottle]
 
     @extend_schema(
         description=(

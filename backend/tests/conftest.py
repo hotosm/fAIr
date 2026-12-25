@@ -1,11 +1,13 @@
 import ipaddress
 import socket
+from collections.abc import Callable
 
 import pytest
 from django.test import Client
 from rest_framework.test import APIClient
 
 from accounts.models import OsmUser
+from shared.storage import StoragePaths
 
 PUBLIC_TEST_ADDRESS = "93.184.215.14"
 
@@ -54,6 +56,12 @@ def _resolve_test_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def licensed_imagery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The imagery catalog has a license for every image, so publishing needs none stated."""
+    monkeypatch.setattr("shared.imagery_license._catalog_knows_license", lambda *_: True)
+
+
+@pytest.fixture
 def user(db) -> OsmUser:
     return OsmUser.objects.create(osm_id=1001, username="alice")
 
@@ -94,3 +102,20 @@ def admin_site(db) -> Client:
         OsmUser.objects.create(osm_id=1004, username="superuser", is_staff=True, is_superuser=True)
     )
     return client
+
+
+@pytest.fixture
+def write_result(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """Stores a prediction result; call it again to give the result's one feature properties."""
+    from predictions.post_run import generate_geoparquet
+
+    target = str(tmp_path / "predictions.parquet")
+    monkeypatch.setattr(StoragePaths, "prediction_geoparquet_uri", lambda _: target)
+    point = {"type": "Point", "coordinates": [0, 0]}
+
+    def write(**properties) -> None:
+        feature = {"type": "Feature", "geometry": point, "properties": properties}
+        generate_geoparquet({"type": "FeatureCollection", "features": [feature]}, 0)
+
+    write()
+    return write
