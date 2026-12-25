@@ -4,11 +4,6 @@ import { TNavBarLinks, TFooterLinks } from "@/types";
 
 export const navLinks: TNavBarLinks = [
   {
-    title: SHARED_CONTENT.navbar.routes.startMapping,
-    href: APPLICATION_ROUTES.TRY_FAIR,
-    active: true,
-  },
-  {
     title: SHARED_CONTENT.navbar.routes.exploreModels,
     href: APPLICATION_ROUTES.MODELS,
     active: false,

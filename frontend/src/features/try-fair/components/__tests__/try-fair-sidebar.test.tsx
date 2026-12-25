@@ -1,4 +1,6 @@
 import {
+  act,
+  createEvent,
   cleanup,
   fireEvent,
   render,
@@ -15,6 +17,35 @@ import type {
 } from "@/features/try-fair/api/stac";
 import type { MapUnavailableReason } from "@/features/try-fair/components/map-unavailable-notice";
 
+// jsdom never receives the props React passes to Shoelace's tooltip, so a stand-in records them.
+vi.mock("@shoelace-style/shoelace/dist/react/tooltip/index.js", async () => {
+  const { createElement } = await import("react");
+  return {
+    default: ({
+      open,
+      trigger,
+      distance,
+      className,
+      children,
+    }: {
+      open?: boolean;
+      trigger?: string;
+      distance?: number;
+      className?: string;
+      children?: ReactNode;
+    }) =>
+      createElement(
+        "sl-tooltip",
+        {
+          "data-open": String(open),
+          "data-trigger": String(trigger),
+          "data-distance": String(distance),
+          className,
+        },
+        children,
+      ),
+  };
+});
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
 const params = vi.hoisted(() => ({ mappingMode: "advanced" }));
@@ -151,22 +182,87 @@ const renderSidebar = ({
   };
 };
 const zoomBox = () => screen.getAllByRole("textbox")[0];
+// jsdom has no PointerEvent, so fireEvent drops pointerType unless it is set on the event.
+const releasePointer = (element: HTMLElement, pointerType: string) => {
+  const event = createEvent.pointerUp(element);
+  Object.defineProperty(event, "pointerType", { value: pointerType });
+  fireEvent(element, event);
+};
 const typeZoom = (zoom: string) =>
   fireEvent.change(zoomBox(), { target: { value: zoom } });
 
 describe("TryFairSidebar Advanced Settings", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    screenSize.isSmallViewport = false;
+  });
 
-  it("says why Map is off when the results are already up to date", () => {
+  it("says why Map is off in the Map button's tooltip on wide screens", () => {
+    renderSidebar({ isMapButtonDisabled: true, isMapped: true });
+    const tip = screen.getByText("Map").closest("sl-tooltip");
+    expect(tip).toHaveTextContent(
+      "Nothing to map. Move the box or change the settings.",
+    );
+    expect(tip).toHaveAttribute("data-distance", "28");
+    expect(tip).toHaveClass("[--max-width:24rem]");
+  });
+
+  it("opens the Map tooltip for 3 seconds when the disabled Map is tapped", () => {
+    vi.useFakeTimers();
+    try {
+      screenSize.isSmallViewport = true;
+      renderSidebar({ isMapButtonDisabled: true, isMapped: true });
+      const tip = () => screen.getByText("Map").closest("sl-tooltip");
+      expect(tip()).toHaveAttribute("data-open", "false");
+
+      releasePointer(screen.getByText("Map"), "touch");
+      expect(tip()).toHaveAttribute("data-open", "true");
+
+      act(() => vi.advanceTimersByTime(2999));
+      expect(tip()).toHaveAttribute("data-open", "true");
+      act(() => vi.advanceTimersByTime(1));
+      expect(tip()).toHaveAttribute("data-open", "false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the Map tooltip closed after Stop is pressed during a run", () => {
+    const { setPredicting } = renderSidebar({
+      isMapButtonDisabled: true,
+      isMapped: true,
+    });
+    setPredicting(true);
+    releasePointer(screen.getByText("Stop"), "touch");
+    setPredicting(false);
+
+    expect(screen.getByText("Map").closest("sl-tooltip")).toHaveAttribute(
+      "data-open",
+      "false",
+    );
+  });
+
+  it("leaves the Map tooltip to hover after a mouse click", () => {
+    renderSidebar({ isMapButtonDisabled: true, isMapped: true });
+    releasePointer(screen.getByText("Map"), "mouse");
+
+    expect(screen.getByText("Map").closest("sl-tooltip")).toHaveAttribute(
+      "data-trigger",
+      "hover focus",
+    );
+  });
+
+  it("keeps the note for screen readers only, without a line under Map", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: true });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Already mapped. Move the box or change a setting.",
+      "Nothing to map. Move the box or change the settings.",
     );
+    expect(screen.getByRole("status")).toHaveClass("sr-only");
   });
 
   it("shows no up-to-date message before a run", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: false });
-    expect(screen.queryByText(/Already mapped/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing to map/)).not.toBeInTheDocument();
   });
 
   it("asks for a model when none is chosen", () => {

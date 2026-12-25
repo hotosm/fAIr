@@ -10,7 +10,6 @@ export const SHARED_CONTENT: TSharedContent = {
     hamburgerMenuAlt: "Hamburger Menu Icon",
     hamburgerMenuTitle: "Toggle Menu",
     routes: {
-      startMapping: "Start Mapping",
       exploreModels: "Explore Models",
       exploreDatasets: "Datasets",
       about: "About",

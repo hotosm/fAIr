@@ -97,15 +97,14 @@ describe("MappingMode switching to Basic", () => {
 });
 
 describe("MappingMode options", () => {
-  it.each([
-    ["Basic", "Sample models and imagery, ready to try."],
-    ["Advanced", "Any model, imagery and settings."],
-  ])("describes %s mode under its name", (name, description) => {
-    renderAt("/try-fair");
-    const options = screen.getAllByRole("button", { name });
-    expect(options[options.length - 1]).toHaveAccessibleDescription(
-      description,
-    );
-    expect(screen.getByText(description)).toBeVisible();
-  });
+  it.each(["Basic", "Advanced"])(
+    "shows %s by name only, since the mode applies across the app",
+    (name) => {
+      renderAt("/try-fair");
+      const options = screen.getAllByRole("button", { name });
+      expect(options[options.length - 1]).toHaveTextContent(
+        new RegExp(`^${name}$`),
+      );
+    },
+  );
 });

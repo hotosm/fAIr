@@ -9,12 +9,14 @@ vi.mock("@shoelace-style/shoelace/dist/react/tooltip/index.js", () => ({
     trigger,
     open,
     hoist,
+    distance,
     className,
     children,
   }: {
     trigger?: string;
     open?: boolean;
     hoist?: boolean;
+    distance?: number;
     className?: string;
     children?: ReactNode;
   }) => (
@@ -23,6 +25,7 @@ vi.mock("@shoelace-style/shoelace/dist/react/tooltip/index.js", () => ({
       data-trigger={trigger}
       data-open={String(open)}
       data-hoist={String(hoist)}
+      data-distance={String(distance)}
       className={className}
     >
       {children}
@@ -114,6 +117,42 @@ describe("ToolTip", () => {
       trigger: "hover focus",
       open: "false",
     });
+  });
+
+  it("stays open while its parent pins it and goes back to hover after", () => {
+    const pinnedTip = (pinned: boolean) => (
+      <ToolTip content="Nothing to map" pinned={pinned}>
+        <span>Map</span>
+      </ToolTip>
+    );
+    const { rerender } = render(pinnedTip(false));
+    expect(tooltip().dataset).toMatchObject({
+      trigger: "hover focus",
+      open: "false",
+    });
+
+    rerender(pinnedTip(true));
+    expect(tooltip().dataset).toMatchObject({
+      trigger: "manual",
+      open: "true",
+    });
+
+    rerender(pinnedTip(false));
+    expect(tooltip().dataset).toMatchObject({
+      trigger: "hover focus",
+      open: "false",
+    });
+  });
+
+  it("passes its distance and class to the Shoelace tooltip", () => {
+    render(
+      <ToolTip content="Nothing to map" distance={28} className="wide-tip">
+        <span>Map</span>
+      </ToolTip>,
+    );
+
+    expect(tooltip().dataset.distance).toBe("28");
+    expect(tooltip()).toHaveClass("wide-tip");
   });
 
   it("leaves a plain element's tooltip hover-only unless asked to pin", () => {
