@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import type { Map } from "maplibre-gl";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TryFairMapOutputType } from "@/enums";
@@ -7,7 +8,7 @@ import { ResultMap } from "@/features/try-fair/components/map/result-map";
 
 vi.mock("@/components/map", () => ({
   MapComponent: ({ children }: { children: ReactNode }) => <>{children}</>,
-  ZoomControls: () => null,
+  MapButtons: () => null,
 }));
 vi.mock(
   "@/features/try-fair/components/map/try-fair-prediction-results",
@@ -16,10 +17,10 @@ vi.mock(
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
 
-const renderMap = (legendItems?: LegendItem[]) =>
+const renderMap = (legendItems?: LegendItem[], map: Map | null = {} as Map) =>
   render(
     <ResultMap
-      map={null}
+      map={map}
       mapContainerRef={{ current: null }}
       predictions={{
         type: "FeatureCollection",
@@ -63,6 +64,11 @@ it("counts the features in the legend unless rows are given", () => {
 it("leaves the legend out on phones", () => {
   screenSize.isSmallViewport = true;
   renderMap();
+  expect(screen.queryByText("1 feature detected")).toBeNull();
+});
+
+it("adds the legend once the map is there, so the before image stays on top", () => {
+  renderMap(undefined, null);
   expect(screen.queryByText("1 feature detected")).toBeNull();
 });
 

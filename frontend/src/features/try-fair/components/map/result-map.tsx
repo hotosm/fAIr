@@ -65,7 +65,8 @@ export const ResultMap = ({
       <TryFairSwipe {...layer} {...swipe} />
       <TryFairPredictionsLayer {...layer} />
       {children}
-      {!isSmallViewport && legend}
+      {/* A child added before MapLibre's canvas would push the before image under the map. */}
+      {map && !isSmallViewport && legend}
     </MapComponent>
   );
 };
