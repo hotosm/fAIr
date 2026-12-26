@@ -7,6 +7,7 @@ import {
   PublishDialog,
   PublishIcon,
 } from "@/features/dataset-catalog/components/publish-box";
+import MappingMode from "@/features/try-fair/components/mapping-mode";
 import { MapActionsMenu } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
@@ -89,12 +90,18 @@ export const MapRequestMapMenu = ({
   const setShowShareModal = useStartMappingStore(
     (state) => state.setShowShareModal,
   );
+  const { isAuthenticated } = useAuth();
   const canPublish = useCanPublish(prediction);
   const [isPublishOpen, setPublishOpen] = useState(false);
   return (
     <>
       {/* The dialog stays outside this raised layer, or the bottom sheet covers it. */}
-      <div className="absolute left-3 top-3 z-10">
+      <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
+        {isAuthenticated && (
+          <div className="sm:hidden">
+            <MappingMode variant="chip" />
+          </div>
+        )}
         <MapActionsMenu
           actions={[
             {

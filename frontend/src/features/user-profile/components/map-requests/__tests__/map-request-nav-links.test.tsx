@@ -38,6 +38,11 @@ vi.mock("@/features/try-fair/components/mobile/mobile-map-toolbar", () => ({
     </ul>
   ),
 }));
+vi.mock("@/features/try-fair/components/mapping-mode", () => ({
+  default: ({ variant }: { variant?: string }) => (
+    <div data-testid="mapping-mode" data-variant={variant} />
+  ),
+}));
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({ mappingMode: mappingMode.value }),
 }));
@@ -109,6 +114,21 @@ describe("MapRequestNavLinks", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("publish form");
+  });
+
+  it("offers the mode switch beside the phone map Menu to signed-in users", () => {
+    render(<MapRequestMapMenu prediction={prediction(7)} />);
+    expect(screen.getByTestId("mapping-mode")).toHaveAttribute(
+      "data-variant",
+      "chip",
+    );
+  });
+
+  it("leaves the mode switch out for signed-out visitors, as the desktop header does", () => {
+    auth.isAuthenticated = false;
+    render(<MapRequestMapMenu prediction={prediction(7)} />);
+    expect(screen.queryByTestId("mapping-mode")).toBeNull();
+    expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
   });
 
   it("lists only Share in the phone map Menu in Basic mode", () => {
