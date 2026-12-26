@@ -309,7 +309,8 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
 
 @patch("datasets.tasks.UPath", MagicMock())
 @patch("datasets.tasks._fetch_osm_features", MagicMock(return_value=[_BUILDING]))
-def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
+def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi, settings):
+    settings.PMTILES_MIN_ZOOM = 12
     dataset = _dataset(user, aoi)
     files = {POST_TMS: ["OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-4-19.tif"]}
     with (
@@ -334,6 +335,7 @@ def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
     assert sorted(chips_by_input) == ["post", "pre"]
     requested = {f"OAM-{t.x}-{t.y}-{t.z}" for t in download.call_args.args[3]}
     assert {name: set(chips) for name, chips in chips_by_input.items()} == {"post": requested, "pre": requested}
+    assert write.call_args.kwargs["min_zoom"] == 12
 
 
 def _chip(directory: Path, size: int) -> None:

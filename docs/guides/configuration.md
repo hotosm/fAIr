@@ -160,7 +160,7 @@ Only checked when `DEBUG=false`.
 | `TRAINING_SYNC_INTERVAL`        | no       | `30`    | Seconds between training-status poll re-enqueues.                                                                                              |
 | `STAC_CACHE_TTL`                | no       | `300`   | Seconds the shared cache holds a STAC item before re-fetching. Raise in prod for lower STAC load; lower in dev to see property changes faster. |
 | `STAC_BULK_FETCH_WORKERS`       | no       | `16`    | Thread pool size for parallel STAC item fetches when `?expand=stac` is used on list endpoints.                                                 |
-| `PMTILES_MIN_ZOOM`              | no       | `10`    | Min zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
+| `PMTILES_MIN_ZOOM`              | no       | `10`    | Lowest zoom written to the PMTiles of a dataset or prediction when it is built.                                                                |
 | `PMTILES_MAX_ZOOM`              | no       | `20`    | Max zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
 | `TIPPECANOE_MAX_THREADS` | no | `2` in the backend image | Threads `tippecanoe` uses for PMTiles generation, rounded down to a power of 2. `tippecanoe` reads it from the process environment. When unset, it uses the host's CPU count, ignores the container's CPU limit and takes more memory. |
 | `VALIDATION_REFRESH_INTERVAL` | no | `300` | Seconds between rewrites of a published validation project's `done.bin` and `results.parquet`. |

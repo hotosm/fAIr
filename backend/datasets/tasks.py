@@ -377,6 +377,7 @@ def _materialize_dataset_assets(
             [cls["name"] for cls in label_classes],
             bundle_dir,
             imagery_quality,
+            min_zoom=settings.PMTILES_MIN_ZOOM,
             imagery_format=imagery_format,
         )
 
