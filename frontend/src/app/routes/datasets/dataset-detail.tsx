@@ -60,6 +60,7 @@ import {
 import {
   datasetLicense,
   isUnlicensed,
+  licenseCredit,
   OSM_LICENSE,
 } from "@/features/dataset-catalog/utils/licenses";
 import {
@@ -261,13 +262,13 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
           key="cite"
           citation={citation(entry, properties.version)}
           credits={[
-            ...(properties.license === OSM_LICENSE
-              ? ["Labels: © OpenStreetMap contributors, ODbL 1.0"]
-              : []),
+            properties.license === OSM_LICENSE
+              ? "Labels: © OpenStreetMap contributors, ODbL 1.0"
+              : licenseCredit("Labels", properties.license),
             ...imagery.credits,
           ]}
         />,
-        !entry.isPrivate && (
+        advanced && !entry.isPrivate && (
           <LoadBox
             key="load"
             code={

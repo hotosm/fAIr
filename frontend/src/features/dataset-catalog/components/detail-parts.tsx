@@ -508,13 +508,6 @@ export const CiteBox = ({
   credits: string[];
 }) => (
   <Box title="Citation">
-    <Code text={citation} what="citation" wrap />
-    {credits.length > 0 && (
-      <ul className="break-words text-[13px] text-grey">
-        {credits.map((credit) => (
-          <li key={credit}>{credit}</li>
-        ))}
-      </ul>
-    )}
+    <Code text={[citation, ...credits].join("\n")} what="citation" wrap />
   </Box>
 );

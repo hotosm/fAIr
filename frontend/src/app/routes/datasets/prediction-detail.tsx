@@ -50,7 +50,8 @@ import {
   validationAnswer,
 } from "@/features/dataset-catalog/utils/files-and-facts";
 import {
-  licenseLabel,
+  licenseCredit,
+  modelCredit,
   predictionLicense,
 } from "@/features/dataset-catalog/utils/licenses";
 import { predictionSnippet } from "@/features/dataset-catalog/utils/snippets";
@@ -174,13 +175,12 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
       key="cite"
       citation={citation(entry)}
       credits={[
+        ...(isPublic && item ? [licenseCredit("Result", item.license)] : []),
         ...(isFromOsm
           ? ["Shapes: © OpenStreetMap contributors, ODbL 1.0"]
           : []),
         ...imagery.credits,
-        ...(model?.properties.license && model.properties.license !== "other"
-          ? [`Model: ${licenseLabel(model.properties.license)}`]
-          : []),
+        ...(model ? [modelCredit(model)] : []),
       ]}
     />,
   ];
@@ -296,7 +296,7 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
             ]
           : [
               ...about,
-              isPublic && (
+              advanced && isPublic && (
                 <LoadBox
                   key="load"
                   code={predictionSnippet(stacItemUrl(entry))}

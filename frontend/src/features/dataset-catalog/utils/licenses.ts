@@ -159,6 +159,12 @@ const modelLicenses = (model?: BaseModelStacItem): License[] => {
   });
 };
 
+export const licenseCredit = (label: string, license?: string): string =>
+  `${label}: ${toLicense(license).name}`;
+
+export const modelCredit = (model: BaseModelStacItem): string =>
+  `Model: ${[model.properties.title, ...modelLicenses(model).map(({ name }) => name)].join(", ")}`;
+
 const strictest = (sources: LicenseSource[]): Answer => {
   const all = sources.flatMap(({ licenses }) => licenses);
   const value = CATEGORIES.find((category) =>

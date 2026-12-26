@@ -15,6 +15,8 @@ const result = vi.hoisted(() => ({
 }));
 const model = vi.hoisted(() => ({
   properties: {
+    title: "Building damage",
+    license: "MIT",
     "mlm:output": [
       {
         variables: ["damage"],
@@ -26,6 +28,7 @@ const model = vi.hoisted(() => ({
     "cube:variables": { damage: { values: [3] } },
   },
 }));
+const params = vi.hoisted(() => ({ mappingMode: "basic" }));
 const modelQuery = vi.hoisted(() => ({
   current: {} as { isLoading?: boolean; data?: object },
 }));
@@ -37,23 +40,29 @@ vi.mock("@/features/dataset-catalog/api/catalog", () => ({
       visibility: prediction.visibility,
       results_ready: true,
       user: { osm_id: 1, username: "mapper" },
-      created_at: "2026-12-01T00:00:00Z",
+      submitted_at: "2026-12-01T00:00:00Z",
       hashtags: [],
     },
   }),
-  usePublishedItem: () => ({}),
+  usePublishedItem: () => ({
+    data: { license: "CC-BY-4.0", links: [], assets: {} },
+  }),
   useValidation: () => ({}),
   usePin: () => ({}),
 }));
 vi.mock("@/features/dataset-catalog/hooks/use-entry-imagery", () => ({
   LOADING_LICENSE: { label: "License", value: "Loading" },
-  useEntryImagery: () => ({ facts: [], credits: [], licenses: [] }),
+  useEntryImagery: () => ({
+    facts: [],
+    credits: ["Imagery: Naxa, CC BY 4.0"],
+    licenses: [],
+  }),
 }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
   useStacModelItem: () => modelQuery.current,
 }));
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
-  useTryFairParams: () => ({ mappingMode: "basic" }),
+  useTryFairParams: () => params,
 }));
 vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
@@ -66,19 +75,25 @@ vi.mock(
     useResultTileFields: () => ({ data: undefined }),
   }),
 );
+vi.mock("@/features/dataset-catalog/components/publish-box", () => ({
+  PublishBox: () => null,
+}));
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
   DetailLayout: ({
     actions,
     side,
+    boxes,
     factRows,
   }: {
     actions: ReactNode;
     side: ReactNode;
+    boxes: ReactNode[];
     factRows: { label: string; value: string }[][];
   }) => (
     <>
       {actions}
       {side}
+      {boxes}
       {factRows.flat().map(({ label, value }) => (
         <p key={label}>{`${label}: ${value}`}</p>
       ))}
@@ -92,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   prediction.visibility = "public";
+  params.mappingMode = "basic";
   result.current = {};
 });
 
@@ -153,4 +169,30 @@ it("waits for the model before it states the license and accuracy", () => {
   modelQuery.current = { data: model };
   rerender(<PredictionDatasetPage />);
   expect(screen.getByText("Model accuracy: Not reported")).toBeInTheDocument();
+});
+
+it("puts the licenses of the result, imagery and model in the citation", () => {
+  render(<PredictionDatasetPage />, { wrapper: MemoryRouter });
+  expect(screen.getByText(/^mapper \(2026\)/).textContent).toMatch(
+    /\nResult: CC BY 4\.0\nImagery: Naxa, CC BY 4\.0\nModel: Building damage, MIT$/,
+  );
+});
+
+it("cites a private prediction without a result license", () => {
+  prediction.visibility = "private";
+  render(<PredictionDatasetPage />, { wrapper: MemoryRouter });
+  expect(screen.getByText(/^mapper \(2026\)/).textContent).toMatch(
+    /\/21\nImagery: Naxa, CC BY 4\.0\nModel: Building damage, MIT$/,
+  );
+});
+
+it("shows Python in Advanced only", () => {
+  auth.isAuthenticated = true;
+  const { rerender } = render(<PredictionDatasetPage />, {
+    wrapper: MemoryRouter,
+  });
+  expect(screen.queryByText("Python")).toBeNull();
+  params.mappingMode = "advanced";
+  rerender(<PredictionDatasetPage />);
+  expect(screen.getByText("Python")).toBeInTheDocument();
 });

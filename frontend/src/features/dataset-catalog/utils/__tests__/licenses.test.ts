@@ -3,6 +3,7 @@ import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import {
   datasetLicense,
   licenseLabel,
+  modelCredit,
   predictionLicense,
 } from "@/features/dataset-catalog/utils/licenses";
 
@@ -23,6 +24,18 @@ describe("licenses", () => {
     ["MIT", "MIT"],
   ])("writes %s as %s", (license, label) => {
     expect(licenseLabel(license)).toBe(label);
+  });
+
+  it("credits a model with its name and every license", () => {
+    const damage = model(
+      "other",
+      "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
+      "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    );
+    damage.properties.title = "Building damage";
+    expect(modelCredit(damage)).toBe(
+      "Model: Building damage, DINOv3 License, CC BY-NC-SA 4.0",
+    );
   });
 
   it.each([
