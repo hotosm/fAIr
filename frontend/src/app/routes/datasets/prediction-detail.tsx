@@ -114,7 +114,9 @@ const Attributes = ({
 const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const { isAuthenticated, user } = useAuth();
   const { mappingMode } = useTryFairParams();
-  const { data: model } = useStacModelItem(prediction.local_model_stac_id);
+  const { data: model, isLoading: modelLoading } = useStacModelItem(
+    prediction.local_model_stac_id,
+  );
   const isPublic = prediction.visibility === "public";
   const { data: item, isLoading: itemLoading } = usePublishedItem(
     prediction.stac_id,
@@ -211,11 +213,11 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
                 label: "License",
                 value: "Not set",
               }
-            : imagery.isLoading || itemLoading
+            : imagery.isLoading || itemLoading || modelLoading
               ? LOADING_LICENSE
               : {
                   label: "License",
-                  ...predictionLicense(item?.license, imagery.licenses, model),
+                  ...predictionLicense(item, imagery.licenses, model),
                 },
           {
             label: "Validation",
@@ -223,7 +225,10 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
               ? LOADING
               : validationAnswer(validation)),
           },
-          { label: "Model accuracy", ...modelAccuracy(model) },
+          {
+            label: "Model accuracy",
+            ...(modelLoading ? LOADING : modelAccuracy(model)),
+          },
           {
             label: "Features",
             value:

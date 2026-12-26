@@ -6,10 +6,14 @@ import {
   predictionLicense,
 } from "@/features/dataset-catalog/utils/licenses";
 
-const model = (license: string, href = "") =>
+const model = (license: string, ...hrefs: string[]) =>
   ({
     properties: { license },
-    links: [{ rel: "license", href }],
+    links: hrefs.map((href) => ({
+      rel: "license",
+      href,
+      title: "DINOv3 License",
+    })),
   }) as unknown as BaseModelStacItem;
 
 describe("licenses", () => {
@@ -22,49 +26,81 @@ describe("licenses", () => {
   });
 
   it.each([
-    ["ODbL-1.0", ["CC-BY-4.0"], "ODbL 1.0", "Imagery CC BY 4.0", false],
-    [
-      "ODbL-1.0",
-      ["CC-BY-4.0", "CC-BY-NC-4.0"],
-      "Non-commercial",
-      "Labels ODbL 1.0, imagery CC BY 4.0 and CC BY-NC 4.0",
-      true,
-    ],
-    [
-      "ODbL-1.0",
-      [undefined],
-      "Imagery license unknown",
-      "Labels ODbL 1.0",
-      true,
-    ],
-    [undefined, ["CC-BY-4.0"], "Not set", "Imagery CC BY 4.0", true],
-    ["ODbL-1.0", null, "ODbL 1.0", "Imagery license could not be loaded", true],
+    ["ODbL-1.0", ["CC-BY-4.0"], "Commercial use allowed"],
+    ["ODbL-1.0", ["CC-BY-4.0", "CC-BY-NC-4.0"], "Non-commercial"],
+    ["ODbL-1.0", ["CC-BY-NC-3.0"], "Non-commercial"],
+    ["CC-BY-NC-4.0", [undefined], "Non-commercial"],
+    ["CC-BY-NC-4.0", null, "Non-commercial"],
+    ["ODbL-1.0", [undefined, "other"], "Unspecified"],
+    [undefined, ["CC-BY-4.0"], "Unspecified"],
+    ["ODbL-1.0", ["other"], "Custom license"],
+    ["ODbL-1.0", null, "Could not be loaded"],
   ])(
-    "states a dataset's %s license beside its imagery %j",
-    (own, imagery, value, note, warn) => {
-      expect(datasetLicense(own, imagery)).toEqual({ value, note, warn });
+    "puts a dataset with %s labels and %j imagery under %s",
+    (labels, imagery, category) => {
+      expect(datasetLicense(labels, imagery).value).toBe(category);
     },
   );
 
-  it("warns when a prediction's sources are non-commercial", () => {
-    const nonCommercial = model(
-      "other",
-      "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
-    );
-    expect(
-      predictionLicense("CC-BY-4.0", ["CC-BY-NC-4.0"], nonCommercial),
-    ).toEqual({
-      value: "CC BY 4.0",
-      note: "Non-commercial imagery and model",
-      warn: true,
-    });
-    expect(
-      predictionLicense("CC0-1.0", ["CC-BY-4.0"], model("Apache-2.0")),
-    ).toEqual({ value: "CC0 1.0", note: undefined, warn: false });
-    expect(predictionLicense("CC-BY-4.0", null, nonCommercial)).toEqual({
-      value: "CC BY 4.0",
-      note: "Non-commercial model. Imagery license could not be loaded",
-      warn: true,
-    });
+  it("warns unless commercial use is allowed", () => {
+    expect(datasetLicense("ODbL-1.0", ["CC-BY-4.0"]).warn).toBe(false);
+    expect(datasetLicense("ODbL-1.0", ["CC-BY-NC-4.0"]).warn).toBe(true);
+    expect(datasetLicense("ODbL-1.0", ["other"]).warn).toBe(true);
   });
+
+  it("lists each license once, with its conditions", () => {
+    const { sources } = datasetLicense("ODbL-1.0", [
+      "CC-BY-NC-4.0",
+      "CC-BY-NC-4.0",
+    ]);
+    expect(
+      sources!.map(({ label, licenses }) => [
+        label,
+        ...licenses.map(({ name, conditions }) => `${name}: ${conditions}`),
+      ]),
+    ).toEqual([
+      ["Labels", "ODbL 1.0: credit, share alike"],
+      ["Imagery", "CC BY-NC 4.0: credit, non-commercial"],
+    ]);
+  });
+
+  const dinov3 =
+    "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md";
+  const byNcSa = "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
+  it.each([
+    [model("Apache-2.0"), "Commercial use allowed", ["Apache 2.0"]],
+    [model("other", dinov3), "Custom license", ["DINOv3 License"]],
+    [
+      model("other", dinov3, byNcSa),
+      "Non-commercial",
+      ["DINOv3 License", "CC BY-NC-SA 4.0"],
+    ],
+    [
+      model("other", "http://creativecommons.org/licenses/by-nc-nd/4.0/"),
+      "Non-commercial",
+      ["DINOv3 License"],
+    ],
+    [model("other"), "Custom license", ["Custom license"]],
+    [undefined, "Could not be loaded", ["Could not be loaded"]],
+  ])("counts the licenses of a prediction's model", (used, category, names) => {
+    const { value, sources } = predictionLicense(
+      { license: "CC-BY-4.0" },
+      ["CC-BY-4.0"],
+      used,
+    );
+    expect(value).toBe(category);
+    expect(sources![2].licenses.map(({ name }) => name)).toEqual(names);
+  });
+
+  it.each([
+    [undefined, ["CC-BY-4.0"]],
+    [{ license: "CC-BY-4.0" }, null],
+  ])(
+    "says when a prediction's license %j or imagery %j failed",
+    (item, imagery) => {
+      expect(predictionLicense(item, imagery, model("MIT")).value).toBe(
+        "Could not be loaded",
+      );
+    },
+  );
 });

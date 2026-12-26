@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PredictionDatasetPage } from "../datasets/prediction-detail";
 
 const auth = vi.hoisted(() => ({
@@ -26,6 +26,9 @@ const model = vi.hoisted(() => ({
     "cube:variables": { damage: { values: [3] } },
   },
 }));
+const modelQuery = vi.hoisted(() => ({
+  current: {} as { isLoading?: boolean; data?: object },
+}));
 vi.mock("@/features/dataset-catalog/api/catalog", () => ({
   usePublishedPrediction: () => ({
     data: {
@@ -43,10 +46,11 @@ vi.mock("@/features/dataset-catalog/api/catalog", () => ({
   usePin: () => ({}),
 }));
 vi.mock("@/features/dataset-catalog/hooks/use-entry-imagery", () => ({
+  LOADING_LICENSE: { label: "License", value: "Loading" },
   useEntryImagery: () => ({ facts: [], credits: [], licenses: [] }),
 }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
-  useStacModelItem: () => ({ data: model }),
+  useStacModelItem: () => modelQuery.current,
 }));
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({ mappingMode: "basic" }),
@@ -56,14 +60,28 @@ vi.mock(
   () => ({ useResultFeatures: () => result.current }),
 );
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
-  DetailLayout: ({ actions, side }: Record<string, ReactNode>) => (
+  DetailLayout: ({
+    actions,
+    side,
+    factRows,
+  }: {
+    actions: ReactNode;
+    side: ReactNode;
+    factRows: { label: string; value: string }[][];
+  }) => (
     <>
       {actions}
       {side}
+      {factRows.flat().map(({ label, value }) => (
+        <p key={label}>{`${label}: ${value}`}</p>
+      ))}
     </>
   ),
   DetailMessage: () => null,
 }));
+beforeEach(() => {
+  modelQuery.current = { data: model };
+});
 afterEach(() => {
   cleanup();
   prediction.visibility = "public";
@@ -115,4 +133,17 @@ it("keeps the place of the classes while the features load", () => {
   rerender(<PredictionDatasetPage />);
   expect(container.querySelector(".animate-pulse")).toBeNull();
   expect(screen.getByText("Classes")).toBeInTheDocument();
+});
+
+it("waits for the model before it states the license and accuracy", () => {
+  modelQuery.current = { isLoading: true };
+  const { rerender } = render(<PredictionDatasetPage />, {
+    wrapper: MemoryRouter,
+  });
+  expect(screen.getByText("License: Loading")).toBeInTheDocument();
+  expect(screen.getByText("Model accuracy: Loading")).toBeInTheDocument();
+
+  modelQuery.current = { data: model };
+  rerender(<PredictionDatasetPage />);
+  expect(screen.getByText("Model accuracy: Not reported")).toBeInTheDocument();
 });

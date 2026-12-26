@@ -18,7 +18,10 @@ import {
   ShapeTag,
 } from "@/features/dataset-catalog/components/catalog-badges";
 import type { ClassShare } from "@/features/dataset-catalog/utils/classes";
-import type { Answer } from "@/features/dataset-catalog/utils/licenses";
+import type {
+  Answer,
+  LicenseSource,
+} from "@/features/dataset-catalog/utils/licenses";
 import { DropdownPlacement, ToolTipPlacement } from "@/enums";
 import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
@@ -246,12 +249,72 @@ const ValueSkeleton = ({
   </>
 );
 
+const FactValue = ({ value, warn }: Pick<Answer, "value" | "warn">) =>
+  warn ? (
+    <Badge
+      variant="yellow"
+      className="my-0.5 h-fit cursor-default [&_span]:normal-case"
+    >
+      {value}
+    </Badge>
+  ) : (
+    <span
+      title={value}
+      className="line-clamp-2 text-lg font-semibold leading-snug text-dark"
+    >
+      {value}
+    </span>
+  );
+
+const LicenseSources = ({
+  sources,
+  children,
+}: {
+  sources: LicenseSource[];
+  children: ReactNode;
+}) => (
+  <details className="group w-full">
+    <summary className="relative flex w-fit cursor-pointer list-none items-center gap-1 after:absolute after:-inset-2.5 [&::-webkit-details-marker]:hidden">
+      {children}
+      <ChevronDownIcon
+        aria-hidden
+        className="size-3 shrink-0 transition-transform group-open:rotate-180"
+      />
+    </summary>
+    <ul className="mt-2 flex flex-col text-[13px] leading-snug text-grey">
+      {sources.flatMap(({ label, licenses }) =>
+        licenses.map(({ name, href, conditions }) => (
+          <li key={label + (href ?? name)} className="py-1">
+            {label}:{" "}
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="py-1.5 font-medium text-dark underline"
+              >
+                {name}
+              </a>
+            ) : (
+              <span className="font-medium text-dark">{name}</span>
+            )}
+            {conditions && ` · ${conditions}`}
+          </li>
+        )),
+      )}
+    </ul>
+  </details>
+);
+
 export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
   <dl className="flex flex-wrap gap-px">
-    {facts.map(({ label, value, note, info, warn, isLoading }) => (
+    {facts.map(({ label, value, note, info, warn, sources, isLoading }) => (
       <div
         key={label}
-        className="min-w-[calc(50%-1px)] flex-1 bg-white px-4 py-3.5 xl:min-w-0"
+        className={cn(
+          "min-w-[calc(50%-1px)] flex-1 bg-white px-4 py-3.5 xl:min-w-0",
+          label === "License" && "max-sm:basis-full",
+        )}
       >
         <dt className="flex items-center gap-1 text-xs text-grey">
           {label}
@@ -269,20 +332,12 @@ export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
               value={value}
               className={cn("w-28", label === "Validation" ? "h-8" : "h-6")}
             />
-          ) : warn ? (
-            <Badge
-              variant="yellow"
-              className="my-0.5 h-fit cursor-default [&_span]:normal-case"
-            >
-              {value}
-            </Badge>
+          ) : sources ? (
+            <LicenseSources sources={sources}>
+              <FactValue value={value} warn={warn} />
+            </LicenseSources>
           ) : (
-            <span
-              title={value}
-              className="line-clamp-2 text-lg font-semibold leading-snug text-dark"
-            >
-              {value}
-            </span>
+            <FactValue value={value} warn={warn} />
           )}
           {note && (
             <span className="text-[13px] leading-snug text-grey">{note}</span>

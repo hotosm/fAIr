@@ -21,6 +21,7 @@ In the `architecture` folder there are subfolders for each decision making. In e
 5. [Package Manager Decision](./architecture/adr-choose-package-manager/adr1.md)
 6. [Programming Language Decision](./architecture/adr-choose-language/adr1.md)
 7. [Bundler Decision](./architecture/adr-choose-bundler/adr1.md)
+8. [License Categories Decision](./architecture/adr-license-categories/adr1.md)
 
 ## References
 

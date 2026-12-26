@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it } from "vitest";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/features/dataset-catalog/components/detail-parts";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
 import { LOADING } from "@/features/dataset-catalog/utils/files-and-facts";
+import { datasetLicense } from "@/features/dataset-catalog/utils/licenses";
 
 afterEach(cleanup);
 
@@ -50,4 +51,23 @@ it("heads the page with the number and title", () => {
   expect(
     screen.getByRole("heading", { name: "#42 Kakuma solar panels" }),
   ).toBeInTheDocument();
+});
+
+it("opens the license category to show each license", () => {
+  render(
+    <KeyFacts
+      facts={[
+        { label: "License", ...datasetLicense("ODbL-1.0", ["CC-BY-NC-4.0"]) },
+      ]}
+    />,
+  );
+  const imagery = screen.getByText("CC BY-NC 4.0");
+  expect(imagery).not.toBeVisible();
+
+  fireEvent.click(screen.getByText("Non-commercial"));
+  expect(imagery).toBeVisible();
+  expect(imagery).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-nc/4.0/",
+  );
 });
