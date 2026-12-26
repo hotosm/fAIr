@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -504,6 +505,31 @@ def test_a_poll_leaves_the_outputs_to_the_worker_already_writing_them(
     prediction.refresh_from_db()
     post_process.assert_not_called()
     assert prediction.results_ready is False
+
+
+@pytest.mark.django_db(transaction=True, available_apps=["accounts", "predictions", "django_tasks_db"])
+@patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.COMPLETED)
+@patch("predictions.tasks.delete_input_tiles")
+def test_writing_outputs_may_outlast_the_idle_in_transaction_timeout(
+    _delete, _status, prediction: Prediction
+) -> None:
+    def slow_post_run(_prediction: Prediction) -> int:
+        time.sleep(0.5)
+        return 7
+
+    _awaiting_outputs(prediction)
+    with connection.cursor() as own:
+        own.execute("SET idle_in_transaction_session_timeout = '200ms'")
+    try:
+        with patch("predictions.tasks.post_process_prediction", side_effect=slow_post_run):
+            sync_prediction_status.call(prediction_id=prediction.pk)
+    finally:
+        with connection.cursor() as own:
+            own.execute("RESET idle_in_transaction_session_timeout")
+
+    prediction.refresh_from_db()
+    assert prediction.results_ready is True
+    assert prediction.feature_count == 7
 
 
 @patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.COMPLETED)
