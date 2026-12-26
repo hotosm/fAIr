@@ -84,7 +84,7 @@ same server.
 | `AWS_ACCESS_KEY_ID`     | yes (at runtime) | `null`      |                                                  |
 | `AWS_SECRET_ACCESS_KEY` | yes (at runtime) | `null`      |                                                  |
 | `AWS_ENDPOINT_URL`      | no               | `null`      | Set for non-AWS S3 (MinIO, Cloudflare R2, etc.). |
-| `PRESIGNED_URL_EXPIRY`  | no               | `900`       | Presigned-URL TTL in seconds.                    |
+| `PRESIGNED_URL_EXPIRY`  | no               | `21600`     | Lifetime of download and tile links, in seconds. A large map request result draws its map from tiles through one link, so an open page can stop loading new areas after this time. The maximum on AWS is 604800 (7 days). A link signed with temporary or role credentials also expires when they do. |
 
 ### Hugging Face Hub
 

@@ -1,6 +1,10 @@
+import { featureFilter } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import {
   applyResultFilter,
+  NO_RESULT_FILTER,
+  type ResultFilter,
+  resultFilterExpression,
   resultFilterOptions,
 } from "@/features/user-profile/components/map-requests/result-filters";
 import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -143,5 +147,49 @@ describe("applyResultFilter", () => {
       hidden: { damage_class: [0] },
     });
     expect(ids(shown)).toEqual(["high", "missing"]);
+  });
+});
+
+describe("resultFilterExpression", () => {
+  const shownBy = (filter: ResultFilter) => {
+    const { filter: test } = featureFilter(
+      resultFilterExpression(filter) ?? undefined,
+      "layers[0].filter",
+    );
+    return (properties: Record<string, unknown>) =>
+      test({ zoom: 14 }, { type: 3, properties, geometry: [] });
+  };
+
+  it("is null when the filter hides nothing", () => {
+    expect(resultFilterExpression(NO_RESULT_FILTER)).toBeNull();
+  });
+
+  it.each([
+    [{}, true],
+    [{ confidence: null }, true],
+    [{ confidence: "" }, true],
+    [{ confidence: "abc" }, true],
+    [{ confidence: "0.45" }, false],
+    [{ confidence: 0.45 }, false],
+    [{ confidence: 0.5 }, true],
+    [{ confidence: 0.95 }, true],
+  ])("with a 0.5 minimum confidence, shows %j: %s", (properties, shown) => {
+    const isShown = shownBy({ minimums: { confidence: 0.5 }, hidden: {} });
+    expect(isShown(properties)).toBe(shown);
+  });
+
+  it.each([
+    [{ class: 1 }, false],
+    [{ class: "1" }, false],
+    [{ class: 2 }, true],
+    [{}, true],
+    [{ flag: true }, false],
+    [{ flag: false }, true],
+  ])("hiding class 1 and flag true, shows %j: %s", (properties, shown) => {
+    const isShown = shownBy({
+      minimums: {},
+      hidden: { class: [1], flag: [true] },
+    });
+    expect(isShown(properties)).toBe(shown);
   });
 });

@@ -138,6 +138,9 @@ importers:
         specifier: ^5.0.3
         version: 5.0.15(@types/react@19.1.8)(react@19.1.0)
     devDependencies:
+      '@maplibre/maplibre-gl-style-spec':
+        specifier: ^26.8.0
+        version: 26.8.0
       '@tailwindcss/typography':
         specifier: ^0.5.15
         version: 0.5.20(tailwindcss@3.4.19)

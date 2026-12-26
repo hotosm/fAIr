@@ -21,7 +21,8 @@ export const ResultFiltersPanel = ({
   options: ResultFilterOptions;
   filter: ResultFilter;
   onChange: (filter: ResultFilter) => void;
-  shown: number;
+  /** Left out for a result drawn from tiles, which can't count what a filter hides. */
+  shown?: number;
   total: number;
 }) => {
   const idPrefix = useId();
@@ -47,6 +48,8 @@ export const ResultFiltersPanel = ({
     Object.values(filter.minimums).some((min) => min > 0) ||
     Object.values(filter.hidden).some((values) => values.length);
 
+  const totalText = `${total.toLocaleString()} ${isActive ? "total" : "features"}`;
+
   return (
     // Reset sits over the header row: a button inside <summary> would also toggle it.
     <div className="relative">
@@ -58,7 +61,9 @@ export const ResultFiltersPanel = ({
           </span>
           <span className="flex items-center gap-2">
             <span className="whitespace-nowrap font-normal text-grey tabular-nums">
-              {shown.toLocaleString()} of {total.toLocaleString()}
+              {shown === undefined
+                ? totalText
+                : `${shown.toLocaleString()} of ${total.toLocaleString()}`}
             </span>
             <span className="size-8 shrink-0" aria-hidden="true" />
             <ChevronDownIcon
@@ -69,7 +74,9 @@ export const ResultFiltersPanel = ({
         </summary>
         <div className="mt-3 space-y-3">
           <p className="sr-only" role="status">
-            Showing {shown.toLocaleString()} of {total.toLocaleString()}
+            {shown === undefined
+              ? totalText
+              : `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`}
           </p>
           {isActive && (
             <p className="text-grey">

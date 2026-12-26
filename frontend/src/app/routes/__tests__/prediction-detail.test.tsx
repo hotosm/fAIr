@@ -59,6 +59,13 @@ vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
   () => ({ useResultFeatures: () => result.current }),
 );
+vi.mock(
+  "@/features/user-profile/components/map-requests/result-tiles",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useResultTileFields: () => ({ data: undefined }),
+  }),
+);
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
   DetailLayout: ({
     actions,

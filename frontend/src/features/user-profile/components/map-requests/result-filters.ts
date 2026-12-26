@@ -1,3 +1,4 @@
+import type { ExpressionSpecification } from "maplibre-gl";
 import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 
 /** What the result map hides: features under a variable's minimum, or holding a hidden value. */
@@ -75,4 +76,38 @@ export const applyResultFilter = (
       );
     }),
   };
+};
+
+/** `applyResultFilter` as a MapLibre filter, for results drawn from tiles; null when nothing is hidden. */
+export const resultFilterExpression = (
+  filter: ResultFilter,
+): ExpressionSpecification | null => {
+  const minimums = Object.entries(filter.minimums).filter(([, min]) => min > 0);
+  const hidden = Object.entries(filter.hidden).filter(
+    ([, values]) => values.length,
+  );
+  if (!minimums.length && !hidden.length) return null;
+  return [
+    "all",
+    ...minimums.map(
+      ([name, min]): ExpressionSpecification => [
+        "any",
+        ["!", ["has", name]],
+        ["==", ["get", name], null],
+        ["==", ["get", name], ""],
+        // Text that is not a number converts to the fallback, so it stays shown.
+        [">=", ["to-number", ["get", name], Number.MAX_VALUE], min],
+      ],
+    ),
+    ...hidden.map(
+      ([name, values]): ExpressionSpecification => [
+        "!",
+        [
+          "in",
+          ["to-string", ["get", name]],
+          ["literal", values.map((value) => String(value))],
+        ],
+      ],
+    ),
+  ];
 };

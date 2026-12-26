@@ -30,7 +30,11 @@ vi.mock("@/utils", async (importOriginal) => ({
 vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
   useTryFairParams: () => ({ mappingMode: mappingMode.value }),
 }));
-const mapProps = vi.hoisted(() => ({ canMark: false }));
+const mapProps = vi.hoisted(() => ({
+  canMark: false,
+  tilesUrl: undefined as string | undefined,
+}));
+const resultUrls = vi.hoisted(() => [] as (string | undefined)[]);
 const stacItem = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
   useStacModelItem: () => ({ data: stacItem.value }),
@@ -38,11 +42,15 @@ vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
 vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
   () => ({
-    MapRequestResultMap: (props: { canMark: boolean }) => {
+    MapRequestResultMap: (props: { canMark: boolean; tilesUrl?: string }) => {
       mapProps.canMark = props.canMark;
+      mapProps.tilesUrl = props.tilesUrl;
       return null;
     },
-    useResultFeatures: () => ({ data: results.value }),
+    useResultFeatures: (url?: string) => {
+      resultUrls.push(url);
+      return { data: results.value };
+    },
     useShownResultFeatures: () => results.value ?? null,
     resultFitBox: () => [0, 0, 1, 1],
   }),
@@ -226,6 +234,7 @@ describe("ResultInfoCard results", () => {
     );
 
     expect(screen.getByText("2 features detected")).toBeInTheDocument();
+    expect(screen.getByText("Map Output")).toBeInTheDocument();
     expect(screen.queryByText(/marked as invalid/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", {
@@ -278,5 +287,38 @@ describe("MapRequestResultPage marking", () => {
       classProperty: "damage_class",
     });
     expect(mapProps.canMark).toBe(true);
+  });
+});
+
+describe("MapRequestResultPage large result", () => {
+  it("draws a large result from its tiles, never downloading its GeoJSON", () => {
+    results.value = undefined;
+    stacItem.value = undefined;
+    resultUrls.length = 0;
+    prediction.value = {
+      id: 99,
+      local_model_stac_id: "buildings",
+      user: { osm_id: 8 },
+      feature_count: 227056,
+      assets: {
+        geojson: "https://example.com/result.geojson",
+        geoparquet: "https://example.com/result.parquet",
+        pmtiles: "https://example.com/result.pmtiles",
+      },
+      bbox: [0, 0, 1, 1],
+      zoom: 19,
+    };
+    render(
+      <MemoryRouter initialEntries={["/map-requests/99"]}>
+        <Routes>
+          <Route path="/map-requests/:id" element={<MapRequestResultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(mapProps.tilesUrl).toBe("https://example.com/result.pmtiles");
+    expect(resultUrls.length).toBeGreaterThan(0);
+    expect(resultUrls.every((url) => url === undefined)).toBe(true);
+    expect(mapProps.canMark).toBe(false);
+    expect(screen.queryByText("Map Output")).toBeNull();
   });
 });

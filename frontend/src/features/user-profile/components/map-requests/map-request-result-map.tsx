@@ -24,8 +24,11 @@ import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-cl
 import useScreenSize from "@/hooks/use-screen-size";
 import {
   applyResultFilter,
+  NO_RESULT_FILTER,
+  resultFilterExpression,
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
+import { tileLegendItems } from "@/features/user-profile/components/map-requests/result-tiles";
 import {
   FeatureFeedbackLayer,
   type FeatureFeedbackState,
@@ -142,6 +145,8 @@ export const MapRequestResultMap = ({
   feedback,
   canMark,
   multiSelect = false,
+  tilesUrl,
+  filter = NO_RESULT_FILTER,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -155,9 +160,12 @@ export const MapRequestResultMap = ({
   feedback: FeatureFeedbackState;
   canMark: boolean;
   multiSelect?: boolean;
+  /** Set for a large result, which is drawn from these tiles with `filter`. */
+  tilesUrl?: string;
+  filter?: ResultFilter;
 }) => {
   const { isSmallViewport } = useScreenSize();
-  const { mapContainerRef, map } = useMapInstance(false, false);
+  const { mapContainerRef, map } = useMapInstance(true, false);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const { data: modelItem, error: modelItemError } =
     useStacModelItem(modelStacId);
@@ -171,9 +179,20 @@ export const MapRequestResultMap = ({
 
   const {
     data: predictions = null,
-    isPending: resultsLoading,
+    isPending,
     isError: resultsFailed,
-  } = useResultFeatures(geojsonUrl);
+  } = useResultFeatures(tilesUrl ? undefined : geojsonUrl);
+  const resultsLoading = !tilesUrl && isPending;
+  // Slider drags refilter every drawn tile, so they wait for the controls to settle.
+  const deferredFilter = useDeferredValue(filter);
+  const tileFilter = useMemo(
+    () => resultFilterExpression(deferredFilter),
+    [deferredFilter],
+  );
+  const tiles = useMemo(
+    () => (tilesUrl ? { url: tilesUrl, filter: tileFilter } : null),
+    [tilesUrl, tileFilter],
+  );
 
   // Derive a fallback bbox from the loaded predictions so the polygon/points
   // layers still have a usable extent even when prediction.bbox is absent.
@@ -221,6 +240,8 @@ export const MapRequestResultMap = ({
         predictionGridZoom={gridZoom}
         outputType={outputType}
         classStyle={classStyle}
+        tiles={tiles}
+        legendItems={tiles ? tileLegendItems(classStyle) : undefined}
         isFeedbackOpen={feedback.selectedIds.length > 0}
         swipe={{
           preImageryUrl: secondaryImagery?.url,

@@ -19,6 +19,10 @@ import {
 } from "@/features/dataset-catalog/utils/licenses";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { useResultFeatures } from "@/features/user-profile/components/map-requests/map-request-result-map";
+import {
+  largeResultTilesUrl,
+  useResultTileFields,
+} from "@/features/user-profile/components/map-requests/result-tiles";
 import type { TOfflinePrediction } from "@/types";
 import { showSuccessToast } from "@/utils";
 
@@ -38,9 +42,12 @@ const useSources = (prediction: PublishBoxProps["prediction"]) => {
   const other = useImageryItems(second, prediction.geometry);
   const images = [latest, ...(second ? [other] : [])];
   const { data: model } = useStacModelItem(prediction.local_model_stac_id);
+  const tilesUrl = largeResultTilesUrl(prediction);
   const { data: result, isLoading: isResultLoading } = useResultFeatures(
-    prediction.assets?.geojson,
+    tilesUrl ? undefined : prediction.assets?.geojson,
   );
+  const { data: tileFields, isLoading: areFieldsLoading } =
+    useResultTileFields(tilesUrl);
   const warnings = [
     [...(latest.data ?? []), ...(other.data ?? [])].some(({ license }) =>
       isNonCommercial(license ?? ""),
@@ -50,13 +57,19 @@ const useSources = (prediction: PublishBoxProps["prediction"]) => {
   ].filter((warning) => typeof warning === "string");
   return {
     warnings,
-    isLoading: latest.isLoading || other.isLoading || isResultLoading,
+    isLoading:
+      latest.isLoading ||
+      other.isLoading ||
+      isResultLoading ||
+      areFieldsLoading,
     needsImageryLicense: images.some(
       ({ data, isLoading }) =>
         !isLoading &&
         (!data?.length || isUnlicensed(data.map(({ license }) => license))),
     ),
-    isFromOsm: hasOsmShapes(result),
+    isFromOsm: tilesUrl
+      ? !!tileFields?.includes("osm_id")
+      : hasOsmShapes(result),
   };
 };
 

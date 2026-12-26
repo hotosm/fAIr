@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     aws_access_key_id: SecretStr | None = None
     aws_secret_access_key: SecretStr | None = None
     aws_endpoint_url: AnyHttpUrl | None = None
-    presigned_url_expiry: int = 900
+    presigned_url_expiry: int = 21600
 
     # Hugging Face Hub, where admins can publish built datasets
     hf_token: SecretStr | None = None

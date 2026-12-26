@@ -1,5 +1,6 @@
 import { Map } from "maplibre-gl";
 import {
+  ComponentProps,
   KeyboardEvent,
   PointerEvent,
   useEffect,
@@ -47,6 +48,7 @@ type TryFairSwipeProps = {
   /** Marks on `predictions`, drawn on this side too. */
   feedback?: FeatureFeedbackState | null;
   canMark?: boolean;
+  tiles?: ComponentProps<typeof TryFairPredictionsLayer>["tiles"];
 };
 
 // OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
@@ -83,6 +85,7 @@ export const TryFairSwipe = ({
   labelInset = SWIPE_LABEL_INSET.phone,
   feedback,
   canMark = false,
+  tiles,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -196,6 +199,7 @@ export const TryFairSwipe = ({
         predictionGridZoom={predictionGridZoom}
         outputType={outputType}
         classStyle={classStyle}
+        tiles={tiles}
       />
       {feedback && (
         <FeatureFeedbackOverlay

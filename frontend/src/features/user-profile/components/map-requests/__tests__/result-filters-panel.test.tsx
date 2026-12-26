@@ -36,6 +36,30 @@ describe("ResultFiltersPanel", () => {
     ).not.toHaveAttribute("open");
   });
 
+  it("gives only the total for a result drawn from tiles", () => {
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={vi.fn()}
+        total={227056}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("227,056 features");
+  });
+
+  it("calls the count of a result drawn from tiles a total once a filter is set", () => {
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ ...NO_RESULT_FILTER, minimums: { confidence: 0.9 } }}
+        onChange={vi.fn()}
+        total={227056}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("227,056 total");
+  });
+
   it("sets a minimum from the slider", () => {
     const onChange = vi.fn();
     render(

@@ -18,6 +18,16 @@ vi.mock("@/utils", async (importOriginal) => ({
   showSuccessToast: vi.fn(),
 }));
 
+const tileFields = vi.hoisted(() => ({ value: {} as Record<string, string> }));
+vi.mock("pmtiles", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("pmtiles")>()),
+  PMTiles: class {
+    getMetadata = async () => ({
+      vector_layers: [{ fields: tileFields.value }],
+    });
+  },
+}));
+
 vi.mock("@/components/ui/form", () => ({
   Select: ({
     label,
@@ -73,13 +83,17 @@ vi.stubGlobal(
   vi.fn(async () => Response.json({ features: [{ properties: result }] })),
 );
 
-const prediction = (isPrivate: boolean, image: string) =>
+const prediction = (isPrivate: boolean, image: string, featureCount = 1) =>
   ({
     id: 16,
     visibility: isPrivate ? "private" : "public",
     imagery: { image },
     local_model_stac_id: "damage",
-    assets: { geojson: "https://s3/a.geojson" },
+    feature_count: featureCount,
+    assets: {
+      geojson: "https://s3/a.geojson",
+      pmtiles: "https://s3/a.pmtiles",
+    },
   }) as unknown as PredictionRow;
 
 const CATALOG_IMAGE =
@@ -94,11 +108,18 @@ const getImage = vi.spyOn(axios, "get").mockResolvedValue({
   },
 });
 
-const renderBox = (isPrivate: boolean, image = CATALOG_IMAGE) =>
+const renderBox = (
+  isPrivate: boolean,
+  image = CATALOG_IMAGE,
+  featureCount = 1,
+) =>
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <PublishBox prediction={prediction(isPrivate, image)} showLink />
+        <PublishBox
+          prediction={prediction(isPrivate, image, featureCount)}
+          showLink
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -108,6 +129,7 @@ afterEach(() => {
   post.mockClear();
   client.clear();
   result.osm_id = null;
+  tileFields.value = {};
 });
 
 describe("PublishBox", () => {
@@ -210,6 +232,15 @@ describe("PublishBox", () => {
         note: "",
       }),
     );
+  });
+
+  it("reads OpenStreetMap shapes of a large result from its tiles, not its GeoJSON", async () => {
+    tileFields.value = { osm_id: "Number", class: "String" };
+    vi.mocked(fetch).mockClear();
+    renderBox(true, CATALOG_IMAGE, 227056);
+
+    await screen.findByText("ODbL 1.0 (OpenStreetMap shapes)");
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith("https://s3/a.geojson");
   });
 
   it("links a published one to its page in Datasets and can unpublish it", async () => {

@@ -21,6 +21,7 @@ import {
   outputTypesFor,
 } from "@/features/try-fair/utils/common";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
+import { largeResultTilesUrl } from "@/features/user-profile/components/map-requests/result-tiles";
 import {
   MapRequestResultMap,
   resultFitBox,
@@ -79,6 +80,8 @@ export const ResultInfoCard = ({
   params,
   showDownloadResult,
   geojsonUrl,
+  tilesUrl,
+  featureCount,
   predictionId,
   feedback,
   filter,
@@ -97,6 +100,9 @@ export const ResultInfoCard = ({
   params: TOfflinePrediction["params"];
   showDownloadResult: boolean;
   geojsonUrl?: string;
+  /** Set for a large result, drawn from tiles: counts come from `featureCount`. */
+  tilesUrl?: string;
+  featureCount?: number | null;
   predictionId: number;
   /** Marks on this map request; null while marking is off. */
   feedback: FeatureFeedbackState | null;
@@ -107,7 +113,10 @@ export const ResultInfoCard = ({
 }) => {
   const { mappingMode } = useTryFairParams();
   const { data: modelItem } = useStacModelItem(modelStacId);
-  const { data: predictions } = useResultFeatures(geojsonUrl);
+  const { data: predictions } = useResultFeatures(
+    tilesUrl ? undefined : geojsonUrl,
+  );
+  const total = tilesUrl ? featureCount : predictions?.features.length;
   const classStyle = useMemo(
     () => getPredictionClassStyle(modelItem),
     [modelItem],
@@ -130,8 +139,11 @@ export const ResultInfoCard = ({
   const baseModel = baseLookup.data?.results[0];
   const detailsModel = baseModel ?? localLookup.data?.results[0] ?? null;
   const [showDetails, setShowDetails] = useState(false);
-  const outputTypes = outputTypesFor(modelItem).filter(
-    ({ type }) => type !== TryFairMapOutputType.CLUSTER,
+  // Tiles hold the shapes as drawn, so a large result has no points output.
+  const outputTypes = outputTypesFor(modelItem).filter(({ type }) =>
+    tilesUrl
+      ? type === TryFairMapOutputType.POLYGON
+      : type !== TryFairMapOutputType.CLUSTER,
   );
 
   const copyImageryLink = async () => {
@@ -212,36 +224,38 @@ export const ResultInfoCard = ({
           document.body,
         )}
 
-      <div>
-        <p className="text-dark text-xs mb-2">Map Output</p>
-        <div className="flex items-center gap-2">
-          {outputTypes.map(({ type, label, icon }) => (
-            <ToolTip key={type} content={label}>
-              <button
-                type="button"
-                aria-label={label}
-                onClick={() => onOutputTypeChange(type)}
-                className={cn(
-                  "flex-1 flex items-center justify-center py-2 rounded-lg",
-                  outputType === type
-                    ? "bg-secondary text-primary border-[#D63F4080] border"
-                    : "bg-off-white",
-                )}
-              >
-                {icon}
-              </button>
-            </ToolTip>
-          ))}
+      {outputTypes.length > 1 && (
+        <div>
+          <p className="text-dark text-xs mb-2">Map Output</p>
+          <div className="flex items-center gap-2">
+            {outputTypes.map(({ type, label, icon }) => (
+              <ToolTip key={type} content={label}>
+                <button
+                  type="button"
+                  aria-label={label}
+                  onClick={() => onOutputTypeChange(type)}
+                  className={cn(
+                    "flex-1 flex items-center justify-center py-2 rounded-lg",
+                    outputType === type
+                      ? "bg-secondary text-primary border-[#D63F4080] border"
+                      : "bg-off-white",
+                  )}
+                >
+                  {icon}
+                </button>
+              </ToolTip>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {predictions && (
+      {total != null && (
         <ResultFiltersPanel
           options={filterOptions}
           filter={filter}
           onChange={onFilterChange}
-          shown={shownCount}
-          total={predictions.features.length}
+          shown={tilesUrl ? undefined : shownCount}
+          total={total}
         />
       )}
 
@@ -282,9 +296,9 @@ export const ResultInfoCard = ({
         </details>
       )}
 
-      {showDownloadResult && predictions && (
+      {showDownloadResult && total != null && (
         <ResultsSummary
-          detectedCount={predictions.features.length}
+          detectedCount={total}
           validCount={feedback?.validFeatures.features.length}
           invalidCount={feedback?.invalidFeatures.features.length}
           classColored={!!classStyle?.colored}
@@ -350,8 +364,10 @@ export const MapRequestResultPage = () => {
   const [filter, setFilter] = useState<ResultFilter>(NO_RESULT_FILTER);
 
   const geojsonUrl = prediction?.assets?.geojson;
-  const { data: predictions = null } = useResultFeatures(geojsonUrl);
-  const shownPredictions = useShownResultFeatures(geojsonUrl, filter);
+  const tilesUrl = largeResultTilesUrl(prediction);
+  const featuresUrl = tilesUrl ? undefined : geojsonUrl;
+  const { data: predictions = null } = useResultFeatures(featuresUrl);
+  const shownPredictions = useShownResultFeatures(featuresUrl, filter);
   // Marks are matched to the features drawn, as in try-now.
   const { data: modelItem } = useStacModelItem(prediction?.local_model_stac_id);
   const classStyle = useMemo(
@@ -481,9 +497,13 @@ export const MapRequestResultPage = () => {
               shownPredictions={shownPredictions}
               feedback={featureFeedback}
               canMark={
-                isFeedbackEnabled && outputType === TryFairMapOutputType.POLYGON
+                isFeedbackEnabled &&
+                !tilesUrl &&
+                outputType === TryFairMapOutputType.POLYGON
               }
               multiSelect={mappingMode === "advanced"}
+              tilesUrl={tilesUrl}
+              filter={filter}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
@@ -504,6 +524,8 @@ export const MapRequestResultPage = () => {
               params={prediction.params}
               showDownloadResult={isAuthenticated}
               geojsonUrl={geojsonUrl}
+              tilesUrl={tilesUrl}
+              featureCount={prediction.feature_count}
               predictionId={prediction.id}
               feedback={feedbackContext ? featureFeedback : null}
               filter={filter}
@@ -528,6 +550,8 @@ export const MapRequestResultPage = () => {
                   params={prediction.params}
                   showDownloadResult={isAuthenticated}
                   geojsonUrl={geojsonUrl}
+                  tilesUrl={tilesUrl}
+                  featureCount={prediction.feature_count}
                   predictionId={prediction.id}
                   feedback={feedbackContext ? featureFeedback : null}
                   filter={filter}

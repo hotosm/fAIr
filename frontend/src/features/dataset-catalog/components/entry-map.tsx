@@ -19,6 +19,7 @@ import { imagerySource } from "@/features/dataset-catalog/utils/overlay-style";
 import { ResultMap } from "@/features/try-fair/components/map/result-map";
 import { useIsDrawing } from "@/features/try-fair/hooks/use-is-drawing";
 import { PREDICTION_LAYER_IDS } from "@/features/try-fair/utils/common";
+import { tileLegendItems } from "@/features/user-profile/components/map-requests/result-tiles";
 import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import type { BBOX } from "@/types";
@@ -114,6 +115,8 @@ const showBounds = (map: Map, bounds: GeoJSON.BBox, duration: number) =>
 type EntryMapProps = {
   entry: CatalogEntry;
   features: GeoJSON.FeatureCollection | null;
+  /** Set for a large result, drawn from these tiles in place of `features`. */
+  tilesUrl?: string;
   isLoading: boolean;
   classStyle: PredictionClassStyle | null;
   shares: ClassShare[];
@@ -123,6 +126,7 @@ type EntryMapProps = {
 export const EntryMap = ({
   entry,
   features,
+  tilesUrl,
   isLoading,
   classStyle,
   shares,
@@ -147,6 +151,10 @@ export const EntryMap = ({
 
   const isDrawing = useIsDrawing(map, features, CLUSTERS);
   const isPoint = features?.features[0]?.geometry?.type === "Point";
+  const tiles = useMemo(
+    () => (tilesUrl ? { url: tilesUrl, filter: null } : null),
+    [tilesUrl],
+  );
   return (
     <figure className={FRAME}>
       <ResultMap
@@ -156,6 +164,7 @@ export const EntryMap = ({
         predictionBBox={bounds}
         outputType={TryFairMapOutputType.POLYGON}
         classStyle={classStyle}
+        tiles={tiles}
         swipe={{
           preImageryUrl: entry.beforeImageryUrl,
           labels: swipeLabels,
@@ -169,7 +178,9 @@ export const EntryMap = ({
                 fillOpacity: isPoint ? 1 : 0.3,
                 shape: isPoint ? "circle" : "square",
               }))
-            : undefined
+            : tiles
+              ? tileLegendItems(classStyle)
+              : undefined
         }
         controls={
           <>

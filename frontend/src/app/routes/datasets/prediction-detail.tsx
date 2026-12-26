@@ -62,6 +62,10 @@ import {
   type PredictionClassStyle,
 } from "@/features/try-fair/utils/prediction-classes";
 import { useResultFeatures } from "@/features/user-profile/components/map-requests/map-request-result-map";
+import {
+  largeResultTilesUrl,
+  useResultTileFields,
+} from "@/features/user-profile/components/map-requests/result-tiles";
 import { cn } from "@/utils";
 
 export const PredictionDatasetPage = () => {
@@ -134,9 +138,11 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
     task: taskName(model?.properties["mlm:tasks"]),
   };
   const imagery = useEntryImagery(entry);
+  const tilesUrl = largeResultTilesUrl(prediction);
   const { data: result = null, isLoading } = useResultFeatures(
-    entry.geojsonUrl,
+    tilesUrl ? undefined : entry.geojsonUrl,
   );
+  const { data: tileFields } = useResultTileFields(tilesUrl);
   const classStyle = useMemo(() => getPredictionClassStyle(model), [model]);
   const shares = result ? classShares(classStyle, result.features) : [];
 
@@ -145,7 +151,9 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const canManage =
     isStaff || (isAuthenticated && user.osm_id === prediction.user.osm_id);
   const canPublish = prediction.results_ready && canManage;
-  const isFromOsm = hasOsmShapes(result);
+  const isFromOsm = tilesUrl
+    ? !!tileFields?.includes("osm_id")
+    : hasOsmShapes(result);
   const areaKm2 = prediction.geometry ? area(prediction.geometry) / 1e6 : null;
   const count = prediction.feature_count;
   const {
@@ -243,6 +251,7 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
           key={`${entry.id}-${entry.isPrivate}`}
           entry={entry}
           features={result}
+          tilesUrl={tilesUrl}
           isLoading={isLoading}
           classStyle={classStyle}
           shares={shares}
