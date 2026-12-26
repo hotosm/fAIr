@@ -1,11 +1,14 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from upath import UPath
 
 DOWNLOAD_STEP = "download_input_tiles"
+# Imagery servers fill places without imagery with nodata, black or white.
+BLANK_DARK, BLANK_LIGHT, BLANK_SHARE = 8, 247, 0.99
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +31,39 @@ def chips_every_input_has(downloads: dict[str, dict[str, Path]], context: str) -
                 "%s: %d %s files dropped, missing in another input", context, dropped, name
             )
     return shared
+
+
+def is_blank(chip: Any) -> bool:
+    """True when nearly all of a chip is masked or, if 8-bit, near black or near white."""
+    import numpy as np
+
+    empty = chip.dataset_mask() == 0
+    if chip.colorinterp[0].name == "palette":
+        palette = np.zeros((256, 3), dtype="uint8")
+        for index, rgba in chip.colormap(1).items():
+            palette[index] = rgba[:3]
+        colour = np.moveaxis(palette[chip.read(1)], -1, 0)
+    else:
+        bands = [i for i, c in enumerate(chip.colorinterp, 1) if c.name != "alpha"]
+        colour = chip.read(bands[:3]) if chip.dtypes[0] == "uint8" else None
+    if colour is not None:
+        empty |= (colour <= BLANK_DARK).all(axis=0) | (colour >= BLANK_LIGHT).all(axis=0)
+    return bool(empty.mean() >= BLANK_SHARE)
+
+
+def blank_chips(files: dict[str, Path], names: set[str], context: str) -> set[str]:
+    """Files in `names`, sidecars included, of the chips that `is_blank` finds."""
+    import rasterio
+
+    blank = set()
+    for name in names:
+        if name.endswith(".tif"):
+            with rasterio.open(files[name]) as chip:
+                if is_blank(chip):
+                    blank.add(name)
+    if blank:
+        logger.info("%s: %d blank chips dropped", context, len(blank))
+    return {name for name in names if name.removesuffix(".aux.xml") in blank}
 
 
 def upload_chips(files: dict[str, Path], names: set[str], prefix: UPath) -> None:

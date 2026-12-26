@@ -37,6 +37,7 @@ from upath import UPath
 from shared.chips import (
     chip_files,
     chips_every_input_has,
+    is_blank,
     require_tile_size,
     upload_chips,
     with_tile_size,
@@ -70,8 +71,6 @@ HF_LINK_TITLE = "Hugging Face"
 HF_BUNDLE_ASSETS = ("labels_parquet", "tiles_parquet", "imagery_pmtiles")
 # geomltoolkits starts every tile of a call at once; large calls time out waiting for a connection
 TILE_DOWNLOAD_BATCH = 2000
-# Imagery servers fill places without imagery with nodata, black or white.
-BLANK_DARK, BLANK_LIGHT, BLANK_SHARE = 8, 247, 0.99
 # HOT's imagery server can answer black for a while where it has imagery.
 BLANK_LABEL_RETRIES, BLANK_LABEL_RETRY_WAIT_S = 3, 30
 
@@ -512,23 +511,6 @@ def _outside_imagery(tms: str, tile_size: int | None, tiles: list[mercantile.Til
     }
 
 
-def _blank(chip: Any) -> bool:
-    import numpy as np
-
-    empty = chip.dataset_mask() == 0
-    if chip.colorinterp[0].name == "palette":
-        palette = np.zeros((256, 3), dtype="uint8")
-        for index, rgba in chip.colormap(1).items():
-            palette[index] = rgba[:3]
-        colour = np.moveaxis(palette[chip.read(1)], -1, 0)
-    else:
-        bands = [i for i, c in enumerate(chip.colorinterp, 1) if c.name != "alpha"]
-        colour = chip.read(bands[:3]) if chip.dtypes[0] == "uint8" else None
-    if colour is not None:
-        empty |= (colour <= BLANK_DARK).all(axis=0) | (colour >= BLANK_LIGHT).all(axis=0)
-    return bool(empty.mean() >= BLANK_SHARE)
-
-
 def _readable(files: dict[str, Path]) -> tuple[dict[str, Path], set[str]]:
     """`files` without non-image and blank chips, which are deleted, and the blank chip names."""
     import rasterio
@@ -540,7 +522,7 @@ def _readable(files: dict[str, Path]) -> tuple[dict[str, Path], set[str]]:
                 try:
                     with rasterio.open(path) as chip:
                         usable = chip.crs is not None
-                        empty = usable and _blank(chip)
+                        empty = usable and is_blank(chip)
                 except rasterio.errors.RasterioIOError:
                     # A tile server can answer 200 with an error page; that tile counts as failed.
                     usable = False
