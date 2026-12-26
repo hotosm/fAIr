@@ -33,6 +33,8 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
 const mapProps = vi.hoisted(() => ({
   canMark: false,
   tilesUrl: undefined as string | undefined,
+  showLayers: undefined as boolean | undefined,
+  filter: undefined as unknown,
 }));
 const resultUrls = vi.hoisted(() => [] as (string | undefined)[]);
 const stacItem = vi.hoisted(() => ({ value: undefined as unknown }));
@@ -42,9 +44,16 @@ vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
 vi.mock(
   "@/features/user-profile/components/map-requests/map-request-result-map",
   () => ({
-    MapRequestResultMap: (props: { canMark: boolean; tilesUrl?: string }) => {
+    MapRequestResultMap: (props: {
+      canMark: boolean;
+      tilesUrl?: string;
+      showLayers?: boolean;
+      filter: unknown;
+    }) => {
       mapProps.canMark = props.canMark;
       mapProps.tilesUrl = props.tilesUrl;
+      mapProps.showLayers = props.showLayers;
+      mapProps.filter = props.filter;
       return null;
     },
     useResultFeatures: (url?: string) => {
@@ -137,6 +146,8 @@ afterEach(() => {
   prediction.value = undefined;
   feedbackContexts.length = 0;
   mapProps.canMark = false;
+  mapProps.showLayers = undefined;
+  mapProps.filter = undefined;
 });
 
 describe("ResultInfoCard model", () => {
@@ -320,5 +331,140 @@ describe("MapRequestResultPage large result", () => {
     expect(resultUrls.every((url) => url === undefined)).toBe(true);
     expect(mapProps.canMark).toBe(false);
     expect(screen.queryByText("Map Output")).toBeNull();
+  });
+});
+
+describe("ResultInfoCard filters", () => {
+  const damageItem = {
+    id: "damage-local",
+    properties: {
+      "fair:category": "building-damage",
+      keywords: [],
+      "mlm:input": [],
+      "mlm:output": [
+        {
+          name: "damage",
+          variables: ["damage_class", "confidence"],
+          "classification:classes": [
+            { name: "undamaged", value: 0, color_hint: "43a047" },
+            { name: "destroyed", value: 3, color_hint: "e53935" },
+          ],
+        },
+      ],
+      "cube:variables": {
+        damage_class: { values: [0, 3] },
+        confidence: { extent: [0, 1] },
+      },
+    },
+  };
+
+  it("filters by confidence in Advanced mode and leaves classes to the legend", () => {
+    stacItem.value = damageItem;
+    results.value = { type: "FeatureCollection", features: [] };
+    renderCard();
+    expect(
+      screen.getByRole("group", { name: "Filter results" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Minimum confidence")).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  it("hides the filters in Basic mode", () => {
+    mappingMode.value = "basic";
+    stacItem.value = damageItem;
+    results.value = { type: "FeatureCollection", features: [] };
+    renderCard();
+    expect(screen.queryByRole("group", { name: "Filter results" })).toBeNull();
+  });
+});
+
+describe("MapRequestResultPage mode", () => {
+  const renderPage = () => {
+    results.value = { type: "FeatureCollection", features: [] };
+    prediction.value = {
+      id: 13,
+      local_model_stac_id: "buildings",
+      user: { osm_id: 7 },
+      assets: { geojson: "https://example.com/result.geojson" },
+      bbox: [0, 0, 1, 1],
+      zoom: 18,
+    };
+    return render(
+      <MemoryRouter initialEntries={["/map-requests/13"]}>
+        <Routes>
+          <Route path="/map-requests/:id" element={<MapRequestResultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  };
+
+  it("adds the layer control in Advanced mode", () => {
+    renderPage();
+    expect(mapProps.showLayers).toBe(true);
+  });
+
+  it("leaves the layer control out in Basic mode", () => {
+    mappingMode.value = "basic";
+    renderPage();
+    expect(mapProps.showLayers).toBe(false);
+  });
+
+  it("draws every feature in Basic mode, even with a filter set in Advanced", () => {
+    stacItem.value = {
+      id: "buildings",
+      properties: {
+        "fair:category": "buildings",
+        keywords: [],
+        "mlm:input": [],
+        "mlm:output": [{ name: "buildings", variables: ["confidence"] }],
+        "cube:variables": { confidence: { extent: [0, 1] } },
+      },
+    };
+    const page = renderPage();
+    fireEvent.change(screen.getByLabelText("Minimum confidence"), {
+      target: { value: "0.6" },
+    });
+    expect(mapProps.filter).toEqual({
+      minimums: { confidence: 0.6 },
+      hidden: {},
+    });
+    mappingMode.value = "basic";
+    page.rerender(
+      <MemoryRouter initialEntries={["/map-requests/13"]}>
+        <Routes>
+          <Route path="/map-requests/:id" element={<MapRequestResultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(mapProps.filter).toBe(NO_RESULT_FILTER);
+  });
+});
+
+describe("ResultInfoCard prediction configuration", () => {
+  it("offers a link setting as Copy link, not as its full text", async () => {
+    const link = "https://postpass.geofabrik.de/api/interpreter?data=SELECT";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(
+      <ResultInfoCard
+        imageryName="Freetown"
+        imageryLink=""
+        featureMapped="Buildings"
+        modelName="Trees"
+        modelStacId="trees-base"
+        outputType={TryFairMapOutputType.POLYGON}
+        onOutputTypeChange={vi.fn()}
+        zoom={18}
+        params={{ confidence_threshold: 0, buildings_geojson_uri: link }}
+        showDownloadResult={false}
+        predictionId={1}
+        feedback={null}
+        filter={NO_RESULT_FILTER}
+        onFilterChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(link)).toBeNull();
+    fireEvent.click(screen.getByTitle(link));
+    expect(writeText).toHaveBeenCalledWith(link);
   });
 });

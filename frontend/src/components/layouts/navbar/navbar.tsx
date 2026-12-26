@@ -14,6 +14,10 @@ import { AUTH_PROVIDER, FRONTEND_URL } from "@/config";
 import "@hotosm/ui/dist/components/tool-menu/tool-menu.js";
 import MappingMode from "@/features/try-fair/components/mapping-mode";
 import { ShareProjectModal } from "@/features/try-fair/components/modals/share-project-modal";
+import {
+  MapRequestNavLinks,
+  mapRequestShareNote,
+} from "@/features/user-profile/components/map-requests/map-request-nav-links";
 import { NavBarLinks } from "@/components/layouts/navbar/navbar-links";
 import {
   MobileAuthSection,
@@ -140,6 +144,7 @@ export const NavBar = () => {
           className={`hidden ${isMapRequestResult ? "shrink-0" : "flex-1"} items-center justify-end gap-x-6 sm:flex`}
         >
           {showMappingMode && <MappingMode />}
+          {isMapRequestResult && <MapRequestNavLinks prediction={prediction} />}
           <DesktopAuthSection
             isAuthenticated={isAuthenticated}
             isTryFairPage={isTryFairPage}
@@ -167,7 +172,9 @@ export const NavBar = () => {
           {IS_HANKO_AUTH && <hotosm-tool-menu></hotosm-tool-menu>}
         </div>
       </nav>
-      <ShareProjectModal />
+      <ShareProjectModal
+        note={isMapRequestResult ? mapRequestShareNote(prediction) : undefined}
+      />
     </>
   );
 };

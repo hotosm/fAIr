@@ -50,18 +50,10 @@ const ids = (fc: GeoJSON.FeatureCollection) =>
   fc.features.map((feature) => feature.properties?.id);
 
 describe("resultFilterOptions", () => {
-  it("offers a minimum for each 0 to 1 variable and toggles for declared values", () => {
+  it("offers a minimum for each 0 to 1 variable and toggles for declared values other than the class", () => {
     expect(resultFilterOptions(STYLE)).toEqual({
       thresholds: [{ name: "confidence", label: "confidence" }],
       choices: [
-        {
-          name: "damage_class",
-          label: "class",
-          options: [
-            { value: 0, label: "No damage" },
-            { value: 3, label: "Destroyed" },
-          ],
-        },
         {
           name: "in_group",
           label: "in group",

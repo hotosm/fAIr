@@ -30,12 +30,20 @@ const noMarks = {
 const PREVIEW_POST = "https://tiles.example.com/post/{z}/{x}/{y}";
 const PREVIEW_PRE = "https://tiles.example.com/preview-pre/{z}/{x}/{y}";
 
+const mapInstance = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("@/hooks/use-map-instance", () => ({
-  useMapInstance: () => ({ mapContainerRef: { current: null }, map: null }),
+  useMapInstance: () => ({
+    mapContainerRef: { current: null },
+    map: mapInstance.value,
+  }),
 }));
 vi.mock("@/components/map", () => ({
   MapComponent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  MapButtons: ({ below }: { below?: ReactNode }) => <>{below}</>,
   ZoomControls: () => null,
+}));
+vi.mock("@/features/try-fair/components/map/try-fair-layer-control", () => ({
+  TryFairLayerControl: () => <div data-testid="layer-control" />,
 }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
   useStacModelItem: () => ({
@@ -237,5 +245,46 @@ describe("useShownResultFeatures", () => {
     expect(
       result.current?.features.map((feature) => feature.properties?.id),
     ).toEqual(["f1"]);
+  });
+});
+
+describe("MapRequestResultMap layer control", () => {
+  afterEach(() => {
+    cleanup();
+    mapInstance.value = null;
+  });
+
+  it("shows hidden layers again when the layer control goes away", () => {
+    const setLayoutProperty = vi.fn();
+    mapInstance.value = {
+      getLayer: (id: string) => ({ id }),
+      setLayoutProperty,
+      on: () => ({ unsubscribe: () => {} }),
+    };
+    const resultMap = (showLayers: boolean) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <MapRequestResultMap
+          geojsonUrl=""
+          imageryUrl={PREVIEW_POST}
+          outputType={TryFairMapOutputType.POLYGON}
+          bounds={null}
+          modelStacId="damage"
+          shownPredictions={null}
+          feedback={noMarks}
+          canMark={false}
+          showLayers={showLayers}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(resultMap(true));
+    expect(screen.getByTestId("layer-control")).toBeInTheDocument();
+    expect(setLayoutProperty).not.toHaveBeenCalled();
+    rerender(resultMap(false));
+    expect(screen.queryByTestId("layer-control")).toBeNull();
+    expect(setLayoutProperty).toHaveBeenCalledWith(
+      "try-fair-predictions-fill",
+      "visibility",
+      "visible",
+    );
   });
 });

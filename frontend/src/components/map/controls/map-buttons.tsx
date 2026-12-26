@@ -6,9 +6,12 @@ import { ZoomControls } from "@/components/map/controls/zoom-control";
 export const MapButtons = ({
   map,
   children,
+  below,
 }: {
   map: Map;
   children?: ReactNode;
+  /** A separate group under the zoom buttons. */
+  below?: ReactNode;
 }) => (
   <div className="absolute top-5 right-3 map-elements-z-index flex flex-col gap-y-4">
     <div className="flex bg-white rounded-[4px] border border-gray-border md:border-0 shadow-sm flex-col gap-y-0">
@@ -23,5 +26,10 @@ export const MapButtons = ({
       />
       {children}
     </div>
+    {below && (
+      <div className="flex bg-white rounded-[4px] border border-gray-border md:border-0 shadow-sm flex-col gap-y-0">
+        {below}
+      </div>
+    )}
   </div>
 );

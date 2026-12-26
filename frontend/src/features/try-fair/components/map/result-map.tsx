@@ -21,6 +21,8 @@ type ResultMapProps = LayerProps &
     legendItems?: LegendItem[];
     /** Buttons joined under the zoom buttons. */
     controls?: ReactNode;
+    /** A control in its own group under the zoom buttons. */
+    layers?: ReactNode;
     /** Drawn under the features. */
     imagery?: ReactNode;
     /** Drawn over the features. */
@@ -35,6 +37,7 @@ export const ResultMap = ({
   swipe,
   legendItems,
   controls,
+  layers,
   imagery,
   children,
   ...layer
@@ -60,7 +63,11 @@ export const ResultMap = ({
       mapContainerRef={mapContainerRef}
       map={map}
     >
-      {map && <MapButtons map={map}>{controls}</MapButtons>}
+      {map && (
+        <MapButtons map={map} below={layers}>
+          {controls}
+        </MapButtons>
+      )}
       {imagery}
       <TryFairSwipe {...layer} {...swipe} />
       <TryFairPredictionsLayer {...layer} />

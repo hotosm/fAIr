@@ -9,7 +9,7 @@ import {
 import axios from "axios";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PublishBox } from "@/features/dataset-catalog/components/publish-box";
+import { PublishDialog } from "@/features/dataset-catalog/components/publish-box";
 import type { PredictionRow } from "@/features/dataset-catalog/types";
 import { apiClient, stacClient } from "@/services";
 
@@ -116,7 +116,9 @@ const renderBox = (
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <PublishBox
+        <PublishDialog
+          isOpened
+          onClose={() => {}}
           prediction={prediction(isPrivate, image, featureCount)}
           showLink
         />
@@ -132,7 +134,7 @@ afterEach(() => {
   tileFields.value = {};
 });
 
-describe("PublishBox", () => {
+describe("PublishDialog", () => {
   it("publishes a private prediction and refreshes both pages", async () => {
     const invalidate = vi.spyOn(client, "invalidateQueries");
     renderBox(true);

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
+import Dialog from "@/components/ui/dialog/dialog";
+import { CheckIcon, CloseIcon } from "@/components/ui/icons";
+import { GlobeIcon } from "@/components/ui/icons/globe-icon";
+import { SHOELACE_SIZES } from "@/enums";
 import { usePublishPrediction } from "@/features/dataset-catalog/api/catalog";
 import { useImageryItems } from "@/features/dataset-catalog/api/imagery-items";
 import { LicenseSelect } from "@/features/dataset-catalog/components/license-select";
@@ -32,7 +36,7 @@ type PublishBoxProps = {
   showLink?: boolean;
 };
 
-const BUTTON = "min-h-11 px-4 font-medium disabled:opacity-50";
+const BUTTON = "min-h-11 rounded-lg px-4 font-medium disabled:opacity-50";
 
 const useSources = (prediction: PublishBoxProps["prediction"]) => {
   const [first, second] = Object.values(
@@ -160,7 +164,7 @@ const Published = ({ prediction, showLink = false }: PublishBoxProps) => {
       {showLink && (
         <Link
           to={entryPath({ kind: "predictions", id: prediction.id })}
-          className="flex min-h-11 items-center justify-center bg-dark px-4 font-medium text-white"
+          className="flex min-h-11 items-center justify-center rounded-lg bg-dark px-4 font-medium text-white"
         >
           View in Datasets
         </Link>
@@ -181,17 +185,53 @@ const Published = ({ prediction, showLink = false }: PublishBoxProps) => {
   );
 };
 
-export const PublishBox = (props: PublishBoxProps) => {
+/** The publish form for a private prediction, or Unpublish for a published one, in a dialog. */
+export const PublishDialog = ({
+  isOpened,
+  onClose,
+  ...props
+}: PublishBoxProps & { isOpened: boolean; onClose: () => void }) => {
   const isPrivate = props.prediction.visibility === "private";
   return (
-    <section
-      aria-label="Sharing"
-      className="flex flex-col gap-2.5 rounded-lg bg-gray-white p-4 text-sm text-dark"
+    <Dialog
+      isOpened={isOpened}
+      closeDialog={onClose}
+      noHeader
+      borderRadius="rounded"
+      size={SHOELACE_SIZES.SMALL}
     >
-      <h2 className="text-base font-semibold">
-        {isPrivate ? "Private" : "Published"}
-      </h2>
-      {isPrivate ? <PublishForm {...props} /> : <Published {...props} />}
-    </section>
+      <div className="flex flex-col gap-4 p-1 text-sm text-dark sm:p-2">
+        <div className="flex items-center justify-between border-b border-gray-border pb-3">
+          <div className="flex items-center gap-2">
+            <GlobeIcon className="size-4" />
+            <h3 className="text-xs font-semibold">
+              {isPrivate ? "Publish" : "Published"}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-lg p-1 text-dark transition-colors hover:text-gray-600"
+          >
+            <CloseIcon className="size-5" />
+          </button>
+        </div>
+        {isPrivate ? <PublishForm {...props} /> : <Published {...props} />}
+      </div>
+    </Dialog>
   );
 };
+
+/** The globe, with a check once the result is listed in Datasets. */
+export const PublishIcon = ({ published }: { published: boolean }) => (
+  <span className="relative inline-flex">
+    <GlobeIcon className="size-6" />
+    {published && (
+      <CheckIcon
+        aria-hidden="true"
+        className="absolute -bottom-1 -right-1 size-3.5 rounded-full bg-primary p-0.5 text-white"
+      />
+    )}
+  </span>
+);

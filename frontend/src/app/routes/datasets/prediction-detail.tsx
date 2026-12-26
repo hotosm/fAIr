@@ -1,7 +1,8 @@
 import area from "@turf/area";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { taskName } from "@/components/shared/task-label";
+import { ToolTip } from "@/components/ui/tooltip";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APPLICATION_ROUTES } from "@/constants/routes";
 import {
@@ -26,7 +27,10 @@ import {
   LoadBox,
 } from "@/features/dataset-catalog/components/detail-parts";
 import { EntryMap } from "@/features/dataset-catalog/components/entry-map";
-import { PublishBox } from "@/features/dataset-catalog/components/publish-box";
+import {
+  PublishDialog,
+  PublishIcon,
+} from "@/features/dataset-catalog/components/publish-box";
 import {
   LOADING_LICENSE,
   useEntryImagery,
@@ -152,7 +156,8 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const isStaff = isAuthenticated && user.is_staff;
   const canManage =
     isStaff || (isAuthenticated && user.osm_id === prediction.user.osm_id);
-  const canPublish = prediction.results_ready && canManage;
+  const canPublish = prediction.results_ready && canManage && advanced;
+  const [isPublishOpen, setPublishOpen] = useState(false);
   const isFromOsm = tilesUrl
     ? !!tileFields?.includes("osm_id")
     : hasOsmShapes(result);
@@ -217,6 +222,28 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
             >
               QGIS file
             </HeaderLink>
+          )}
+          {canPublish && (
+            <ToolTip content={isPublic ? "Published" : "Publish to Datasets"}>
+              <button
+                type="button"
+                aria-label={isPublic ? "Published" : "Publish"}
+                onClick={() => setPublishOpen(true)}
+                className={cn(HEADER_LINK, "w-full sm:w-11 sm:px-0")}
+              >
+                <PublishIcon published={isPublic} />
+                <span className="sm:hidden">
+                  {isPublic ? "Published" : "Publish"}
+                </span>
+              </button>
+            </ToolTip>
+          )}
+          {canPublish && (
+            <PublishDialog
+              isOpened={isPublishOpen}
+              onClose={() => setPublishOpen(false)}
+              prediction={prediction}
+            />
           )}
           {isPublic && isStaff && <AdminMenu entry={entry} />}
           <DownloadMenu files={predictionFiles(prediction, advanced)} />
@@ -294,27 +321,12 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
           <LimitationsBox limits={limits} />
         </>
       }
-      boxes={
-        canPublish && !isPublic
-          ? [
-              <PublishBox key="publish" prediction={prediction} />,
-              <div key="about" className="flex min-w-0 flex-col gap-6">
-                {about}
-              </div>,
-            ]
-          : [
-              ...about,
-              advanced && isPublic && (
-                <LoadBox
-                  key="load"
-                  code={predictionSnippet(stacItemUrl(entry))}
-                />
-              ),
-              canPublish && (
-                <PublishBox key="published" prediction={prediction} />
-              ),
-            ]
-      }
+      boxes={[
+        ...about,
+        advanced && isPublic && (
+          <LoadBox key="load" code={predictionSnippet(stacItemUrl(entry))} />
+        ),
+      ]}
     />
   );
 };

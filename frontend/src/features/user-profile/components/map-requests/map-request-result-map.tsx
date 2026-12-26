@@ -16,6 +16,7 @@ import { SWIPE_LABEL_INSET } from "@/features/try-fair/components/map/try-fair-s
 import {
   getSecondaryImagery,
   inputLabel,
+  PREDICTION_LAYER_IDS,
 } from "@/features/try-fair/utils/common";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
@@ -29,10 +30,21 @@ import {
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
 import { tileLegendItems } from "@/features/user-profile/components/map-requests/result-tiles";
+import { TryFairLayerControl } from "@/features/try-fair/components/map/try-fair-layer-control";
+import { OSM_BASEMAP_LAYER_ID, TMS_LAYER_ID } from "@/config";
+import type { Map } from "maplibre-gl";
 import {
   FeatureFeedbackLayer,
   type FeatureFeedbackState,
 } from "@/features/feedback";
+
+/** Shows every layer the layer control can hide, for when the control goes away. */
+export const showAllLayers = (map: Map) =>
+  [...PREDICTION_LAYER_IDS, TMS_LAYER_ID, OSM_BASEMAP_LAYER_ID].forEach(
+    (id) => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "visible");
+    },
+  );
 
 /**
  * Computes a tight [west, south, east, north] bbox from every coordinate in a
@@ -147,6 +159,8 @@ export const MapRequestResultMap = ({
   multiSelect = false,
   tilesUrl,
   filter = NO_RESULT_FILTER,
+  showLayers = false,
+  imageryName,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -163,6 +177,9 @@ export const MapRequestResultMap = ({
   /** Set for a large result, which is drawn from these tiles with `filter`. */
   tilesUrl?: string;
   filter?: ResultFilter;
+  /** Adds the Start Mapping layer control: imagery, results and basemap. */
+  showLayers?: boolean;
+  imageryName?: string;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const { mapContainerRef, map } = useMapInstance(true, false);
@@ -228,6 +245,10 @@ export const MapRequestResultMap = ({
 
   const isDrawing = useIsDrawing(map, shownPredictions);
 
+  useEffect(() => {
+    if (map && !showLayers) showAllLayers(map);
+  }, [map, showLayers]);
+
   return (
     <div ref={mapWrapperRef} className="relative h-full w-full overflow-hidden">
       <ResultMap
@@ -242,6 +263,17 @@ export const MapRequestResultMap = ({
         classStyle={classStyle}
         tiles={tiles}
         legendItems={tiles ? tileLegendItems(classStyle) : undefined}
+        layers={
+          showLayers && (
+            <TryFairLayerControl
+              map={map}
+              hasActivePrediction={!!tiles || !!predictions?.features.length}
+              hasTileServiceLayer={!!imageryUrl}
+              predictionLayerIds={PREDICTION_LAYER_IDS}
+              imageryLabel={imageryName}
+            />
+          )
+        }
         isFeedbackOpen={feedback.selectedIds.length > 0}
         swipe={{
           preImageryUrl: secondaryImagery?.url,

@@ -22,6 +22,7 @@ import {
 } from "@/features/try-fair/utils/common";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { largeResultTilesUrl } from "@/features/user-profile/components/map-requests/result-tiles";
+import { MapRequestMapMenu } from "@/features/user-profile/components/map-requests/map-request-nav-links";
 import {
   MapRequestResultMap,
   resultFitBox,
@@ -34,7 +35,6 @@ import {
   resultFilterOptions,
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
-import { PublishBox } from "@/features/dataset-catalog/components/publish-box";
 import { ResultFiltersPanel } from "@/features/user-profile/components/map-requests/result-filters-panel";
 import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
 import {
@@ -86,7 +86,6 @@ export const ResultInfoCard = ({
   feedback,
   filter,
   onFilterChange,
-  sharing,
   className,
 }: {
   imageryName: string;
@@ -108,7 +107,6 @@ export const ResultInfoCard = ({
   feedback: FeatureFeedbackState | null;
   filter: ResultFilter;
   onFilterChange: (filter: ResultFilter) => void;
-  sharing?: React.ReactNode;
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
@@ -146,19 +144,21 @@ export const ResultInfoCard = ({
       : type !== TryFairMapOutputType.CLUSTER,
   );
 
-  const copyImageryLink = async () => {
+  const copyLink = async (link: string, message: string) => {
     try {
-      await navigator.clipboard.writeText(imageryLink);
-      showSuccessToast("Copied imagery link to clipboard.");
+      await navigator.clipboard.writeText(link);
+      showSuccessToast(message);
     } catch (error) {
-      showErrorToast(error, "Couldn't copy imagery link. Please try again.");
+      showErrorToast(error, "Couldn't copy the link. Please try again.");
     }
   };
+  const copyImageryLink = () =>
+    copyLink(imageryLink, "Copied imagery link to clipboard.");
 
   return (
     <div
       className={cn(
-        "relative w-[300px] rounded-lg bg-white p-2 shadow-lg sm:px-3 sm:py-4 space-y-4 overflow-visible",
+        "relative w-[300px] rounded-lg bg-white p-2 shadow-lg sm:px-3 sm:py-4 space-y-3 overflow-visible",
         className,
       )}
     >
@@ -249,7 +249,7 @@ export const ResultInfoCard = ({
         </div>
       )}
 
-      {total != null && (
+      {isAdvanced && total != null && (
         <ResultFiltersPanel
           options={filterOptions}
           filter={filter}
@@ -285,7 +285,21 @@ export const ResultInfoCard = ({
                   {key.replace(/_/g, " ")}
                 </dt>
                 <dd className="max-w-[45%] break-words text-right font-medium tabular-nums text-dark">
-                  {value}
+                  {typeof value === "string" && /^https?:\/\//.test(value) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyLink(value, "Copied link to clipboard.")
+                      }
+                      title={value}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EFEF] px-2 py-1 text-xs font-normal text-dark"
+                    >
+                      <ClipboardIcon className="size-3.5" aria-hidden="true" />
+                      Copy link
+                    </button>
+                  ) : (
+                    value
+                  )}
                 </dd>
               </div>
             ))}
@@ -334,8 +348,6 @@ export const ResultInfoCard = ({
           }
         />
       )}
-
-      {sharing}
     </div>
   );
 };
@@ -361,7 +373,9 @@ export const MapRequestResultPage = () => {
   const [outputType, setOutputType] = useState<TryFairMapOutputType>(
     TryFairMapOutputType.POLYGON,
   );
-  const [filter, setFilter] = useState<ResultFilter>(NO_RESULT_FILTER);
+  const [chosenFilter, setFilter] = useState<ResultFilter>(NO_RESULT_FILTER);
+  const isAdvanced = isAuthenticated && mappingMode === "advanced";
+  const filter = isAdvanced ? chosenFilter : NO_RESULT_FILTER;
 
   const geojsonUrl = prediction?.assets?.geojson;
   const tilesUrl = largeResultTilesUrl(prediction);
@@ -460,13 +474,6 @@ export const MapRequestResultPage = () => {
   }
 
   const name = getPredictionName(prediction);
-  const canPublish =
-    isAuthenticated &&
-    (user.is_staff || user.osm_id === prediction.user.osm_id);
-  const sharing = canPublish && prediction.results_ready && (
-    <PublishBox prediction={prediction} showLink />
-  );
-
   const imageryUrl = imageryItem
     ? getImageryTileJSONUrl(
         imageryItem[2],
@@ -504,12 +511,16 @@ export const MapRequestResultPage = () => {
               multiSelect={mappingMode === "advanced"}
               tilesUrl={tilesUrl}
               filter={filter}
+              showLayers={isAdvanced}
+              imageryName={imageryName}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
               <p className="text-grey">No result available yet.</p>
             </div>
           )}
+
+          {isSmallViewport && <MapRequestMapMenu prediction={prediction} />}
 
           {!isSmallViewport && (
             <ResultInfoCard
@@ -530,7 +541,6 @@ export const MapRequestResultPage = () => {
               feedback={feedbackContext ? featureFeedback : null}
               filter={filter}
               onFilterChange={setFilter}
-              sharing={sharing}
               className="absolute top-4 left-4 z-10 max-h-[calc(100%-2rem)] overflow-y-auto"
             />
           )}
@@ -556,7 +566,6 @@ export const MapRequestResultPage = () => {
                   feedback={feedbackContext ? featureFeedback : null}
                   filter={filter}
                   onFilterChange={setFilter}
-                  sharing={sharing}
                   className="w-full shadow-none"
                 />
               </MapBottomSheet>

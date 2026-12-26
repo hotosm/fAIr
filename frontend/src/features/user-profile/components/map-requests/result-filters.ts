@@ -18,30 +18,24 @@ export type ResultFilterOptions = {
   }[];
 };
 
-/** Filters the model's STAC item allows: a minimum per 0 to 1 variable, and a toggle per declared value. */
+/** Filters the model's STAC item allows: a minimum per 0 to 1 variable, and a toggle per declared value other than the class. */
 export const resultFilterOptions = (
   style: PredictionClassStyle | null,
 ): ResultFilterOptions => {
   if (!style) return { thresholds: [], choices: [] };
-  const classes = new Map(style.classes.map((item) => [item.value, item]));
   return {
     thresholds: style.variables
       .filter((variable) => variable.isProbability)
       .map(({ name, label }) => ({ name, label })),
     choices: style.variables
-      .filter((variable) => variable.values?.length)
+      .filter(
+        (variable) =>
+          variable.values?.length && variable.name !== style.property,
+      )
       .map(({ name, label, values }) => ({
         name,
-        label: name === style.property ? "class" : label,
-        options: values!
-          .filter((value) => !classes.get(value as number)?.nodata)
-          .map((value) => ({
-            value,
-            label:
-              name === style.property
-                ? (classes.get(value as number)?.label ?? String(value))
-                : String(value),
-          })),
+        label,
+        options: values!.map((value) => ({ value, label: String(value) })),
       }))
       // A single value can only hide everything, so it gets no toggle.
       .filter((choice) => choice.options.length > 1),

@@ -78,11 +78,6 @@ export const ResultFiltersPanel = ({
               ? totalText
               : `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`}
           </p>
-          {isActive && (
-            <p className="text-grey">
-              Download results saves every feature, including the hidden ones.
-            </p>
-          )}
           {options.thresholds.map(({ name, label }) => {
             const value = filter.minimums[name] ?? 0;
             const id = `${idPrefix}-${name}`;

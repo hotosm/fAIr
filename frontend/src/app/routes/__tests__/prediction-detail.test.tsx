@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -81,7 +81,9 @@ vi.mock(
   }),
 );
 vi.mock("@/features/dataset-catalog/components/publish-box", () => ({
-  PublishBox: () => null,
+  PublishDialog: ({ isOpened }: { isOpened: boolean }) =>
+    isOpened ? <div role="dialog">publish form</div> : null,
+  PublishIcon: () => null,
 }));
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
   DetailLayout: ({
@@ -223,4 +225,18 @@ it("shows Python in Advanced only", () => {
   params.mappingMode = "advanced";
   rerender(<PredictionDatasetPage />);
   expect(screen.getByText("Python")).toBeInTheDocument();
+});
+
+it("offers Publish to the owner in Advanced only", () => {
+  auth.isAuthenticated = true;
+  auth.user = { osm_id: 1, is_staff: false };
+  prediction.visibility = "private";
+  const { rerender } = render(<PredictionDatasetPage />, {
+    wrapper: MemoryRouter,
+  });
+  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  params.mappingMode = "advanced";
+  rerender(<PredictionDatasetPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("publish form");
 });
