@@ -1,8 +1,10 @@
 import bbox from "@turf/bbox";
 import type { Map } from "maplibre-gl";
 import { useEffect, useMemo } from "react";
+import { FitToBounds } from "@/components/map";
 import { MapSkeleton } from "@/components/map/map-skeleton";
-import { TryFairMapOutputType } from "@/enums";
+import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
+import { ToolTipPlacement, TryFairMapOutputType } from "@/enums";
 import { FullScreenButton } from "@/features/dataset-catalog/components/full-screen-button";
 import { usePageScrollOverMap } from "@/features/dataset-catalog/hooks/use-page-scroll-over-map";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
@@ -12,6 +14,7 @@ import {
   clusterPoints,
   zoomToCluster,
 } from "@/features/dataset-catalog/utils/clusters";
+import { kindNoun } from "@/features/dataset-catalog/utils/entries";
 import { imagerySource } from "@/features/dataset-catalog/utils/overlay-style";
 import { ResultMap } from "@/features/try-fair/components/map/result-map";
 import { useIsDrawing } from "@/features/try-fair/hooks/use-is-drawing";
@@ -105,6 +108,9 @@ export const EntryMapSkeleton = () => (
   </figure>
 );
 
+const showBounds = (map: Map, bounds: GeoJSON.BBox, duration: number) =>
+  map.fitBounds(bounds as BBOX, { padding: 40, maxZoom: 18, duration });
+
 type EntryMapProps = {
   entry: CatalogEntry;
   features: GeoJSON.FeatureCollection | null;
@@ -136,12 +142,7 @@ export const EntryMap = ({
   usePageScrollOverMap(map);
 
   useEffect(() => {
-    if (!map || !features?.features.length) return;
-    map.fitBounds(bbox(features) as BBOX, {
-      padding: 40,
-      maxZoom: 18,
-      duration: 0,
-    });
+    if (map && features?.features.length) showBounds(map, bbox(features), 0);
   }, [map, features]);
 
   const isDrawing = useIsDrawing(map, features, CLUSTERS);
@@ -170,7 +171,26 @@ export const EntryMap = ({
               }))
             : undefined
         }
-        controls={<FullScreenButton />}
+        controls={
+          <>
+            <FitToBounds
+              map={map}
+              bounds={null}
+              onClick={() => {
+                const shown = features?.features.length
+                  ? bbox(features)
+                  : bounds;
+                if (map && shown) showBounds(map, shown, 300);
+              }}
+              tooltipContent={`Show the whole ${kindNoun(entry.kind, 1)}`}
+              placement={ToolTipPlacement.RIGHT}
+              rounded={false}
+              BoundsIcon={<LocateGridIcon className="size-5" />}
+              buttonClassName="size-8 p-1.5 flex items-center justify-center border-0 border-b border-[#E4E4E4] text-dark"
+            />
+            <FullScreenButton />
+          </>
+        }
         imagery={<ImageryLayer map={map} url={entry.imageryUrl} />}
       >
         {!entry.beforeImageryUrl && (

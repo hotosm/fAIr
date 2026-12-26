@@ -1,4 +1,10 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EntryMap } from "@/features/dataset-catalog/components/entry-map";
@@ -27,9 +33,25 @@ vi.mock("@/hooks/use-map-instance", () => ({
   useMapInstance: () => ({ map, mapContainerRef: { current: null } }),
 }));
 vi.mock("@/features/try-fair/components/map/result-map", () => ({
-  ResultMap: ({ children }: { children: ReactNode }) => children,
+  ResultMap: ({ children, controls }: Record<string, ReactNode>) => (
+    <>
+      {controls}
+      {children}
+    </>
+  ),
 }));
 
+const AREA: GeoJSON.Polygon = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [2, 2],
+      [3, 2],
+      [3, 3],
+      [2, 2],
+    ],
+  ],
+};
 const renderMap = (
   geometry: GeoJSON.Geometry | null,
   beforeImageryUrl?: string,
@@ -37,7 +59,9 @@ const renderMap = (
 ) =>
   render(
     <EntryMap
-      entry={{ kind: "training", beforeImageryUrl } as CatalogEntry}
+      entry={
+        { kind: "training", beforeImageryUrl, geometry: AREA } as CatalogEntry
+      }
       features={{
         type: "FeatureCollection",
         features: geometry
@@ -142,4 +166,19 @@ it("stays covered while the features load", () => {
 it("shows a map without features once they are loaded", () => {
   renderMap(null);
   expect(cover()).toBeNull();
+});
+
+it.each([
+  ["its labels", LINE, [0, 0, 1, 1]],
+  ["its area when it has no labels", null, [2, 2, 3, 3]],
+])("goes back to %s from anywhere on the map", (_shown, geometry, bounds) => {
+  renderMap(geometry);
+  map.fitBounds.mockClear();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show the whole dataset" }),
+  );
+  expect(map.fitBounds).toHaveBeenCalledExactlyOnceWith(
+    bounds,
+    expect.objectContaining({ maxZoom: 18 }),
+  );
 });
