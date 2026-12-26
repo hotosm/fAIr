@@ -267,6 +267,7 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
               : licenseCredit("Labels", properties.license),
             ...imagery.credits,
           ]}
+          isLoading={imagery.isLoading}
         />,
         advanced && !entry.isPrivate && (
           <LoadBox

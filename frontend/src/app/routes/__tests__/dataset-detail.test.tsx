@@ -38,12 +38,14 @@ vi.mock("@/features/dataset-catalog/api/catalog", () => ({
   useSavedImagery: () => ({}),
   useValidation: () => ({}),
 }));
+const imagery = vi.hoisted(() => ({ isLoading: false }));
 vi.mock("@/features/dataset-catalog/hooks/use-entry-imagery", () => ({
   LOADING_LICENSE: { label: "License", value: "Loading" },
   useEntryImagery: () => ({
     facts: [],
     credits: ["Imagery: Naxa, CC BY 4.0"],
     licenses: [],
+    ...imagery,
   }),
 }));
 vi.mock(
@@ -58,6 +60,7 @@ vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
 afterEach(() => {
   cleanup();
   params.mappingMode = "basic";
+  imagery.isLoading = false;
 });
 
 it.each([
@@ -71,6 +74,17 @@ it.each([
   expect(screen.getByText(/^mapper \(2026\)/).textContent).toMatch(
     new RegExp(`\\nLabels: ${credit}\\nImagery: Naxa, CC BY 4.0$`),
   );
+});
+
+it("offers the citation to copy once the imagery license is known", () => {
+  imagery.isLoading = true;
+  const { rerender } = render(<DatasetDetailPage />, { wrapper: MemoryRouter });
+  expect(screen.queryByRole("button", { name: "Copy citation" })).toBeNull();
+  imagery.isLoading = false;
+  rerender(<DatasetDetailPage />);
+  expect(
+    screen.getByRole("button", { name: "Copy citation" }),
+  ).toBeInTheDocument();
 });
 
 it("shows Python in Advanced only", () => {

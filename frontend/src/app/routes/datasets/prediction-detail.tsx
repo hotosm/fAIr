@@ -143,7 +143,8 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const { data: result = null, isLoading } = useResultFeatures(
     tilesUrl ? undefined : entry.geojsonUrl,
   );
-  const { data: tileFields } = useResultTileFields(tilesUrl);
+  const { data: tileFields, isLoading: tileFieldsLoading } =
+    useResultTileFields(tilesUrl);
   const classStyle = useMemo(() => getPredictionClassStyle(model), [model]);
   const shares = result ? classShares(classStyle, result.features) : [];
 
@@ -182,6 +183,13 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
         ...imagery.credits,
         ...(model ? [modelCredit(model)] : []),
       ]}
+      isLoading={
+        imagery.isLoading ||
+        itemLoading ||
+        modelLoading ||
+        isLoading ||
+        tileFieldsLoading
+      }
     />,
   ];
 

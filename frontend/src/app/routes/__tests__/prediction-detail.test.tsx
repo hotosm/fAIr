@@ -28,6 +28,12 @@ const model = vi.hoisted(() => ({
     "cube:variables": { damage: { values: [3] } },
   },
 }));
+const itemQuery = vi.hoisted(() => ({
+  current: {} as { isLoading?: boolean; data?: object },
+}));
+const imageryQuery = vi.hoisted(() => ({
+  current: {} as { isLoading?: boolean },
+}));
 const params = vi.hoisted(() => ({ mappingMode: "basic" }));
 const modelQuery = vi.hoisted(() => ({
   current: {} as { isLoading?: boolean; data?: object },
@@ -44,9 +50,7 @@ vi.mock("@/features/dataset-catalog/api/catalog", () => ({
       hashtags: [],
     },
   }),
-  usePublishedItem: () => ({
-    data: { license: "CC-BY-4.0", links: [], assets: {} },
-  }),
+  usePublishedItem: () => itemQuery.current,
   useValidation: () => ({}),
   usePin: () => ({}),
 }));
@@ -56,6 +60,7 @@ vi.mock("@/features/dataset-catalog/hooks/use-entry-imagery", () => ({
     facts: [],
     credits: ["Imagery: Naxa, CC BY 4.0"],
     licenses: [],
+    ...imageryQuery.current,
   }),
 }));
 vi.mock("@/features/try-fair/hooks/use-base-models", () => ({
@@ -103,6 +108,10 @@ vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
 }));
 beforeEach(() => {
   modelQuery.current = { data: model };
+  itemQuery.current = {
+    data: { license: "CC-BY-4.0", links: [], assets: {} },
+  };
+  imageryQuery.current = {};
 });
 afterEach(() => {
   cleanup();
@@ -176,6 +185,25 @@ it("puts the licenses of the result, imagery and model in the citation", () => {
   expect(screen.getByText(/^mapper \(2026\)/).textContent).toMatch(
     /\nResult: CC BY 4\.0\nImagery: Naxa, CC BY 4\.0\nModel: Building damage, MIT$/,
   );
+});
+
+it.each([
+  ["model", modelQuery],
+  ["features", result],
+  ["result license", itemQuery],
+  ["imagery", imageryQuery],
+])("offers the citation to copy once the %s loaded", (_, query) => {
+  const loaded = query.current;
+  query.current = { isLoading: true };
+  const { rerender } = render(<PredictionDatasetPage />, {
+    wrapper: MemoryRouter,
+  });
+  expect(screen.queryByRole("button", { name: "Copy citation" })).toBeNull();
+  query.current = loaded;
+  rerender(<PredictionDatasetPage />);
+  expect(
+    screen.getByRole("button", { name: "Copy citation" }),
+  ).toBeInTheDocument();
 });
 
 it("cites a private prediction without a result license", () => {

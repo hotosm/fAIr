@@ -459,10 +459,12 @@ const Code = ({
   text,
   what,
   wrap = false,
+  isLoading = false,
 }: {
   text: string;
   what: string;
   wrap?: boolean;
+  isLoading?: boolean;
 }) => (
   <div className="flex items-start gap-3 rounded-md bg-off-white p-3">
     <pre
@@ -473,14 +475,16 @@ const Code = ({
     >
       {text}
     </pre>
-    <span className="mr-2 mt-2 shrink-0">
-      <CopyButton
-        text={text}
-        tooltipContent={`Copy ${what}`}
-        size="small"
-        iconClassName="!size-3.5 text-grey"
-      />
-    </span>
+    {!isLoading && (
+      <span className="mr-2 mt-2 shrink-0">
+        <CopyButton
+          text={text}
+          tooltipContent={`Copy ${what}`}
+          size="small"
+          iconClassName="!size-3.5 text-grey"
+        />
+      </span>
+    )}
   </div>
 );
 
@@ -503,11 +507,18 @@ export const LimitationsBox = ({ limits }: { limits: string[] }) => (
 export const CiteBox = ({
   citation,
   credits,
+  isLoading,
 }: {
   citation: string;
   credits: string[];
+  isLoading: boolean;
 }) => (
   <Box title="Citation">
-    <Code text={[citation, ...credits].join("\n")} what="citation" wrap />
+    <Code
+      text={[citation, ...credits].join("\n")}
+      what="citation"
+      wrap
+      isLoading={isLoading}
+    />
   </Box>
 );
