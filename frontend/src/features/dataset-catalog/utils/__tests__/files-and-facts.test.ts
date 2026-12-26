@@ -199,6 +199,14 @@ describe("entries", () => {
     ).toBeUndefined();
   });
 
+  it("uses the saved picture of a public dataset only", () => {
+    const assets = ["thumbnail"];
+    expect(datasetEntry(dataset(assets)).thumbnailUrl).toMatch(/thumbnail/);
+    expect(
+      datasetEntry(dataset(assets, { visibility: "private" })).thumbnailUrl,
+    ).toBeUndefined();
+  });
+
   it("names an undescribed prediction and draws nothing for an empty one", () => {
     expect(predictionEntry(prediction)).toMatchObject({
       title: "Map request #16",

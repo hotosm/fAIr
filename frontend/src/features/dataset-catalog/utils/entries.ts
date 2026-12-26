@@ -84,6 +84,7 @@ export const datasetEntry = (dataset: DatasetRow): CatalogEntry => {
     geometry: dataset.stac.geometry,
     hashtags: hashtagsIn(description),
     ...imageryPair(dataset.imagery),
+    thumbnailUrl: isPublic ? assets.thumbnail?.href : undefined,
     overlay:
       isPublic && assets.labels_pmtiles
         ? { url: assets.labels_pmtiles.href, layer: "labels" }

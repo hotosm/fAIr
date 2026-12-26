@@ -77,6 +77,7 @@ export type CatalogEntry = {
   /** The image the features are drawn on: the latest one of a before and after pair. */
   imageryUrl?: string;
   beforeImageryUrl?: string;
+  thumbnailUrl?: string;
   links?: StacLink[];
   overlay?: { url: string; layer: "labels" | "predictions" };
   geojsonUrl?: string;
