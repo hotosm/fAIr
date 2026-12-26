@@ -24,7 +24,7 @@ docker compose up
 Open <http://localhost:8000>. The first boot pulls images and applies database
 migrations, so it takes a few minutes; later starts are quick.
 
-This runs the API, the frontend, a background worker, and the full dependency
+This runs the API, the frontend, two background workers, and the full dependency
 set: Postgres with PostGIS, MinIO, a STAC catalog, MLflow, and a ZenML server.
 To run from source instead, run `docker compose build` first.
 
@@ -108,7 +108,7 @@ in-network `minio` host, so they do not resolve from a browser. Add
 `127.0.0.1 minio` to `/etc/hosts` to open them directly.
 
 Training runs spawn containers through the host Docker socket, which is mounted
-into the worker.
+into the `worker` service.
 
 ## Help
 

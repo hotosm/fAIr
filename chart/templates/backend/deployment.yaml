@@ -103,45 +103,50 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-        {{- if .Values.backend.djangoQ.enabled }}
-        - name: django-q
-          image: {{ include "fair.backend.image" . }}
-          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+        {{- range $worker := list
+          (dict "name" "django-q" "queue" "default" "values" .Values.backend.djangoQ)
+          (dict "name" "dataset-worker" "queue" "datasets" "values" .Values.backend.datasetWorker) }}
+        {{- if $worker.values.enabled }}
+        - name: {{ $worker.name }}
+          image: {{ include "fair.backend.image" $ }}
+          imagePullPolicy: {{ $.Values.image.backend.pullPolicy }}
           command:
             - python
             - manage.py
             - db_worker
+            - --queue-name={{ $worker.queue }}
           envFrom:
             - configMapRef:
-                name: {{ include "fair.backend.fullname" . }}
-            {{- with .Values.backend.envFrom }}
+                name: {{ include "fair.backend.fullname" $ }}
+            {{- with $.Values.backend.envFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           env:
-            {{- if .Values.postgres.enabled }}
-            {{- include "fair.postgresDatabaseUrlEnv" . | nindent 12 }}
+            {{- if $.Values.postgres.enabled }}
+            {{- include "fair.postgresDatabaseUrlEnv" $ | nindent 12 }}
             {{- else }}
             - name: DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  {{- if .Values.externalDatabase.existingSecret }}
-                  name: {{ .Values.externalDatabase.existingSecret }}
-                  key: {{ .Values.externalDatabase.existingSecretKey }}
+                  {{- if $.Values.externalDatabase.existingSecret }}
+                  name: {{ $.Values.externalDatabase.existingSecret }}
+                  key: {{ $.Values.externalDatabase.existingSecretKey }}
                   {{- else }}
-                  name: {{ include "fair.backend.fullname" . }}-db
+                  name: {{ include "fair.backend.fullname" $ }}-db
                   key: password
                   {{- end }}
             - name: DATABASE_URL
-              value: {{ include "fair.databaseUrl" . | quote }}
+              value: {{ include "fair.databaseUrl" $ | quote }}
             {{- end }}
-          {{- with .Values.backend.djangoQ.resources }}
+          {{- with $worker.values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.backend.securityContext }}
+          {{- with $.Values.backend.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+        {{- end }}
         {{- end }}
       {{- if $bundle }}
       volumes:

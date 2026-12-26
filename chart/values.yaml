@@ -29,8 +29,19 @@ backend:
       exec gunicorn --bind=0.0.0.0:8000 --workers=3 --timeout=120
       config.wsgi:application
 
-  # -- Run the django_tasks worker (`manage.py db_worker`) as a sidecar
+  # -- Run the worker sidecar for the `default` queue (`manage.py db_worker`)
   djangoQ:
+    enabled: true
+    resources:
+      limits:
+        cpu: "2"
+        memory: 2Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+
+  # -- Run the worker sidecar for the `datasets` queue (dataset builds and Hugging Face uploads)
+  datasetWorker:
     enabled: true
     resources:
       limits:
@@ -38,7 +49,7 @@ backend:
         memory: 4Gi
       requests:
         cpu: 250m
-        memory: 512Mi
+        memory: 2Gi
 
   port: 8000
 

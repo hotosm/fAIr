@@ -49,7 +49,7 @@ just worker    # background job worker
 just migrate   # apply migrations
 ```
 
-Async jobs use `django_tasks`: define a `@task()` in `<app>/tasks.py` and enqueue it; the worker is `manage.py db_worker`.
+Async jobs use `django_tasks`: define a `@task()` in `<app>/tasks.py` and enqueue it; the worker is `manage.py db_worker`. Dataset builds and Hugging Face uploads use the `datasets` queue (`@task(queue_name="datasets")`); every other task uses `default`. Docker Compose and the Helm chart run one worker per queue; `just worker` runs every queue.
 
 Backend tests mock `shared.integrations.zenml`, so they never reach a live ZenML server.
 
@@ -98,6 +98,6 @@ Editing the host `./backend` source live in the containers is opt-in through `do
 COMPOSE_FILE=docker-compose.yml:docker-compose.hotreload.yml docker compose up
 ```
 
-`runserver` autoreloads the API; restart the worker to pick up task changes.
+`runserver` autoreloads the API; restart the workers to pick up task changes.
 
 See [Architecture](../architecture/index.md) for how the services fit together.

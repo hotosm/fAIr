@@ -22,7 +22,7 @@ Everything lives in `/opt/fAIr-app` (a `develop` checkout):
 
 | File                     | Purpose                                                                  |
 | ------------------------ | ------------------------------------------------------------------------ |
-| `docker-compose.yml`     | base stack (api, worker, postgres, minio, stac, mlflow, zenml, frontend) |
+| `docker-compose.yml`     | base stack (api, worker, dataset-worker, postgres, minio, stac, mlflow, zenml, frontend) |
 | `docker-compose.dev.yml` | dev override: Caddy ingress, restart policies, the inline Caddyfile      |
 | `.env`                   | all runtime config and secrets (not in git)                              |
 
@@ -48,7 +48,7 @@ sudo systemctl restart fAIr-app
 
 ## Auto-deploy
 
-`fair-autodeploy.sh` runs every 5 minutes from `fAIr-autodeploy.timer`. It fast-forwards `/opt/fAIr-app` to `origin/develop`, pulls the `:develop` images and runs `docker compose up -d` when the commit or an image differs from the last successful deploy, recorded in `/var/lib/fair-autodeploy/deployed`. A failed deploy leaves that record unchanged, so the next run tries again. A deploy is left to a later run while the worker has a recent task running, such as a training, because a worker restart stops its pipeline. After a deploy it removes superseded (untagged) fAIr app images; model images stay cached for pipeline runs until the weekly [Docker cleanup](#docker-cleanup). The fast-forward stops when a local edit touches a file the update changes, or when the checkout has diverged.
+`fair-autodeploy.sh` runs every 5 minutes from `fAIr-autodeploy.timer`. It fast-forwards `/opt/fAIr-app` to `origin/develop`, pulls the `:develop` images and runs `docker compose up -d` when the commit or an image differs from the last successful deploy, recorded in `/var/lib/fair-autodeploy/deployed`. A failed deploy leaves that record unchanged, so the next run tries again. A deploy is left to a later run while a worker has a recent task running, such as a training or a dataset build, because a restart stops it. After a deploy it removes superseded (untagged) fAIr app images; model images stay cached for pipeline runs until the weekly [Docker cleanup](#docker-cleanup). The fast-forward stops when a local edit touches a file the update changes, or when the checkout has diverged.
 
 Install it from `/opt/fAIr-app`:
 
@@ -80,7 +80,7 @@ sudo systemctl status fAIr-app
 ## Logs
 
 Check container status and follow a service. Services: `api`, `worker`,
-`caddy`, `stac`, `zenml`, `mlflow`, `postgres`, `minio`.
+`dataset-worker`, `caddy`, `stac`, `zenml`, `mlflow`, `postgres`, `minio`.
 
 ```bash
 cd /opt/fAIr-app

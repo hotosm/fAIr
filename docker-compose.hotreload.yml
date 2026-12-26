@@ -1,4 +1,4 @@
-# Opt-in local hot reload: bind-mounts ./backend into the api and worker
+# Opt-in local hot reload: bind-mounts ./backend into the api and workers
 # TODO : add frontend support
 # Enable by appending this file to COMPOSE_FILE, e.g.:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.hotreload.yml docker compose up
@@ -11,6 +11,12 @@ services:
       - /app/.git
 
   worker:
+    volumes:
+      - ./backend:/app
+      - /app/.venv
+      - /app/.git
+
+  dataset-worker:
     volumes:
       - ./backend:/app
       - /app/.venv

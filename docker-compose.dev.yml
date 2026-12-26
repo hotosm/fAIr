@@ -61,6 +61,9 @@ services:
   worker:
     restart: unless-stopped
 
+  dataset-worker:
+    restart: unless-stopped
+
 configs:
   # ZenML artifact store on real AWS (same bucket + instance IAM role as backend storage).
   zenml_stack:

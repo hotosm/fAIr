@@ -27,4 +27,4 @@ migrate:
 
 [doc('Run the background task worker')]
 worker:
-    uv run python manage.py db_worker
+    uv run python manage.py db_worker --queue-name '*'

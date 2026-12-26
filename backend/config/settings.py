@@ -277,6 +277,7 @@ LOGGING: dict[str, Any] = {
 TASKS = {
     "default": {
         "BACKEND": "django_tasks_db.backend.DatabaseBackend",
+        "QUEUES": ["default", "datasets"],
     },
 }
 

@@ -6,7 +6,7 @@ x-backend: &backend
     - ./.env
 
 # FairClient.setup() re-runs `zenml init`, which resets the active stack unless
-# the repo is already initialised, so api and worker prime it before starting.
+# the repo is already initialised, so api and the workers prime it before starting.
 x-zenml-entrypoint: &zenml-entrypoint
   entrypoint: ["sh", "-c", 'zenml init && zenml stack set fair-compose && exec "$$@"', "--"]
 
@@ -231,6 +231,20 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     command: ["python", "manage.py", "db_worker"]
+
+  # Dataset builds and Hugging Face uploads run here, so a long build doesn't hold up trainings and map requests.
+  dataset-worker:
+    <<: [*backend, *zenml-entrypoint]
+    environment:
+      FAIR_STAC_PUBLIC_URL: ${FAIR_STAC_PUBLIC_URL:-${VITE_FAIR_STAC_CATALOG_BASE_URL:-http://localhost:${STAC_PORT:-8082}/}}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      zenml-init:
+        condition: service_completed_successfully
+    mem_limit: 4g
+    memswap_limit: 4g
+    command: ["python", "manage.py", "db_worker", "--queue-name", "datasets"]
 
 configs:
   zenml_stack:

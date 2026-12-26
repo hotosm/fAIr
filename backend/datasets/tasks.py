@@ -87,7 +87,7 @@ def _ensure_build_continues(dataset: Dataset) -> None:
         raise TimeoutError(f"Build ran longer than {limit}")
 
 
-@task()
+@task(queue_name="datasets")
 def build_dataset(
     *,
     dataset_id: int,
@@ -195,7 +195,7 @@ def build_dataset(
             UPath(labels_file_uri).unlink(missing_ok=True)
 
 
-@task()
+@task(queue_name="datasets")
 def publish_dataset_to_hf(*, dataset_id: int) -> None:
     """Publish a built dataset to the Hugging Face Hub as a private repo named after it."""
     from fair.hf import publish_dataset
