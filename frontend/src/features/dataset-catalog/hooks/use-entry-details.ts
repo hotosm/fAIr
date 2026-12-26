@@ -19,6 +19,7 @@ export const useEntryDetails = (
     entry.count !== null &&
       entry.tileCount !== undefined &&
       `${entry.tileCount.toLocaleString()} ${entry.tileCount === 1 ? "tile" : "tiles"}`,
+    entry.tileShape && `${entry.tileShape[1]} px`,
     entry.gsd !== undefined && formatResolution(entry.gsd),
     entry.zoom !== undefined && `Zoom ${entry.zoom}`,
     entry.modelTitle,

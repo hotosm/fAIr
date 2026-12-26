@@ -59,6 +59,7 @@ export const CatalogCard = ({
       <EntryPreview entry={entry} className="aspect-[7/4] w-full" />
       <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4 pt-3.5">
         <h2 className="break-words text-base font-medium leading-[22px]">
+          <span className="font-normal text-grey">#{entry.id}</span>{" "}
           {entry.title}
         </h2>
         <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -74,9 +75,8 @@ export const CatalogCard = ({
             <p title={advancedLine} className="min-w-0 truncate">
               {advancedLine}
             </p>
-            <p className="ml-auto shrink-0">#{entry.id}</p>
             {!entry.isPrivate && (
-              <span className="flex shrink-0 items-center gap-1">
+              <span className="ml-auto flex shrink-0 items-center gap-1">
                 <StarIcon aria-hidden className="size-3.5" />
                 <span className="sr-only">Stars:</span>
                 {entry.starCount}

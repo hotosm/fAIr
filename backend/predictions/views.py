@@ -373,7 +373,7 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
                 "geometry": mapping(shape(row.geometry).centroid),
                 "properties": {
                     "id": row.id,
-                    "title": without_hashtags(row.description) or f"Map request #{row.id}",
+                    "title": without_hashtags(row.description) or "Map request",
                     "category": row.category,
                 },
             }

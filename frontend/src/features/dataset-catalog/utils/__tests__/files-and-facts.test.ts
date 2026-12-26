@@ -13,11 +13,12 @@ import {
 import {
   citation,
   datasetFiles,
-  datasetSize,
+  formatFileSize,
   imageryDescription,
   modelAccuracy,
   predictionFiles,
   settingFacts,
+  trainingFacts,
   validationAnswer,
 } from "@/features/dataset-catalog/utils/files-and-facts";
 import { datasetSnippet } from "@/features/dataset-catalog/utils/snippets";
@@ -138,11 +139,58 @@ describe("labelsGeojsonUrl()", () => {
   });
 });
 
-describe("datasetSize()", () => {
-  it("states only what the dataset records", () => {
-    expect(datasetSize(dataset(["labels_parquet"]))).toBe("220 labels");
-    expect(datasetSize(dataset([]))).toBe("Not recorded");
+describe("trainingFacts()", () => {
+  const facts = (row: DatasetRow) =>
+    trainingFacts(row, datasetEntry(row)).map(
+      ({ label, value }) => `${label} ${value}`,
+    );
+
+  it("states the place, tiles, their size, resolution, labels and classes", () => {
+    const row = dataset(["chips-image", "labels_parquet"]);
+    row.stac.assets["chips-image"]["proj:shape"] = [512, 256];
+    row.stac.properties["fair:location"] = {
+      name: "Dodoma",
+      country_code: "TZ",
+    };
+    row.stac.properties["fair:chip_count"] = 2639;
+    row.stac.properties["label:classes"] = [
+      { name: "roof", classes: ["metal", "tile"] },
+    ];
+
+    expect(facts(row)).toEqual([
+      "Location Dodoma, Tanzania",
+      "Tiles 2,639",
+      "Tile size 256 × 512 px",
+      "Resolution 7.4 cm/px",
+      "Labels 220 in 2 classes",
+    ]);
   });
+
+  it.each([
+    [{ name: "Singapore", country_code: "SG" }, "Location Singapore"],
+    [{ country_code: "NP" }, "Location Nepal"],
+  ])("names a place once and a country alone", (location, text) => {
+    const row = dataset([]);
+    row.stac.properties["fair:location"] = location;
+
+    expect(facts(row)[0]).toBe(text);
+  });
+
+  it("leaves out what an older dataset doesn't record", () => {
+    const row = dataset([]);
+    row.stac.properties.gsd = undefined;
+
+    expect(facts(row)).toEqual(["Labels Not recorded"]);
+  });
+});
+
+it.each([
+  [51_579_491, "52 MB"],
+  [3_503_223, "3.5 MB"],
+  [42_000, "42 KB"],
+  [2_400_000_000, "2.4 GB"],
+])("writes %i bytes as %s", (bytes, text) => {
+  expect(formatFileSize(bytes)).toBe(text);
 });
 
 describe("validationAnswer()", () => {
@@ -209,7 +257,7 @@ describe("entries", () => {
 
   it("names an undescribed prediction and draws nothing for an empty one", () => {
     expect(predictionEntry(prediction)).toMatchObject({
-      title: "Map request #16",
+      title: "Map request",
       isPrivate: true,
       count: 0,
       overlay: undefined,

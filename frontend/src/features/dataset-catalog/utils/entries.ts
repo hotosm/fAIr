@@ -95,6 +95,9 @@ export const datasetEntry = (dataset: DatasetRow): CatalogEntry => {
     description: withoutHashtags(description),
     tileCount: properties["fair:chip_count"],
     gsd: properties.gsd,
+    tileShape: Object.values(assets).find((asset) => asset["proj:shape"])?.[
+      "proj:shape"
+    ],
     links,
     huggingFaceUrl: links.find(
       ({ rel, href }) =>
@@ -107,8 +110,7 @@ export const predictionEntry = (prediction: PredictionRow): CatalogEntry => ({
   kind: "predictions",
   id: prediction.id,
   stacId: prediction.stac_id,
-  title:
-    withoutHashtags(prediction.description) || `Map request #${prediction.id}`,
+  title: withoutHashtags(prediction.description) || "Map request",
   category: prediction.category,
   isPrivate: prediction.visibility === "private",
   isPinned: prediction.is_pinned,

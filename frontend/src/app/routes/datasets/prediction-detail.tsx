@@ -204,32 +204,34 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
           <DownloadMenu files={predictionFiles(prediction, advanced)} />
         </>
       }
-      facts={[
-        !isPublic
-          ? {
-              label: "License",
-              value: "Not set",
-            }
-          : imagery.isLoading || itemLoading
-            ? LOADING_LICENSE
-            : {
+      factRows={[
+        [
+          !isPublic
+            ? {
                 label: "License",
-                ...predictionLicense(item?.license, imagery.licenses, model),
-              },
-        {
-          label: "Validation",
-          ...(validation === undefined
-            ? LOADING
-            : validationAnswer(validation)),
-        },
-        { label: "Model accuracy", ...modelAccuracy(model) },
-        {
-          label: "Features",
-          value:
-            [count?.toLocaleString(), areaKm2 !== null && formatArea(areaKm2)]
-              .filter(Boolean)
-              .join(" in ") || "Not recorded",
-        },
+                value: "Not set",
+              }
+            : imagery.isLoading || itemLoading
+              ? LOADING_LICENSE
+              : {
+                  label: "License",
+                  ...predictionLicense(item?.license, imagery.licenses, model),
+                },
+          {
+            label: "Validation",
+            ...(validation === undefined
+              ? LOADING
+              : validationAnswer(validation)),
+          },
+          { label: "Model accuracy", ...modelAccuracy(model) },
+          {
+            label: "Features",
+            value:
+              [count?.toLocaleString(), areaKm2 !== null && formatArea(areaKm2)]
+                .filter(Boolean)
+                .join(" in ") || "Not recorded",
+          },
+        ],
       ]}
       map={
         <EntryMap

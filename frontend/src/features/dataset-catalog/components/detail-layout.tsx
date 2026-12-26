@@ -47,7 +47,7 @@ type DetailLayoutProps = {
   entry: CatalogEntry;
   advanced: boolean;
   actions: ReactNode;
-  facts: KeyFact[];
+  factRows: KeyFact[][];
   map: ReactNode;
   side: ReactNode;
   boxes: ReactNode[];
@@ -58,7 +58,7 @@ export const DetailLayout = ({
   entry,
   advanced,
   actions,
-  facts,
+  factRows,
   map,
   side,
   boxes,
@@ -66,9 +66,13 @@ export const DetailLayout = ({
 }: DetailLayoutProps) => {
   return (
     <div className="mb-20 flex flex-col text-dark">
-      <Head title={entry.title} />
+      <Head title={`#${entry.id} ${entry.title}`} />
       <DetailHeader entry={entry} advanced={advanced} action={actions} />
-      <KeyFacts facts={facts} />
+      <div className="mt-5 flex flex-col gap-px overflow-hidden rounded-lg border border-gray-border bg-gray-border">
+        {factRows.map((facts, index) => (
+          <KeyFacts key={index} facts={facts} />
+        ))}
+      </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">{map}</div>
         <aside aria-label="Details" className="flex min-w-0 flex-col gap-4">

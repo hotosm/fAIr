@@ -6,6 +6,7 @@ import { useAuth } from "@/app/providers/auth-provider";
 import { AIModelIcon } from "@/components/ui/icons/ai-model-icon";
 import {
   useDataset,
+  useFileSize,
   useHuggingFaceRepo,
   useModelsTrainedOn,
   useValidation,
@@ -46,10 +47,10 @@ import {
 import {
   citation,
   datasetFiles,
-  datasetSize,
   formatArea,
-  formatResolution,
+  formatFileSize,
   LOADING,
+  trainingFacts,
   validationAnswer,
 } from "@/features/dataset-catalog/utils/files-and-facts";
 import {
@@ -101,14 +102,6 @@ const labelFacts = (dataset: DatasetRow, advanced: boolean): Fact[] => {
     ...(attributes.length
       ? [{ label: "Attributes", value: attributes.join(", ") }]
       : []),
-    ...(properties.gsd
-      ? [
-          {
-            label: "Resolution",
-            value: formatResolution(properties.gsd),
-          },
-        ]
-      : []),
     { label: "Version", value: properties.version },
     ...(advanced
       ? [
@@ -157,6 +150,7 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
   );
   const { data: validation } = useValidation("training", dataset.stac_id);
   const imagery = useEntryImagery(entry);
+  const download = useFileSize(assets.download?.href);
   const repo = useHuggingFaceRepo(entry.huggingFaceUrl);
   const classStyle = useMemo(
     () =>
@@ -196,24 +190,38 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
           <DownloadMenu files={datasetFiles(dataset, advanced)} />
         </>
       }
-      facts={[
-        imagery.isLoading
-          ? LOADING_LICENSE
-          : {
-              label: "License",
-              ...datasetLicense(properties.license, imagery.licenses),
-            },
-        {
-          label: "Validation",
-          ...(validation === undefined
-            ? LOADING
-            : validationAnswer(validation)),
-        },
-        { label: "Size", value: datasetSize(dataset) },
-        {
-          label: "Coverage",
-          value: formatArea(area(dataset.stac.geometry) / 1e6),
-        },
+      factRows={[
+        [
+          ...trainingFacts(dataset, entry),
+          ...(download.isLoading
+            ? [{ label: "ZIP download", ...LOADING }]
+            : download.data
+              ? [
+                  {
+                    label: "ZIP download",
+                    value: formatFileSize(download.data),
+                  },
+                ]
+              : []),
+        ],
+        [
+          imagery.isLoading
+            ? LOADING_LICENSE
+            : {
+                label: "License",
+                ...datasetLicense(properties.license, imagery.licenses),
+              },
+          {
+            label: "Validation",
+            ...(validation === undefined
+              ? LOADING
+              : validationAnswer(validation)),
+          },
+          {
+            label: "Coverage",
+            value: formatArea(area(dataset.stac.geometry) / 1e6),
+          },
+        ],
       ]}
       map={
         <EntryMap

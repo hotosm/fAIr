@@ -281,6 +281,16 @@ def test_map_points_are_the_centres_of_the_visible_predictions(
     ]
 
 
+def test_a_map_point_without_a_description_has_a_title_without_its_number(
+    anon_client: APIClient, user: OsmUser
+) -> None:
+    _prediction(user, description="", visibility=Visibility.PUBLIC)
+
+    [point] = anon_client.get("/api/v1/predictions/centroid/").json()["features"]
+
+    assert point["properties"]["title"] == "Map request"
+
+
 @patch("predictions.views.get_cached_item")
 def test_the_qgis_file_holds_the_features_over_the_imagery(
     mock_item, anon_client: APIClient, user: OsmUser, settings

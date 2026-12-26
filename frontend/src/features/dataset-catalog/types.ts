@@ -10,6 +10,7 @@ export type StacAsset = {
   title?: string;
   roles?: string[];
   "table:row_count"?: number;
+  "proj:shape"?: [height: number, width: number];
 };
 
 /** `license` is on links to imagery the catalog has no license for, as its owner stated it. */
@@ -28,6 +29,8 @@ export type DatasetStacItem = {
     "label:classes"?: { name: string | null; classes: string[] }[];
     "fair:chip_count"?: number;
     "fair:geometry_type"?: string;
+    /** `name` is the nearest city, when one is close. */
+    "fair:location"?: { name?: string; country_code: string };
     "fair:labels_outside_imagery"?: number;
     "label:properties"?: string[] | null;
   };
@@ -87,6 +90,8 @@ export type CatalogEntry = {
   tileCount?: number;
   /** Metres per pixel. */
   gsd?: number;
+  /** Height and width of one tile, in pixels. */
+  tileShape?: [height: number, width: number];
   zoom?: number;
   /** Its repository there, which may still be private. */
   huggingFaceUrl?: string;

@@ -209,6 +209,16 @@ export const useValidation = (kind: CatalogKind, sourceId: string) =>
     },
   });
 
+export const useFileSize = (url: string | undefined) =>
+  useQuery({
+    queryKey: ["catalog", "file-size", url],
+    queryFn: async () => {
+      const { headers } = await apiClient.head(url!);
+      return Number(headers["content-length"]);
+    },
+    enabled: url !== undefined,
+  });
+
 export type HuggingFaceRepo = { id: string; url: string; isPublic: boolean };
 
 /** Hugging Face answers 401 for a private or missing repository. */

@@ -184,7 +184,10 @@ export const CatalogMap = ({
             to={entryPath({ kind, id: selected.properties.id })}
             className="block max-w-[220px] px-3 py-2 font-archivo text-sm font-medium text-dark hover:text-primary"
           >
-            {selected.properties.title || `#${selected.properties.id}`}
+            <span className="font-normal text-grey">
+              #{selected.properties.id}
+            </span>{" "}
+            {selected.properties.title}
           </Link>
         ),
         popupNode,

@@ -82,6 +82,7 @@ export const DetailHeader = ({
     <div className="mt-1 flex flex-col gap-4 md:mt-2 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
       <div className="flex min-w-0 flex-col gap-3">
         <h1 className="text-balance break-words text-[26px] font-semibold leading-tight text-dark md:text-4xl">
+          <span className="font-normal text-grey">#{entry.id}</span>{" "}
           {entry.title}
         </h1>
         {entry.description && (
@@ -101,7 +102,6 @@ export const DetailHeader = ({
           {entry.isPrivate && <PrivateBadge />}
           <HuggingFaceBadge url={entry.huggingFaceUrl} />
           <span className="flex w-full items-center text-sm text-grey md:w-auto">
-            {advanced && `#${entry.id} · `}
             {entry.username} · {formatDay(entry.createdAt)}
             {advanced && !entry.isPrivate && (
               <span className="ml-1.5">
@@ -247,9 +247,12 @@ const ValueSkeleton = ({
 );
 
 export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
-  <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-gray-border bg-gray-border xl:grid-cols-4">
+  <dl className="flex flex-wrap gap-px">
     {facts.map(({ label, value, note, info, warn, isLoading }) => (
-      <div key={label} className="bg-white px-4 py-3.5">
+      <div
+        key={label}
+        className="min-w-[calc(50%-1px)] flex-1 bg-white px-4 py-3.5 xl:min-w-0"
+      >
         <dt className="flex items-center gap-1 text-xs text-grey">
           {label}
           {info && (
@@ -260,11 +263,11 @@ export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
             />
           )}
         </dt>
-        <dd>
+        <dd className="flex flex-wrap items-baseline gap-x-2">
           {isLoading ? (
             <ValueSkeleton
               value={value}
-              className={cn("w-28", label === "License" ? "h-11" : "h-8")}
+              className={cn("w-28", label === "Validation" ? "h-8" : "h-6")}
             />
           ) : warn ? (
             <Badge
@@ -274,14 +277,15 @@ export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
               {value}
             </Badge>
           ) : (
-            <span className="block text-lg font-semibold leading-snug text-dark">
+            <span
+              title={value}
+              className="line-clamp-2 text-lg font-semibold leading-snug text-dark"
+            >
               {value}
             </span>
           )}
           {note && (
-            <span className="block text-[13px] leading-snug text-grey">
-              {note}
-            </span>
+            <span className="text-[13px] leading-snug text-grey">{note}</span>
           )}
         </dd>
       </div>

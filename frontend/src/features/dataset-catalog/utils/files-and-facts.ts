@@ -8,6 +8,7 @@ import type { Answer } from "@/features/dataset-catalog/utils/licenses";
 import type {
   DownloadFile,
   Fact,
+  KeyFact,
 } from "@/features/dataset-catalog/components/detail-parts";
 import type {
   CatalogEntry,
@@ -112,7 +113,7 @@ export const imageryProviders = (images: OAMImageryItem[]): string =>
     .map(decodeName)
     .join(" and ");
 
-/** "Vantor, 5 Feb 2026, 39 cm", as far as the imagery's catalog says. */
+/** "Vantor, 5 Feb 2026, 39 cm/px", as far as the imagery's catalog says. */
 export const imageryDescription = (
   url: string,
   images: OAMImageryItem[],
@@ -132,22 +133,77 @@ export const imageryDescription = (
 
 export const formatResolution = (metres: number): string => {
   const centimetres = metres * 100;
-  return `${centimetres.toFixed(centimetres < 10 ? 1 : 0)} cm`;
+  return `${centimetres.toFixed(centimetres < 10 ? 1 : 0)} cm/px`;
 };
 
-export const datasetSize = (dataset: DatasetRow): string => {
+const COUNTRY_NAMES = new Intl.DisplayNames("en", { type: "region" });
+
+export const formatFileSize = (bytes: number): string => {
+  const [size, unit] =
+    bytes >= 1e9
+      ? [bytes / 1e9, "GB"]
+      : bytes >= 1e6
+        ? [bytes / 1e6, "MB"]
+        : [bytes / 1e3, "KB"];
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${unit}`;
+};
+
+/** What decides whether a model can be trained on the dataset; a fact it doesn't record is left out. */
+export const trainingFacts = (
+  dataset: DatasetRow,
+  { tileCount, tileShape, gsd }: CatalogEntry,
+): KeyFact[] => {
   const labels = labelCount(dataset);
-  const tiles = dataset.stac.properties["fair:chip_count"];
-  const count = (value: number, noun: string) =>
-    `${value.toLocaleString()} ${noun}${value === 1 ? "" : "s"}`;
-  return (
-    [
-      labels !== null && count(labels, "label"),
-      tiles !== undefined && count(tiles, "tile"),
-    ]
-      .filter(Boolean)
-      .join(", ") || "Not recorded"
+  const classes = Math.max(
+    0,
+    ...(dataset.stac.properties["label:classes"] ?? []).map(
+      (property) => property.classes.length,
+    ),
   );
+  const location = dataset.stac.properties["fair:location"];
+  return [
+    ...(location
+      ? [
+          {
+            label: "Location",
+            value: [
+              ...new Set([
+                location.name,
+                COUNTRY_NAMES.of(location.country_code),
+              ]),
+            ]
+              .filter(Boolean)
+              .join(", "),
+          },
+        ]
+      : []),
+    ...(tileCount !== undefined
+      ? [{ label: "Tiles", value: tileCount.toLocaleString() }]
+      : []),
+    ...(tileShape
+      ? [
+          {
+            label: "Tile size",
+            value: `${tileShape[1]} × ${tileShape[0]} px`,
+          },
+        ]
+      : []),
+    ...(gsd !== undefined
+      ? [
+          {
+            label: "Resolution",
+            value: formatResolution(gsd),
+          },
+        ]
+      : []),
+    {
+      label: "Labels",
+      value:
+        labels === null
+          ? "Not recorded"
+          : `${labels.toLocaleString()}${classes ? ` in ${classes} ${classes === 1 ? "class" : "classes"}` : ""}`,
+    },
+  ];
 };
 
 export const formatArea = (km2: number | null): string =>

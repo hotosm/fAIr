@@ -33,22 +33,27 @@ const renderCard = (entry: Partial<CatalogEntry>, advanced = true) =>
     },
   );
 
-it("adds the figures, ID and stars only in Advanced mode", () => {
+it("adds the figures and stars only in Advanced mode", () => {
   renderCard({}, false);
-  expect(screen.queryByText("#42")).toBeNull();
-  expect(screen.queryByText("2,630 tiles · 30 cm")).toBeNull();
+  expect(screen.queryByText("2,630 tiles · 30 cm/px")).toBeNull();
   cleanup();
 
   renderCard({});
-  expect(screen.getByText("2,630 tiles · 30 cm")).toBeInTheDocument();
-  expect(screen.getByText("#42")).toBeInTheDocument();
+  expect(screen.getByText("2,630 tiles · 30 cm/px")).toBeInTheDocument();
   expect(screen.getByText("7")).toBeInTheDocument();
+});
+
+it("names a dataset by its number and title in Basic mode too", () => {
+  renderCard({}, false);
+  expect(
+    screen.getByRole("heading", { name: "#42 Kakuma solar panels" }),
+  ).toBeInTheDocument();
 });
 
 it("does not repeat the tiles that stand in for a missing label count", () => {
   renderCard({ count: null });
   expect(screen.getByText("2,630")).toBeInTheDocument();
-  expect(screen.getByText("30 cm")).toBeInTheDocument();
+  expect(screen.getByText("30 cm/px")).toBeInTheDocument();
 });
 
 it("shows the zoom and model of a prediction, and no stars while private", () => {
@@ -62,4 +67,11 @@ it("shows the zoom and model of a prediction, and no stars while private", () =>
   });
   expect(screen.getByText("Zoom 18 · Detect trees")).toBeInTheDocument();
   expect(screen.queryByText("7")).toBeNull();
+});
+
+it("adds the tile size in pixels in Advanced mode", () => {
+  renderCard({ tileShape: [256, 256] });
+  expect(
+    screen.getByText("2,630 tiles · 256 px · 30 cm/px"),
+  ).toBeInTheDocument();
 });
