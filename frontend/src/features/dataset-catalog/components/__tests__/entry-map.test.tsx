@@ -83,13 +83,22 @@ const LINE: GeoJSON.LineString = {
   ],
 };
 
+const pointer = { isTouch: false };
+
 beforeEach(() => {
+  pointer.isTouch = false;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)" && pointer.isTouch,
+  }));
   vi.clearAllMocks();
   map.getSource.mockImplementation((id: string) =>
     [SOURCE_ID, "catalog-feature-clusters"].includes(id),
   );
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it.each([
   [POINT, 16],
@@ -116,7 +125,14 @@ it("keeps the features at every zoom beside a before image", () => {
   expect(map.setLayerZoomRange).not.toHaveBeenCalled();
 });
 
-it("leaves scrolling to the page, except in full screen", () => {
+it("zooms by scrolling with a mouse", () => {
+  renderMap(POINT);
+  expect(map.cooperativeGestures.disable).toHaveBeenCalledOnce();
+  expect(map.cooperativeGestures.enable).not.toHaveBeenCalled();
+});
+
+it("leaves one-finger scrolling to the page, except in full screen", () => {
+  pointer.isTouch = true;
   renderMap(POINT);
   expect(map.cooperativeGestures.enable).toHaveBeenCalledOnce();
   expect(map.cooperativeGestures.disable).not.toHaveBeenCalled();
