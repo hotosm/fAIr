@@ -23,9 +23,11 @@ const OVERLAY_SOURCE_ID = "catalog-overlay";
 export const imagerySource = (url: string): SourceSpecification => ({
   type: "raster",
   tileSize: 256,
-  ...(OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(url)
-    ? { url: extractTileJSONURL(url) }
-    : { tiles: [url] }),
+  ...(url.startsWith("pmtiles://")
+    ? { url }
+    : OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(url)
+      ? { url: extractTileJSONURL(url) }
+      : { tiles: [url] }),
 });
 
 const overlaySource = (

@@ -9,6 +9,7 @@ import {
   useFileSize,
   useHuggingFaceRepo,
   useModelsTrainedOn,
+  useSavedImagery,
   useValidation,
 } from "@/features/dataset-catalog/api/catalog";
 import { AdminMenu } from "@/features/dataset-catalog/components/admin-menu";
@@ -27,7 +28,10 @@ import {
   LoadBox,
   SectionTitle,
 } from "@/features/dataset-catalog/components/detail-parts";
-import { EntryMap } from "@/features/dataset-catalog/components/entry-map";
+import {
+  EntryMap,
+  EntryMapSkeleton,
+} from "@/features/dataset-catalog/components/entry-map";
 import {
   LOADING_LICENSE,
   useEntryImagery,
@@ -150,6 +154,7 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
   );
   const { data: validation } = useValidation("training", dataset.stac_id);
   const imagery = useEntryImagery(entry);
+  const saved = useSavedImagery(entry);
   const download = useFileSize(assets.download?.href);
   const repo = useHuggingFaceRepo(entry.huggingFaceUrl);
   const classStyle = useMemo(
@@ -224,15 +229,19 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
         ],
       ]}
       map={
-        <EntryMap
-          key={`${entry.id}-${entry.isPrivate}`}
-          entry={entry}
-          features={labels}
-          isLoading={isLoading}
-          classStyle={classStyle}
-          shares={shares}
-          swipeLabels={imagery.swipeLabels}
-        />
+        saved.isLoading ? (
+          <EntryMapSkeleton />
+        ) : (
+          <EntryMap
+            key={`${entry.id}-${entry.isPrivate}`}
+            entry={{ ...entry, ...saved.data }}
+            features={labels}
+            isLoading={isLoading}
+            classStyle={classStyle}
+            shares={shares}
+            swipeLabels={imagery.swipeLabels}
+          />
+        )
       }
       side={
         <>

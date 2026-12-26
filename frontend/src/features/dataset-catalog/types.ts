@@ -80,6 +80,8 @@ export type CatalogEntry = {
   /** The image the features are drawn on: the latest one of a before and after pair. */
   imageryUrl?: string;
   beforeImageryUrl?: string;
+  /** The dataset's own copies of these images, as `pmtiles://` links. */
+  savedImagery?: Pick<CatalogEntry, "imageryUrl" | "beforeImageryUrl">;
   thumbnailUrl?: string;
   links?: StacLink[];
   overlay?: { url: string; layer: "labels" | "predictions" };

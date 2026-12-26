@@ -126,12 +126,15 @@ describe("TryFairSwipe", () => {
     );
   });
 
-  it("loads TileJSON imagery from its URL", () => {
-    renderSwipe("https://titiler.example/tilejson.json");
+  it.each([
+    ["TileJSON", "https://titiler.example/tilejson.json"],
+    ["PMTiles", "pmtiles://https://files.example/imagery.pmtiles"],
+  ])("loads %s imagery from its URL", (_format, url) => {
+    renderSwipe(url);
 
     const source = createdMaps[0].options.style.sources.pre;
     expect(source.tiles).toBeUndefined();
-    expect(source.url).toBe("https://titiler.example/tilejson.json");
+    expect(source.url).toBe(url);
   });
 
   it("removes the old pre map when the imagery changes and on unmount", () => {

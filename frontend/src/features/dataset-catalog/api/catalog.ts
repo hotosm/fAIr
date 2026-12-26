@@ -1,3 +1,4 @@
+import { PMTiles } from "pmtiles";
 import {
   keepPreviousData,
   useMutation,
@@ -217,6 +218,24 @@ export const useFileSize = (url: string | undefined) =>
       return Number(headers["content-length"]);
     },
     enabled: url !== undefined,
+  });
+
+/** Copies without lower zooms would leave the map empty until it is zoomed in. */
+export const useSavedImagery = ({ savedImagery }: CatalogEntry) =>
+  useQuery({
+    queryKey: ["catalog", "saved-imagery", savedImagery],
+    queryFn: async () => {
+      const headers = await Promise.all(
+        Object.values(savedImagery!)
+          .filter((url) => url !== undefined)
+          .map((url) => new PMTiles(url.replace("pmtiles://", "")).getHeader()),
+      );
+      return headers.every(({ minZoom, maxZoom }) => minZoom < maxZoom)
+        ? savedImagery!
+        : null;
+    },
+    enabled: Boolean(savedImagery),
+    staleTime: Infinity,
   });
 
 export type HuggingFaceRepo = { id: string; url: string; isPublic: boolean };

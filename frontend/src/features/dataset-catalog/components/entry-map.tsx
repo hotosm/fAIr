@@ -24,6 +24,8 @@ const IMAGERY = "catalog-imagery";
 const CLUSTERS = "catalog-feature-clusters";
 /** Roads are long enough to see from further out than buildings or trees. */
 const VISIBLE_ZOOM = { lines: 14, others: 16 };
+const FRAME =
+  "relative h-[300px] overflow-hidden rounded-lg bg-off-white md:h-[460px] lg:h-full lg:min-h-[520px]";
 const LABEL_INSET = { top: 12, left: 12 };
 
 /** Rendered before the features, so its layer is added under theirs. */
@@ -97,6 +99,12 @@ const FeatureClusters = ({
   return null;
 };
 
+export const EntryMapSkeleton = () => (
+  <figure className={FRAME}>
+    <MapSkeleton />
+  </figure>
+);
+
 type EntryMapProps = {
   entry: CatalogEntry;
   features: GeoJSON.FeatureCollection | null;
@@ -119,7 +127,7 @@ export const EntryMap = ({
     [entry.geometry],
   );
   const { map, mapContainerRef } = useMapInstance(
-    false,
+    true,
     false,
     "default",
     undefined,
@@ -139,7 +147,7 @@ export const EntryMap = ({
   const isDrawing = useIsDrawing(map, features, CLUSTERS);
   const isPoint = features?.features[0]?.geometry?.type === "Point";
   return (
-    <figure className="relative h-[300px] overflow-hidden rounded-lg bg-off-white md:h-[460px] lg:h-full lg:min-h-[520px]">
+    <figure className={FRAME}>
       <ResultMap
         map={map}
         mapContainerRef={mapContainerRef}

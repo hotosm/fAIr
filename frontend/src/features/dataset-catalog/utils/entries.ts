@@ -58,6 +58,22 @@ const imageryPair = (imagery: Record<string, string>) => {
     : { imageryUrl: pre };
 };
 
+const savedImagery = ({ imagery, stac: { assets } }: DatasetRow) => {
+  const names = Object.keys(imagery);
+  const copies = names.map((name) => [
+    name,
+    assets[names.length > 1 ? `imagery_pmtiles_${name}` : "imagery_pmtiles"]
+      ?.href,
+  ]);
+  return copies.every(([, href]) => href)
+    ? imageryPair(
+        Object.fromEntries(
+          copies.map(([name, href]) => [name, `pmtiles://${href}`]),
+        ),
+      )
+    : undefined;
+};
+
 const absoluteApiUrl = (path: string) =>
   new URL(path, new URL(BASE_API_URL, window.location.origin)).href;
 
@@ -84,6 +100,7 @@ export const datasetEntry = (dataset: DatasetRow): CatalogEntry => {
     geometry: dataset.stac.geometry,
     hashtags: hashtagsIn(description),
     ...imageryPair(dataset.imagery),
+    savedImagery: isPublic ? savedImagery(dataset) : undefined,
     thumbnailUrl: isPublic ? assets.thumbnail?.href : undefined,
     overlay:
       isPublic && assets.labels_pmtiles

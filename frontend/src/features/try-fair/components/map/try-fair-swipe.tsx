@@ -54,7 +54,10 @@ const rasterSource = (imageryUrl: string) => {
   if (OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(imageryUrl)) {
     return { url: extractTileJSONURL(imageryUrl) };
   }
-  if (getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON) {
+  if (
+    imageryUrl.startsWith("pmtiles://") ||
+    getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON
+  ) {
     return { url: imageryUrl };
   }
   return { tiles: [imageryUrl] };
