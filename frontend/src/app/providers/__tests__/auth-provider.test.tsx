@@ -22,8 +22,10 @@ vi.mock("@/config", () => ({
   },
   FAIR_DEV_TOKEN: "dev-token",
   BASE_API_URL: "https://example.com/api/v1/",
+  HANKO_URL: "https://login.example.com",
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY: "access-token",
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY: "login-success",
+  HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY: "onboarding-redirect",
   HOT_FAIR_SESSION_REDIRECT_KEY: "redirect",
   IS_DEV: false,
 }));
@@ -358,5 +360,66 @@ describe("return after sign-in", () => {
     await mountProvider();
     expect(session.get("redirect")).toBeUndefined();
     expect(session.get("login-success")).toBeUndefined();
+  });
+});
+
+describe("first sign-in onboarding", () => {
+  const signedInWithoutAccount = (status: object) =>
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith("auth/status/")
+        ? new Response(JSON.stringify(status))
+        : new Response(null, { status: 401 }),
+    );
+
+  const stubLocation = () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", {
+      origin: "https://fair.example.org",
+      pathname: "/",
+      search: "",
+      assign,
+    });
+    return assign;
+  };
+
+  it("sends a signed-in user without a fAIr account to onboarding", async () => {
+    const assign = stubLocation();
+    signedInWithoutAccount({
+      needs_onboarding: true,
+      hanko_authenticated: true,
+    });
+    const { result } = await mountProvider();
+    expect(assign).toHaveBeenCalledWith(
+      "https://login.example.com/app?onboarding=fair&return_to=https%3A%2F%2Ffair.example.org&callback=https%3A%2F%2Fexample.com%2Fapi%2Fv1%2Fauth%2Fonboarding%2F",
+    );
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(session.get("onboarding-redirect")).toBe("sent");
+  });
+
+  it("sends them to onboarding only once per tab", async () => {
+    const assign = stubLocation();
+    signedInWithoutAccount({
+      needs_onboarding: true,
+      hanko_authenticated: true,
+    });
+    session.set("onboarding-redirect", "sent");
+    await mountProvider();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("allows onboarding again in this tab once a user has signed in", async () => {
+    session.set("onboarding-redirect", "sent");
+    await mountProvider();
+    expect(session.get("onboarding-redirect")).toBeUndefined();
+  });
+
+  it("leaves a visitor without a session signed out", async () => {
+    const assign = stubLocation();
+    signedInWithoutAccount({
+      authenticated: false,
+      hanko_authenticated: false,
+    });
+    await mountProvider();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

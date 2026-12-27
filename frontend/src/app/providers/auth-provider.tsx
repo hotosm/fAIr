@@ -6,8 +6,10 @@ import {
   AUTH_PROVIDER,
   BASE_API_URL,
   FAIR_DEV_TOKEN,
+  HANKO_URL,
   HOT_FAIR_LOCAL_STORAGE_ACCESS_TOKEN_KEY,
   HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY,
+  HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY,
   HOT_FAIR_SESSION_REDIRECT_KEY,
   IS_DEV,
 } from "@/config";
@@ -128,6 +130,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, []);
 
+  // A first Hanko sign-in has a session but no fAIr account until the login app's onboarding runs.
+  const startOnboardingIfNeeded = async () => {
+    if (getSessionValue(HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY)) return;
+    const response = await fetch(`${BASE_API_URL}auth/status/`, {
+      credentials: "include",
+    });
+    if (!response.ok) return;
+    const status: { needs_onboarding?: boolean } = await response.json();
+    if (!status.needs_onboarding) return;
+    setSessionValue(HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY, "sent");
+    const params = new URLSearchParams({
+      onboarding: "fair",
+      return_to: window.location.origin,
+      callback: `${BASE_API_URL}auth/onboarding/`,
+    });
+    window.location.assign(`${HANKO_URL}/app?${params}`);
+  };
+
   /**
    * Retrieve the user profile information from the backend.
    * For Hanko auth, fetches from auth/me/ endpoint with credentials.
@@ -141,6 +161,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           credentials: "include",
         });
         if (response.ok) {
+          removeSessionValue(HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY);
           const userData = await response.json();
           if (!userData.img_url) {
             const hankoUser = JSON.parse(
@@ -154,6 +175,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           handleRedirection();
         } else {
           if (response.status === 429) showErrorToast(BUSY_ERROR_MESSAGE);
+          if (response.status === 401) await startOnboardingIfNeeded();
           setUser(undefined);
         }
       } else {

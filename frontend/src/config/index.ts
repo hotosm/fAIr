@@ -155,6 +155,12 @@ export const HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY: string =
   "__hot_fair_login_successful";
 
 /**
+ * The key used to send a first-time Hanko user to onboarding at most once per tab.
+ */
+export const HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY: string =
+  "__hot_fair_onboarding_redirect";
+
+/**
  * The key used to store the model form data in session storage to preserve the state incase the user
  * visits ID Editor or JOSM to map a training area.
  * Local storage is used to withstand reloads and network issues.
