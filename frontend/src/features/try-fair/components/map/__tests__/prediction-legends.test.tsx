@@ -119,6 +119,16 @@ describe("TryFairPolygonLegend in the try-now map column", () => {
     expect(screen.getByText("1 feature detected")).toBeInTheDocument();
   });
 
+  it("wraps long class names on a phone so the list only scrolls down", () => {
+    screenSize.isSmallViewport = true;
+    renderInColumn(100, 300);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+
+    expect(
+      screen.getByText("1 feature detected").closest("p")?.className,
+    ).toContain("break-words");
+  });
+
   it("starts folded when its column can't fit everything", () => {
     renderInColumn(301, 300);
 

@@ -5,6 +5,7 @@ import {
   type LegendItem,
   LegendRow,
 } from "@/features/start-mapping/components/map/legend-control";
+import useScreenSize from "@/hooks/use-screen-size";
 import { cn } from "@/utils";
 import { useEffect, useRef, useState } from "react";
 
@@ -18,6 +19,7 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
   const [openSides, setOpenSides] = useState<number[]>([]);
   const [touched, setTouched] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const { isSmallViewport } = useScreenSize();
 
   // Starts folded while the column it sits in can't fit everything, until the user toggles it.
   useEffect(() => {
@@ -33,7 +35,10 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
   return (
     <div
       ref={cardRef}
-      className="flex flex-col gap-y-4 bg-white p-3 text-left rounded-xl border border-gray-border"
+      className={cn(
+        "flex flex-col gap-y-4 bg-white text-left rounded-xl border border-gray-border",
+        isSmallViewport ? "p-3" : "w-60 p-4",
+      )}
     >
       <button
         type="button"
@@ -69,7 +74,7 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
                   );
                 }}
               >
-                {title}
+                <span className="min-w-0 break-words text-left">{title}</span>
                 <ChevronDownIcon
                   className={cn(
                     "size-4 text-grey shrink-0 transition-transform",

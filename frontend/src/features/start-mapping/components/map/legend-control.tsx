@@ -65,10 +65,9 @@ export const LegendRow = ({
   fillOpacity,
   shape,
   compact = false,
-  wrap = false,
-}: LegendItem & { compact?: boolean; wrap?: boolean }) => (
+}: LegendItem & { compact?: boolean }) => (
   <p
-    className={`w-full flex items-start text-dark gap-x-2 ${wrap ? "break-words" : "text-nowrap"} ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
+    className={`w-full flex items-start text-dark gap-x-2 break-words ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
   >
     <span className="flex h-[1lh] shrink-0 items-center">
       <FillLegendStyle
@@ -224,12 +223,7 @@ export const Legend = ({
           className={`flex w-full ${isSmallViewport ? "flex-row gap-x-2" : "flex-col"} gap-y-3`}
         >
           {legendItems.map((item, id) => (
-            <LegendRow
-              key={id}
-              {...item}
-              compact={compact}
-              wrap={!isSmallViewport}
-            />
+            <LegendRow key={id} {...item} compact={compact} />
           ))}
         </div>
       )}

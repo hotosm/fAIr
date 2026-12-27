@@ -8,6 +8,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairComparisonLegend } from "@/features/try-fair/components/map/comparison-legend";
 
+const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
+vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
+
 const sides = [
   {
     title: "Compared model",
@@ -35,6 +38,7 @@ describe("TryFairComparisonLegend", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    screenSize.isSmallViewport = false;
   });
   beforeEach(() => {
     vi.stubGlobal(
@@ -59,6 +63,30 @@ describe("TryFairComparisonLegend", () => {
     expect(screen.queryByText("Destroyed (3)")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
     expect(screen.getByText("Destroyed (3)")).toBeInTheDocument();
+  });
+
+  it("sets a fixed width and wrapping rows on desktop", () => {
+    renderInColumn(100, 300);
+    fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
+
+    const row = screen.getByText("Destroyed (3)").closest("p");
+    expect(row?.className).toContain("break-words");
+    expect(
+      screen.getByRole("button", { name: /^Legend/ }).parentElement?.classList,
+    ).toContain("w-60");
+  });
+
+  it("drops the fixed width on a phone and lets model names wrap", () => {
+    screenSize.isSmallViewport = true;
+    renderInColumn(100, 300);
+    fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
+
+    expect(screen.getByText("Compared model").className).toContain(
+      "break-words",
+    );
+    expect(
+      screen.getByRole("button", { name: /^Legend/ }).parentElement?.classList,
+    ).not.toContain("w-60");
   });
 
   it("starts folded when its column can't fit everything", () => {
