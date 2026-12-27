@@ -16,11 +16,11 @@ const { toolTip } = START_MAPPING_PAGE_CONTENT.map.controls.legendControl;
 
 /** One legend for two compared results, each model's classes folded under its title. */
 export const TryFairComparisonLegend = ({ sides }: Props) => {
-  const [expanded, setExpanded] = useState(true);
+  const { isSmallViewport } = useScreenSize();
+  const [expanded, setExpanded] = useState(!isSmallViewport);
   const [openSides, setOpenSides] = useState<number[]>([]);
   const [touched, setTouched] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const { isSmallViewport } = useScreenSize();
 
   // On a phone it floats over the map, so it starts folded until the user toggles it.
   useEffect(() => {

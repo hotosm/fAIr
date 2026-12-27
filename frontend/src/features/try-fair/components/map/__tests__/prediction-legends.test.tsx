@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
@@ -117,6 +118,16 @@ describe("TryFairPolygonLegend in the try-now map column", () => {
     expect(screen.queryByText("1 feature detected")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByText("1 feature detected")).toBeInTheDocument();
+  });
+
+  it("is folded on a phone from its very first render", () => {
+    screenSize.isSmallViewport = true;
+    const html = renderToString(
+      <TryFairPolygonLegend predictions={collection(1)} position="static" />,
+    );
+
+    expect(html).not.toContain("1 feature detected");
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it("wraps long class names on a phone so the list only scrolls down", () => {

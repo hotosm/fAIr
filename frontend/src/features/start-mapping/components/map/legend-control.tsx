@@ -112,7 +112,7 @@ export const LegendPhoneCard = ({
           <PanelIcon className="size-5" />
         </button>
       </div>
-      <div className="flex min-h-0 flex-col gap-y-3 overflow-y-auto">
+      <div className="scroll-shadows flex min-h-0 flex-col gap-y-3 overflow-y-auto">
         {children}
       </div>
     </div>
@@ -146,7 +146,9 @@ export const Legend = ({
   compact?: boolean;
 }) => {
   const { isSmallViewport } = useScreenSize();
-  const [expandLegend, setExpandLegend] = useState(true);
+  const [expandLegend, setExpandLegend] = useState(
+    !(position === "static" && isSmallViewport),
+  );
   const [touched, setTouched] = useState(false);
   const cardRef = useRef<HTMLButtonElement>(null);
 

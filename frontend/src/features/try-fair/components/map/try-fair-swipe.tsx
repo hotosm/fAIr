@@ -259,7 +259,7 @@ export const TryFairSwipe = ({
       >
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
       </div>
-      {/* The line stays under the legend; only the handle draws over it. */}
+      {/* The line stays under the legend; only the handle draws over it, higher on phones so the open legend leaves it clear. */}
       <button
         type="button"
         role="slider"
@@ -271,7 +271,7 @@ export const TryFairSwipe = ({
         onPointerMove={handlePointerMove}
         onKeyDown={handleKeyDown}
         style={{ left: `${shownPercent}%`, touchAction: "none" }}
-        className="absolute top-1/2 z-[11] flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="absolute top-1/3 md:top-1/2 z-[11] flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span className="text-xs">&#8660;</span>
       </button>

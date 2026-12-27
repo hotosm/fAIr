@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairComparisonLegend } from "@/features/try-fair/components/map/comparison-legend";
 
@@ -74,6 +75,14 @@ describe("TryFairComparisonLegend", () => {
     expect(
       screen.getByRole("button", { name: /^Legend/ }).parentElement?.classList,
     ).toContain("w-60");
+  });
+
+  it("is folded on a phone from its very first render", () => {
+    screenSize.isSmallViewport = true;
+    const html = renderToString(<TryFairComparisonLegend sides={sides} />);
+
+    expect(html).not.toContain("Compared model");
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it("starts folded on a phone like the normal legend and opens on tap", () => {
