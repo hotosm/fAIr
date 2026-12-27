@@ -310,6 +310,7 @@ describe("TryFairMap comparison legends", () => {
       },
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /^Legend/ }));
     expect(
       screen.getByRole("button", { name: "Compared model" }),
     ).toHaveAttribute("aria-expanded", "false");

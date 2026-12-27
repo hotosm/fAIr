@@ -3,7 +3,13 @@ import { PanelIcon } from "@/features/feedback/components/panel-icon";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { START_MAPPING_PAGE_CONTENT } from "@/constants";
-import { useState, useCallback, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
 import { PredictedFeatureStatus } from "@/enums/start-mapping";
 import { PREDICTED_LAYER_STATUS_COLORS } from "@/config";
 
@@ -80,6 +86,48 @@ export const LegendRow = ({
   </p>
 );
 
+/** The phone legend: a folded pill that opens into a capped card where only the list scrolls. */
+export const LegendPhoneCard = ({
+  title,
+  expanded,
+  onToggle,
+  children,
+}: {
+  title: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) =>
+  expanded ? (
+    <div className="flex max-h-[30dvh] flex-col gap-3 rounded-lg bg-white p-3 shadow-md">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-dark">{title}</p>
+        <button
+          type="button"
+          aria-label="Hide legend"
+          aria-expanded
+          onClick={onToggle}
+          className="rounded-md p-1 text-dark hover:bg-black/5"
+        >
+          <PanelIcon className="size-5" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-col gap-y-3 overflow-y-auto">
+        {children}
+      </div>
+    </div>
+  ) : (
+    <button
+      type="button"
+      aria-expanded={false}
+      onClick={onToggle}
+      className="ml-auto flex w-fit items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm text-dark shadow-md"
+    >
+      {title}
+      <PanelIcon className="size-5" />
+    </button>
+  );
+
 export const Legend = ({
   disableDefaultPrediction = false,
   title = "Predictions",
@@ -134,36 +182,16 @@ export const Legend = ({
 
   // On a phone a column legend floats with the Results card, so it takes that card's look.
   if (position === "static" && isSmallViewport) {
-    return expandLegend ? (
-      <div className="flex max-h-[30dvh] flex-col gap-3 rounded-lg bg-white p-3 shadow-md">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-dark">{title}</p>
-          <button
-            type="button"
-            aria-label="Hide legend"
-            aria-expanded
-            onClick={handleToggleExpand}
-            className="rounded-md p-1 text-dark hover:bg-black/5"
-          >
-            <PanelIcon className="size-5" />
-          </button>
-        </div>
-        <div className="flex min-h-0 flex-col gap-y-3 overflow-y-auto">
-          {legendItems.map((item, id) => (
-            <LegendRow key={id} {...item} compact={compact} />
-          ))}
-        </div>
-      </div>
-    ) : (
-      <button
-        type="button"
-        aria-expanded={false}
-        onClick={handleToggleExpand}
-        className="ml-auto flex w-fit items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm text-dark shadow-md"
+    return (
+      <LegendPhoneCard
+        title={title}
+        expanded={expandLegend}
+        onToggle={handleToggleExpand}
       >
-        {title}
-        <PanelIcon className="size-5" />
-      </button>
+        {legendItems.map((item, id) => (
+          <LegendRow key={id} {...item} compact={compact} />
+        ))}
+      </LegendPhoneCard>
     );
   }
 

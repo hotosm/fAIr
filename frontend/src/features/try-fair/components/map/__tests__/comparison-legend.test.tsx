@@ -76,17 +76,21 @@ describe("TryFairComparisonLegend", () => {
     ).toContain("w-60");
   });
 
-  it("drops the fixed width on a phone and lets model names wrap", () => {
+  it("starts folded on a phone like the normal legend and opens on tap", () => {
     screenSize.isSmallViewport = true;
     renderInColumn(100, 300);
-    fireEvent.click(screen.getByRole("button", { name: "Compared model" }));
 
-    expect(screen.getByText("Compared model").className).toContain(
-      "break-words",
-    );
     expect(
-      screen.getByRole("button", { name: /^Legend/ }).parentElement?.classList,
-    ).not.toContain("w-60");
+      screen.queryByRole("button", { name: "Compared model" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Legend/ }));
+    expect(
+      screen.getByRole("button", { name: "Compared model" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide legend" }));
+    expect(
+      screen.queryByRole("button", { name: "Compared model" }),
+    ).not.toBeInTheDocument();
   });
 
   it("starts folded when its column can't fit everything", () => {

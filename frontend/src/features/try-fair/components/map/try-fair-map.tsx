@@ -409,14 +409,9 @@ export const TryFairMap = ({
       {isSmallViewport && (
         // Above the map credits over the collapsed settings sheet (20% of the screen); the expanded sheet slides over it.
         <div className="fixed inset-x-3 bottom-[calc(20dvh+44px)] z-[12] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
-          {comparisonLegend && hasPredictions ? (
-            // The comparison legend keeps its own card, so its height is capped here.
-            <div className="max-h-[30dvh] overflow-y-auto">
-              {comparisonLegend}
-            </div>
-          ) : (
-            legendShown && hasPredictions && legend
-          )}
+          {comparisonLegend && hasPredictions
+            ? comparisonLegend
+            : legendShown && hasPredictions && legend}
           {belowLegend}
         </div>
       )}
