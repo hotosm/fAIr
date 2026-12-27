@@ -65,16 +65,19 @@ export const LegendRow = ({
   fillOpacity,
   shape,
   compact = false,
-}: LegendItem & { compact?: boolean }) => (
+  wrap = false,
+}: LegendItem & { compact?: boolean; wrap?: boolean }) => (
   <p
-    className={`w-full flex items-center text-dark gap-x-2 text-nowrap ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
+    className={`w-full flex items-start text-dark gap-x-2 ${wrap ? "break-words" : "text-nowrap"} ${compact ? "text-xs" : "text-body-4 md:text-body-3"}`}
   >
-    <FillLegendStyle
-      fillColor={fillColor}
-      fillOpacity={fillOpacity}
-      shape={shape}
-    />
-    {label}
+    <span className="flex h-[1lh] shrink-0 items-center">
+      <FillLegendStyle
+        fillColor={fillColor}
+        fillOpacity={fillOpacity}
+        shape={shape}
+      />
+    </span>
+    <span className="min-w-0">{label}</span>
   </p>
 );
 
@@ -169,7 +172,7 @@ export const Legend = ({
     <button
       ref={cardRef}
       aria-expanded={expandLegend}
-      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl text-left ${isSmallViewport ? "p-3" : "min-w-60 p-4"} ${
+      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl text-left ${isSmallViewport ? "p-3" : "w-60 p-4"} ${
         isSmallViewport
           ? "border border-gray-border"
           : position === "bottom-right"
@@ -221,7 +224,12 @@ export const Legend = ({
           className={`flex w-full ${isSmallViewport ? "flex-row gap-x-2" : "flex-col"} gap-y-3`}
         >
           {legendItems.map((item, id) => (
-            <LegendRow key={id} {...item} compact={compact} />
+            <LegendRow
+              key={id}
+              {...item}
+              compact={compact}
+              wrap={!isSmallViewport}
+            />
           ))}
         </div>
       )}

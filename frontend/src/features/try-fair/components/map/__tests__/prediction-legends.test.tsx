@@ -40,9 +40,18 @@ describe("TryFairPolygonLegend", () => {
     render(<TryFairPolygonLegend predictions={collection(1)} />);
 
     expect(screen.getByText("Legend").className).toContain("text-sm");
-    expect(screen.getByText("1 feature detected").className).toContain(
-      "text-xs",
-    );
+    expect(
+      screen.getByText("1 feature detected").closest("p")?.className,
+    ).toContain("text-xs");
+  });
+
+  it("keeps one width on desktop and wraps a long class name", () => {
+    render(<TryFairPolygonLegend predictions={collection(1)} />);
+
+    const row = screen.getByText("1 feature detected").closest("p");
+    expect(row?.className).toContain("break-words");
+    expect(row?.className).not.toContain("text-nowrap");
+    expect(row?.closest("button")?.classList).toContain("w-60");
   });
 
   it("renders nothing before a result loads", () => {

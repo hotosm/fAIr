@@ -1621,11 +1621,11 @@ export const TryFairPage = ({
                     resultsBesideLegend && (
                       <div
                         ref={setResultsCard}
-                        className="max-w-[300px] shrink-0 shadow-lg rounded-lg"
+                        className="w-60 shrink-0 shadow-lg rounded-lg"
                       >
                         <ResultsSummary
                           {...resultsProps}
-                          className="bg-white rounded-lg p-3"
+                          className="bg-white rounded-lg p-4"
                         />
                       </div>
                     )
