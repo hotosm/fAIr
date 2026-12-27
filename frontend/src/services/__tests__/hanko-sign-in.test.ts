@@ -3,6 +3,7 @@ import { signInWithHanko } from "../hanko-sign-in";
 
 vi.mock("@/config", () => ({
   HANKO_URL: "https://login.example.org",
+  HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY: "onboarding-redirect",
   HOT_FAIR_SESSION_REDIRECT_KEY: "redirect",
 }));
 
@@ -23,6 +24,13 @@ describe("signInWithHanko", () => {
     expect(location.href).toBe(
       `https://login.example.org/app?return_to=${encodeURIComponent(href)}`,
     );
+  });
+
+  it("lets a click on Log in send a new user to onboarding again", () => {
+    vi.stubGlobal("location", { origin: "https://fair.example.org", href: "" });
+    sessionStorage.setItem("onboarding-redirect", "sent");
+    signInWithHanko("https://fair.example.org/try-fair");
+    expect(sessionStorage.getItem("onboarding-redirect")).toBeNull();
   });
 
   it("remembers the page it is given to return to", () => {
