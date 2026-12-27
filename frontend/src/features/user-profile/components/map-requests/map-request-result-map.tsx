@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  type ReactNode,
 } from "react";
 import { useMapInstance } from "@/hooks/use-map-instance";
 import { showErrorToast } from "@/utils";
@@ -161,6 +162,7 @@ export const MapRequestResultMap = ({
   filter = NO_RESULT_FILTER,
   showLayers = false,
   imageryName,
+  belowLegend,
 }: {
   geojsonUrl: string;
   imageryUrl: string;
@@ -180,6 +182,7 @@ export const MapRequestResultMap = ({
   /** Adds the Start Mapping layer control: imagery, results and basemap. */
   showLayers?: boolean;
   imageryName?: string;
+  belowLegend?: ReactNode;
 }) => {
   const { isSmallViewport } = useScreenSize();
   const { mapContainerRef, map } = useMapInstance(true, false);
@@ -263,6 +266,8 @@ export const MapRequestResultMap = ({
         classStyle={classStyle}
         tiles={tiles}
         legendItems={tiles ? tileLegendItems(classStyle) : undefined}
+        legendOnPhones
+        belowLegend={belowLegend}
         layers={
           showLayers && (
             <TryFairLayerControl

@@ -48,7 +48,7 @@ const renderPage = () =>
 afterEach(() => {
   cleanup();
   predictions.data.count = 0;
-  predictions.query.q = "";
+  predictions.query = { q: "" };
 });
 
 describe("Map Requests empty state", () => {
@@ -75,6 +75,18 @@ describe("Map Requests empty state", () => {
       screen.queryByText("You haven't made a map request yet."),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Requests table")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["category", "buildings"],
+    ["visibility", "private"],
+  ])("keeps the list when the %s filter finds nothing", (key, value) => {
+    predictions.query = { q: "", [key]: value };
+    renderPage();
+    expect(screen.getByText("Requests table")).toBeInTheDocument();
+    expect(
+      screen.queryByText("You haven't made a map request yet."),
+    ).toBeNull();
   });
 
   it("keeps the list when there are requests", () => {

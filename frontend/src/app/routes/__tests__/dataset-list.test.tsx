@@ -25,24 +25,28 @@ beforeEach(() => useCatalogPage.mockClear());
 afterEach(cleanup);
 
 it.each([
-  ["all", true, {}],
-  ["pinned", true, { is_pinned: true }],
-  ["mine", true, { user: 7 }],
-  ["public", true, { visibility: "public" }],
-  ["private", true, { visibility: "private", listed: false }],
-  ["pinned", false, { is_pinned: true }],
-  ["mine", false, {}],
-  ["private", false, {}],
-])("?owner=%s, signed in %s, asks for %o", (owner, signedIn, ownerFilter) => {
-  auth.isAuthenticated = signedIn;
-  render(
-    <NuqsTestingAdapter searchParams={{ owner }}>
-      <DatasetCatalogPage kind="training" />
-    </NuqsTestingAdapter>,
-    { wrapper: MemoryRouter },
-  );
-  expect(useCatalogPage).toHaveBeenLastCalledWith(
-    "training",
-    expect.objectContaining({ ownerFilter }),
-  );
-});
+  ["all", "all", true, {}],
+  ["pinned", "all", true, { is_pinned: true }],
+  ["mine", "all", true, { user: 7 }],
+  ["all", "public", true, { visibility: "public" }],
+  ["all", "private", true, { visibility: "private", listed: false }],
+  ["mine", "private", true, { user: 7, visibility: "private", listed: false }],
+  ["pinned", "all", false, { is_pinned: true }],
+  ["mine", "all", false, {}],
+  ["all", "private", false, {}],
+])(
+  "?owner=%s&visibility=%s, signed in %s, asks for %o",
+  (owner, visibility, signedIn, ownerFilter) => {
+    auth.isAuthenticated = signedIn;
+    render(
+      <NuqsTestingAdapter searchParams={{ owner, visibility }}>
+        <DatasetCatalogPage kind="training" />
+      </NuqsTestingAdapter>,
+      { wrapper: MemoryRouter },
+    );
+    expect(useCatalogPage).toHaveBeenLastCalledWith(
+      "training",
+      expect.objectContaining({ ownerFilter }),
+    );
+  },
+);

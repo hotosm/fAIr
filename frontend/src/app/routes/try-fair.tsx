@@ -1609,18 +1609,26 @@ export const TryFairPage = ({
                   : undefined
               }
               belowLegend={
-                resultsProps &&
-                resultsBesideLegend && (
-                  <div
-                    ref={setResultsCard}
-                    className="max-w-[300px] shrink-0 shadow-lg rounded-lg"
-                  >
-                    <ResultsSummary
-                      {...resultsProps}
-                      className="bg-white rounded-lg p-3"
-                    />
-                  </div>
-                )
+                isSmallViewport
+                  ? resultsProps && (
+                      <MobileResultsPanel
+                        {...resultsProps}
+                        // Selecting a feature collapses Results so the feedback popup stays visible.
+                        forceCollapsed={featureFeedback.selectedIds.length > 0}
+                      />
+                    )
+                  : resultsProps &&
+                    resultsBesideLegend && (
+                      <div
+                        ref={setResultsCard}
+                        className="max-w-[300px] shrink-0 shadow-lg rounded-lg"
+                      >
+                        <ResultsSummary
+                          {...resultsProps}
+                          className="bg-white rounded-lg p-3"
+                        />
+                      </div>
+                    )
               }
             />
             <FeatureFeedbackLayer
@@ -1701,19 +1709,6 @@ export const TryFairPage = ({
           />
 
           {isSmallViewport && <MobileMapToolbar />}
-
-          {isSmallViewport && resultsProps && (
-            // Floats above the map credits over the collapsed settings sheet
-            // (20% of the screen); the expanded sheet slides over it.
-            <div className="fixed inset-x-3 bottom-[calc(20dvh+44px)] z-[5]">
-              <MobileResultsPanel
-                {...resultsProps}
-                // Selecting a feature collapses Results so the 👍/👎 popup
-                // stays visible.
-                forceCollapsed={featureFeedback.selectedIds.length > 0}
-              />
-            </div>
-          )}
 
           {isSmallViewport && (
             <div className="relative">

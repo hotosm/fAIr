@@ -29,13 +29,14 @@ it("breaks every sort by the newest row of that kind", () => {
   expect(catalogOrdering("training", "newest")).toBe("-created_at");
 });
 
-it("turns the Show choice into list filters", () => {
-  expect(ownerFilter("all", 7)).toEqual({});
-  expect(ownerFilter("mine", 7)).toEqual({ user: 7 });
-  expect(ownerFilter("mine", undefined)).toEqual({});
-  expect(ownerFilter("pinned", undefined)).toEqual({ is_pinned: true });
-  expect(ownerFilter("public", 7)).toEqual({ visibility: "public" });
-  expect(ownerFilter("private", 7)).toEqual({
+it("turns the Show and Visibility choices into list filters", () => {
+  expect(ownerFilter("all", "all", 7)).toEqual({});
+  expect(ownerFilter("mine", "all", 7)).toEqual({ user: 7 });
+  expect(ownerFilter("mine", "all", undefined)).toEqual({});
+  expect(ownerFilter("pinned", "all", undefined)).toEqual({ is_pinned: true });
+  expect(ownerFilter("all", "public", 7)).toEqual({ visibility: "public" });
+  expect(ownerFilter("mine", "private", 7)).toEqual({
+    user: 7,
     visibility: "private",
     listed: false,
   });

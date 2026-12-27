@@ -14,10 +14,18 @@ vi.mock(
   "@/features/try-fair/components/map/try-fair-prediction-results",
   () => ({ TryFairPredictionsLayer: () => <i data-testid="features" /> }),
 );
+vi.mock("@/features/try-fair/components/map/try-fair-swipe", () => ({
+  TryFairSwipe: () => null,
+}));
 const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
 vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
 
-const renderMap = (legendItems?: LegendItem[], map: Map | null = {} as Map) =>
+const renderMap = (
+  legendItems?: LegendItem[],
+  map: Map | null = {} as Map,
+  legendOnPhones = false,
+  belowLegend?: ReactNode,
+) =>
   render(
     <ResultMap
       map={map}
@@ -36,6 +44,8 @@ const renderMap = (legendItems?: LegendItem[], map: Map | null = {} as Map) =>
       outputType={TryFairMapOutputType.POLYGON}
       swipe={{}}
       legendItems={legendItems}
+      legendOnPhones={legendOnPhones}
+      belowLegend={belowLegend}
       imagery={<i data-testid="imagery" />}
     >
       <i data-testid="over" />
@@ -65,6 +75,17 @@ it("leaves the legend out on phones", () => {
   screenSize.isSmallViewport = true;
   renderMap();
   expect(screen.queryByText("1 feature detected")).toBeNull();
+});
+
+it("stacks the folded legend above the Results card on phones when asked", () => {
+  screenSize.isSmallViewport = true;
+  renderMap(undefined, {} as Map, true, <i data-testid="results" />);
+  const legend = screen.getByRole("button", { name: /Legend/ });
+  expect(legend).toHaveAttribute("aria-expanded", "false");
+  expect(
+    legend.compareDocumentPosition(screen.getByTestId("results")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it("adds the legend once the map is there, so the before image stays on top", () => {

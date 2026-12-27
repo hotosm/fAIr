@@ -125,6 +125,20 @@ describe("TryFairMap without imagery", () => {
   });
 });
 
+describe("TryFairMap opening a link", () => {
+  it("fits the map to the first grid when the link has an area", () => {
+    const map = renderMap({ imageryCenter: [85.52, 27.63] });
+    act(() => grid.onBBoxChange?.([85.519, 27.629, 85.521, 27.631], 20));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the view alone on the first grid without an area", () => {
+    const map = renderMap({});
+    act(() => grid.onBBoxChange?.([85.519, 27.629, 85.521, 27.631], 20));
+    expect(map.fitBounds).not.toHaveBeenCalled();
+  });
+});
+
 describe("TryFairMap moving to new imagery", () => {
   const moveTo = (
     center: [number, number],
@@ -309,6 +323,24 @@ describe("TryFairMap comparison legends", () => {
       showLegend: false,
     });
     expect(screen.queryByText("2 features detected")).not.toBeInTheDocument();
+  });
+
+  it("stacks the folded legend above what it is given on phones", () => {
+    window.innerWidth = 390;
+    renderMap({
+      outputType: TryFairMapOutputType.POINTS,
+      predictions: destroyed(2),
+      predictionClassStyle: comparedStyle,
+      showLegend: true,
+      belowLegend: <p>Results card</p>,
+    });
+
+    const legend = screen.getByRole("button", { name: /Legend/ });
+    expect(legend).toHaveAttribute("aria-expanded", "false");
+    expect(
+      legend.compareDocumentPosition(screen.getByText("Results card")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("shows what it is given under the legend", () => {

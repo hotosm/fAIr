@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
 
+const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
+vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
+
 const collection = (count: number): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
   features: Array.from({ length: count }, () => ({
@@ -95,6 +98,16 @@ describe("TryFairPolygonLegend in the try-now map column", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    screenSize.isSmallViewport = false;
+  });
+
+  it("starts folded on a phone, where it floats over the map, and opens on tap", () => {
+    screenSize.isSmallViewport = true;
+    renderInColumn(100, 300);
+
+    expect(screen.queryByText("1 feature detected")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByText("1 feature detected")).toBeInTheDocument();
   });
 
   it("starts folded when its column can't fit everything", () => {

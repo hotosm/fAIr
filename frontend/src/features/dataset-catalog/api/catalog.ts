@@ -25,7 +25,8 @@ import { showErrorToast } from "@/utils";
 export const CATALOG_PAGE_SIZE = 8;
 
 export type CatalogSort = "stars" | "newest" | "models";
-export type CatalogOwner = "all" | "pinned" | "mine" | "public" | "private";
+export type CatalogOwner = "all" | "pinned" | "mine";
+export type CatalogVisibility = "all" | "public" | "private";
 
 type OwnerFilter = {
   user?: number;
@@ -36,14 +37,18 @@ type OwnerFilter = {
 
 export const ownerFilter = (
   owner: CatalogOwner,
+  visibility: CatalogVisibility,
   userId: number | undefined,
-): OwnerFilter => {
-  if (owner === "mine" && userId !== undefined) return { user: userId };
-  if (owner === "pinned") return { is_pinned: true };
+): OwnerFilter => ({
+  ...(owner === "mine" && userId !== undefined ? { user: userId } : {}),
+  ...(owner === "pinned" ? { is_pinned: true } : {}),
   // `listed: false` lets admins see other people's private rows.
-  if (owner === "private") return { visibility: "private", listed: false };
-  return owner === "public" ? { visibility: "public" } : {};
-};
+  ...(visibility === "private"
+    ? { visibility: "private", listed: false }
+    : visibility === "public"
+      ? { visibility: "public" }
+      : {}),
+});
 
 type CatalogQuery = {
   category: string | null;

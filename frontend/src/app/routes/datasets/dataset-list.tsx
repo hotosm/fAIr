@@ -75,7 +75,8 @@ export const DatasetCatalogPage = ({ kind }: { kind: CatalogKind }) => {
 
   const owner =
     isAuthenticated || params.owner === "pinned" ? params.owner : "all";
-  const filter = ownerFilter(owner, user?.osm_id);
+  const visibility = isAuthenticated ? params.visibility : "all";
+  const filter = ownerFilter(owner, visibility, user?.osm_id);
   const list = useCatalogPage(kind, {
     ownerFilter: filter,
     category: feature,
@@ -182,6 +183,7 @@ export const DatasetCatalogPage = ({ kind }: { kind: CatalogKind }) => {
           search={search}
           sort={sort}
           owner={owner}
+          visibility={visibility}
           showMap={showMap}
           isAuthenticated={isAuthenticated}
           onChange={(change) =>

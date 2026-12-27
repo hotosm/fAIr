@@ -1,4 +1,5 @@
 import { LegendBookIcon } from "@/components/ui/icons";
+import { PanelIcon } from "@/features/feedback/components/panel-icon";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { START_MAPPING_PAGE_CONTENT } from "@/constants";
@@ -104,6 +105,12 @@ export const Legend = ({
     setExpandLegend((prev) => !prev);
   }, []);
 
+  // A "static" legend on a phone floats over the map, so it starts folded until the user toggles it.
+  useEffect(() => {
+    if (position === "static" && isSmallViewport && !touched)
+      setExpandLegend(false);
+  }, [position, isSmallViewport, touched]);
+
   // A "static" legend on desktop starts folded while its parent column can't fit everything, until the user toggles it.
   useEffect(() => {
     const column = cardRef.current?.parentElement;
@@ -123,18 +130,53 @@ export const Legend = ({
           : v,
       );
 
+  // On a phone a column legend floats with the Results card, so it takes that card's look.
+  if (position === "static" && isSmallViewport) {
+    return expandLegend ? (
+      <div className="flex max-h-[30dvh] flex-col gap-3 rounded-lg bg-white p-3 shadow-md">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-dark">{title}</p>
+          <button
+            type="button"
+            aria-label="Hide legend"
+            aria-expanded
+            onClick={handleToggleExpand}
+            className="rounded-md p-1 text-dark hover:bg-black/5"
+          >
+            <PanelIcon className="size-5" />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-col gap-y-3 overflow-y-auto">
+          {legendItems.map((item, id) => (
+            <LegendRow key={id} {...item} compact={compact} />
+          ))}
+        </div>
+      </div>
+    ) : (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={handleToggleExpand}
+        className="ml-auto flex w-fit items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm text-dark shadow-md"
+      >
+        {title}
+        <PanelIcon className="size-5" />
+      </button>
+    );
+  }
+
   return (
     <button
       ref={cardRef}
       aria-expanded={expandLegend}
-      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl ${position === "static" ? "p-3" : "p-2.5"} ${
+      className={`flex z-10 items-center gap-x-4 bg-white rounded-xl text-left ${isSmallViewport ? "p-3" : "min-w-60 p-4"} ${
         isSmallViewport
           ? "border border-gray-border"
           : position === "bottom-right"
             ? "absolute flex-col gap-y-4 right-3 bottom-16 rounded-[4px] border border-gray-border"
             : position === "bottom-left"
               ? "absolute flex-col gap-y-4 left-3 bottom-3 rounded-[4px] border border-gray-border"
-              : "flex-col gap-y-4 text-left rounded-[4px] border border-gray-border"
+              : "flex-col gap-y-4 rounded-[4px] border border-gray-border"
       }`}
       onClick={handleToggleExpand}
     >

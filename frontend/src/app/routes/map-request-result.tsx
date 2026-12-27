@@ -1,6 +1,7 @@
 import { Head } from "@/components/seo";
 import { useAuth } from "@/app/providers/auth-provider";
 import {
+  MobileResultsPanel,
   ResultsSummary,
   useFeatureFeedback,
   type FeatureFeedbackContext,
@@ -20,6 +21,10 @@ import {
   featureDisplayName,
   outputTypesFor,
 } from "@/features/try-fair/utils/common";
+import {
+  imageryInputLabel,
+  lowerFirst,
+} from "@/features/try-fair/utils/model-input-names";
 import { useStacModelItem } from "@/features/try-fair/hooks/use-base-models";
 import { largeResultTilesUrl } from "@/features/user-profile/components/map-requests/result-tiles";
 import { MapRequestMapMenu } from "@/features/user-profile/components/map-requests/map-request-nav-links";
@@ -36,7 +41,10 @@ import {
   type ResultFilter,
 } from "@/features/user-profile/components/map-requests/result-filters";
 import { ResultFiltersPanel } from "@/features/user-profile/components/map-requests/result-filters-panel";
-import { getPredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
+import {
+  getPredictionClassStyle,
+  type PredictionClassStyle,
+} from "@/features/try-fair/utils/prediction-classes";
 import {
   useGetAPIBaseModelById,
   useGetAPILocalModelById,
@@ -65,12 +73,70 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
+import { MapPlayIcon } from "@/components/ui/icons/map-play-icon";
+import { mapAgainLink } from "@/features/user-profile/components/map-requests/map-again";
 import { ToolTip } from "@/components/ui/tooltip";
+
+const MapRequestResults = ({
+  total,
+  feedback,
+  classStyle,
+  outputType,
+  geojsonUrl,
+  predictionId,
+  floating = false,
+}: {
+  total?: number | null;
+  feedback: FeatureFeedbackState | null;
+  classStyle: PredictionClassStyle | null;
+  outputType: TryFairMapOutputType;
+  geojsonUrl?: string;
+  predictionId: number;
+  floating?: boolean;
+}) => {
+  if (total == null) return null;
+  const summaryProps = {
+    detectedCount: total,
+    validCount: feedback?.validFeatures.features.length,
+    invalidCount: feedback?.invalidFeatures.features.length,
+    classColored: !!classStyle?.colored,
+    pointOutput: outputType === TryFairMapOutputType.POINTS,
+    onProvideFeedback: () => {},
+    onDownloadDetected: geojsonUrl
+      ? () =>
+          // A presigned S3 URL served inline, so saved as a file.
+          downloadFileAs(geojsonUrl, `prediction-${predictionId}.geojson`)
+      : undefined,
+    onDownloadValid: feedback?.validFeatures.features.length
+      ? () =>
+          geoJSONDowloader(
+            feedback.validFeatures,
+            `prediction-${predictionId}-valid`,
+          )
+      : undefined,
+    onDownloadInvalid: feedback?.invalidFeatures.features.length
+      ? () =>
+          geoJSONDowloader(
+            feedback.invalidFeatures,
+            `prediction-${predictionId}-invalid`,
+          )
+      : undefined,
+  };
+  return floating ? (
+    <MobileResultsPanel
+      {...summaryProps}
+      forceCollapsed={(feedback?.selectedIds.length ?? 0) > 0}
+    />
+  ) : (
+    <ResultsSummary {...summaryProps} />
+  );
+};
 
 /** Info card shown over the map, styled like the Try fAIr sidebar. */
 export const ResultInfoCard = ({
   imageryName,
   imageryLink,
+  inputImagery,
   featureMapped,
   modelName,
   modelStacId,
@@ -86,10 +152,14 @@ export const ResultInfoCard = ({
   feedback,
   filter,
   onFilterChange,
+  floatingResults = false,
+  mapAgainHref,
   className,
 }: {
   imageryName: string;
   imageryLink: string;
+  /** Imagery per model input; with more than one, each gets its own row and link. */
+  inputImagery?: TOfflinePrediction["imagery"];
   featureMapped: string;
   modelName: string;
   modelStacId: string;
@@ -107,6 +177,9 @@ export const ResultInfoCard = ({
   feedback: FeatureFeedbackState | null;
   filter: ResultFilter;
   onFilterChange: (filter: ResultFilter) => void;
+  /** Leaves Results out, for phones, where they float over the map. */
+  floatingResults?: boolean;
+  mapAgainHref: string;
   className?: string;
 }) => {
   const { mappingMode } = useTryFairParams();
@@ -131,6 +204,7 @@ export const ResultInfoCard = ({
   const { isAuthenticated } = useAuth();
   // Advanced mode needs a signed-in user, as on Start Mapping.
   const isAdvanced = isAuthenticated && mappingMode === "advanced";
+  const modelInputLabel = isAdvanced ? "Model input" : "Imagery";
   // The prediction records one STAC id, for a base or a local model.
   const baseLookup = useGetAPIBaseModelById(modelStacId, isAdvanced);
   const localLookup = useGetAPILocalModelById(modelStacId, isAdvanced);
@@ -152,8 +226,17 @@ export const ResultInfoCard = ({
       showErrorToast(error, "Couldn't copy the link. Please try again.");
     }
   };
-  const copyImageryLink = () =>
-    copyLink(imageryLink, "Copied imagery link to clipboard.");
+  const modelInputs = modelItem?.properties["mlm:input"] ?? [];
+  const inputRows =
+    inputImagery && Object.keys(inputImagery).length > 1
+      ? Object.entries(inputImagery).map(([name, link], _, all) => ({
+          name: imageryInputLabel(
+            modelInputs.find((input) => input.name === name) ?? { name },
+            all.length,
+          ),
+          link,
+        }))
+      : [{ name: imageryName, link: imageryLink }];
 
   return (
     <div
@@ -162,33 +245,6 @@ export const ResultInfoCard = ({
         className,
       )}
     >
-      <div className="flex items-stretch overflow-hidden rounded-lg border border-[#687075] bg-gray-white">
-        <div className="flex flex-1 min-w-0 items-center gap-2 pl-2.5 pr-2 py-2">
-          <p
-            className="flex-1 min-w-0 truncate text-xs font-semibold leading-tight text-dark"
-            title={imageryName}
-          >
-            {imageryName}
-          </p>
-        </div>
-
-        <div className="my-2 w-px shrink-0 bg-gray-border" />
-
-        <div className="flex items-center p-2">
-          <button
-            type="button"
-            onClick={copyImageryLink}
-            disabled={!imageryLink}
-            aria-label="Copy link to imagery"
-            title="Copy the imagery link (TMS) to use it in other tools"
-            className="flex items-center gap-1.5 rounded-lg bg-[#F0EFEF] px-3 py-2 text-xs text-dark disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <ClipboardIcon className="size-4" aria-hidden="true" />
-            Copy link
-          </button>
-        </div>
-      </div>
-
       <div>
         <p className="text-dark text-xs mb-2">Feature Mapped</p>
         <div className="flex items-center gap-2 rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs text-dark">
@@ -223,6 +279,46 @@ export const ResultInfoCard = ({
           />,
           document.body,
         )}
+
+      <div>
+        <p className="text-dark text-xs mb-2">{modelInputLabel}</p>
+        <div className="divide-y divide-gray-border overflow-hidden rounded-lg border border-[#687075] bg-gray-white">
+          {inputRows.map(({ name, link }) => (
+            <div key={name} className="flex items-stretch">
+              <div className="flex flex-1 min-w-0 items-center gap-2 pl-2.5 pr-2 py-2">
+                <p
+                  className="flex-1 min-w-0 truncate text-xs font-semibold leading-tight text-dark"
+                  title={name}
+                >
+                  {name}
+                </p>
+              </div>
+
+              <div className="my-2 w-px shrink-0 bg-gray-border" />
+
+              <div className="flex items-center p-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyLink(link, "Copied imagery link to clipboard.")
+                  }
+                  disabled={!link}
+                  aria-label={
+                    inputRows.length > 1
+                      ? `Copy link to ${lowerFirst(name)}`
+                      : "Copy link to imagery"
+                  }
+                  title="Copy the imagery link (TMS) to use it in other tools"
+                  className="flex items-center gap-1.5 rounded-lg bg-[#F0EFEF] px-3 py-2 text-xs text-dark disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ClipboardIcon className="size-4" aria-hidden="true" />
+                  Copy link
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {outputTypes.length > 1 && (
         <div>
@@ -310,42 +406,24 @@ export const ResultInfoCard = ({
         </details>
       )}
 
-      {showDownloadResult && total != null && (
-        <ResultsSummary
-          detectedCount={total}
-          validCount={feedback?.validFeatures.features.length}
-          invalidCount={feedback?.invalidFeatures.features.length}
-          classColored={!!classStyle?.colored}
-          pointOutput={outputType === TryFairMapOutputType.POINTS}
-          onProvideFeedback={() => {}}
-          onDownloadDetected={
-            geojsonUrl
-              ? () =>
-                  // A presigned S3 URL served inline, so saved as a file.
-                  downloadFileAs(
-                    geojsonUrl,
-                    `prediction-${predictionId}.geojson`,
-                  )
-              : undefined
-          }
-          onDownloadValid={
-            feedback?.validFeatures.features.length
-              ? () =>
-                  geoJSONDowloader(
-                    feedback.validFeatures,
-                    `prediction-${predictionId}-valid`,
-                  )
-              : undefined
-          }
-          onDownloadInvalid={
-            feedback?.invalidFeatures.features.length
-              ? () =>
-                  geoJSONDowloader(
-                    feedback.invalidFeatures,
-                    `prediction-${predictionId}-invalid`,
-                  )
-              : undefined
-          }
+      {isAdvanced && (
+        <Link
+          to={mapAgainHref}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white"
+        >
+          <MapPlayIcon className="size-4" aria-hidden="true" />
+          Map again
+        </Link>
+      )}
+
+      {showDownloadResult && !floatingResults && (
+        <MapRequestResults
+          total={total}
+          feedback={feedback}
+          classStyle={classStyle}
+          outputType={outputType}
+          geojsonUrl={geojsonUrl}
+          predictionId={predictionId}
         />
       )}
     </div>
@@ -482,6 +560,7 @@ export const MapRequestResultPage = () => {
         imageryItem[1],
       )
     : (prediction.image_uri ?? "").replace("@1x", "");
+  const mapAgainHref = mapAgainLink(prediction, bounds, outputType);
 
   return (
     <>
@@ -513,6 +592,24 @@ export const MapRequestResultPage = () => {
               filter={filter}
               showLayers={isAdvanced}
               imageryName={imageryName}
+              belowLegend={
+                isSmallViewport &&
+                isAuthenticated && (
+                  <MapRequestResults
+                    total={
+                      tilesUrl
+                        ? prediction.feature_count
+                        : predictions?.features.length
+                    }
+                    feedback={feedbackContext ? featureFeedback : null}
+                    classStyle={classStyle}
+                    outputType={outputType}
+                    geojsonUrl={geojsonUrl}
+                    predictionId={prediction.id}
+                    floating
+                  />
+                )
+              }
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-off-white">
@@ -526,6 +623,7 @@ export const MapRequestResultPage = () => {
             <ResultInfoCard
               imageryName={imageryName}
               imageryLink={prediction.image_uri ?? ""}
+              inputImagery={prediction.imagery}
               featureMapped={featureMapped}
               modelName={getModelUsed(prediction)}
               modelStacId={prediction.local_model_stac_id}
@@ -541,16 +639,19 @@ export const MapRequestResultPage = () => {
               feedback={feedbackContext ? featureFeedback : null}
               filter={filter}
               onFilterChange={setFilter}
+              mapAgainHref={mapAgainHref}
               className="absolute top-4 left-4 z-10 max-h-[calc(100%-2rem)] overflow-y-auto"
             />
           )}
 
           {isSmallViewport && (
-            <div className="relative">
+            // Above the legend and Results stack, which floats over the map's swipe handle.
+            <div className="relative z-20">
               <MapBottomSheet label="Map request details">
                 <ResultInfoCard
                   imageryName={imageryName}
                   imageryLink={prediction.image_uri ?? ""}
+                  inputImagery={prediction.imagery}
                   featureMapped={featureMapped}
                   modelName={getModelUsed(prediction)}
                   modelStacId={prediction.local_model_stac_id}
@@ -566,6 +667,8 @@ export const MapRequestResultPage = () => {
                   feedback={feedbackContext ? featureFeedback : null}
                   filter={filter}
                   onFilterChange={setFilter}
+                  floatingResults
+                  mapAgainHref={mapAgainHref}
                   className="w-full shadow-none"
                 />
               </MapBottomSheet>

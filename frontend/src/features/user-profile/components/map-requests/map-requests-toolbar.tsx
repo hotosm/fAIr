@@ -1,9 +1,13 @@
 import { ChevronDownIcon } from "@/components/ui/icons";
-import { DropDown } from "@/components/ui/dropdown";
 import { PAGE_LIMIT } from "@/components/shared/pagination";
-import { ORDERING_FIELDS } from "@/components/shared/filters/ordering-filter";
-import { DropdownPlacement } from "@/enums";
-import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
+import {
+  ChoiceMenu,
+  DATE_SORT_LABELS,
+} from "@/components/shared/filters/choice-menu";
+import {
+  NEWEST_FIRST,
+  OLDEST_FIRST,
+} from "@/features/user-profile/hooks/use-predictions";
 import { TQueryParams } from "@/types";
 import { SEARCH_PARAMS } from "@/utils/search-params";
 import { cn } from "@/utils";
@@ -29,13 +33,8 @@ export const MapRequestsToolbar = ({
   hasPrevPage,
   disabled = false,
 }: MapRequestsToolbarProps) => {
-  const { onDropdownHide, dropdownRef } = useDropdownMenu();
-
   const offset = Number(query[SEARCH_PARAMS.offset] ?? 0);
   const currentOrdering = query[SEARCH_PARAMS.ordering] as string | undefined;
-  const activeSort = ORDERING_FIELDS.find(
-    (field) => field.apiValue === currentOrdering,
-  );
 
   const rangeStart = count === 0 ? 0 : offset + 1;
   const rangeEnd = Math.min(offset + PAGE_LIMIT, count);
@@ -50,43 +49,18 @@ export const MapRequestsToolbar = ({
       </p>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        {/* Sort by */}
-        <DropDown
-          ref={dropdownRef}
-          placement={DropdownPlacement.BOTTOM_END}
-          disableCheveronIcon
-          disabled={disabled}
-          triggerComponent={
-            <div className="flex cursor-pointer items-center gap-x-1.5 text-body-3 text-grey">
-              {activeSort ? activeSort.value : "Sort by"}
-              <Chevron className="text-grey" />
-            </div>
+        <ChoiceMenu
+          name="Sort"
+          labels={DATE_SORT_LABELS}
+          value={currentOrdering === OLDEST_FIRST ? "oldest" : "newest"}
+          onChange={(next) =>
+            updateQuery({
+              [SEARCH_PARAMS.ordering]:
+                next === "oldest" ? OLDEST_FIRST : NEWEST_FIRST,
+              [SEARCH_PARAMS.offset]: 0,
+            })
           }
-        >
-          <div className="w-[180px] rounded-lg bg-white p-1 shadow-lg">
-            {ORDERING_FIELDS.map((field) => (
-              <button
-                key={field.apiValue}
-                type="button"
-                onClick={() => {
-                  updateQuery({
-                    [SEARCH_PARAMS.ordering]: field.apiValue as string,
-                    [SEARCH_PARAMS.offset]: 0,
-                  });
-                  onDropdownHide();
-                }}
-                className={cn(
-                  "w-full rounded-md px-3 py-2 text-left text-body-3 hover:bg-off-white",
-                  field.apiValue === currentOrdering
-                    ? "text-primary font-medium"
-                    : "text-dark",
-                )}
-              >
-                {field.value}
-              </button>
-            ))}
-          </div>
-        </DropDown>
+        />
 
         {/* Pagination */}
         <div className="flex items-center gap-x-2 text-body-3 text-grey">

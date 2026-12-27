@@ -36,7 +36,9 @@ export const UserProfileOfflinePredictionsPage = () => {
     !isPending &&
     !isError &&
     data?.count === 0 &&
-    !query[SEARCH_PARAMS.searchQuery];
+    !query[SEARCH_PARAMS.searchQuery] &&
+    !query.category &&
+    !query.visibility;
 
   const toolbar = (
     <MapRequestsToolbar

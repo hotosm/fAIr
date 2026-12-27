@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { TMS_LAYER_ID } from "@/config";
 import { TileServiceType } from "@/enums";
 import { TryFairMapOutputType } from "@/enums/try-fair";
 import {
@@ -131,6 +132,29 @@ export const TryFairSwipe = ({
       createdMap.remove();
     };
   }, [map, preImageryUrl]);
+
+  // The Layers control only reaches the main map, so the before side copies its visibility: imagery onto "pre", predictions by layer id.
+  useEffect(() => {
+    if (!map || !preMap) return;
+    const mirror = () => {
+      for (const { id } of preMap.getStyle().layers) {
+        const sourceId = id === "pre" ? TMS_LAYER_ID : id;
+        if (!map.getLayer(sourceId)) continue;
+        preMap.setLayoutProperty(
+          id,
+          "visibility",
+          map.getLayoutProperty(sourceId, "visibility") ?? "visible",
+        );
+      }
+    };
+    mirror();
+    map.on("styledata", mirror);
+    preMap.on("styledata", mirror);
+    return () => {
+      map.off("styledata", mirror);
+      preMap.off("styledata", mirror);
+    };
+  }, [map, preMap]);
 
   // The handle stops where the left label starts, so the side panel never covers it.
   const [minimumPercent, setMinimumPercent] = useState(MIN_DIVIDER_PERCENT);

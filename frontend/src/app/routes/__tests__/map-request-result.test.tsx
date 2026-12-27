@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TryFairMapOutputType } from "@/enums";
@@ -6,6 +7,8 @@ import { NO_RESULT_FILTER } from "@/features/user-profile/components/map-request
 import type { FeatureFeedbackState } from "@/features/feedback";
 
 const mappingMode = vi.hoisted(() => ({ value: "advanced" }));
+const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
+vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
 const results = vi.hoisted(() => ({
   value: undefined as GeoJSON.FeatureCollection | undefined,
 }));
@@ -49,12 +52,13 @@ vi.mock(
       tilesUrl?: string;
       showLayers?: boolean;
       filter: unknown;
+      belowLegend?: ReactNode;
     }) => {
       mapProps.canMark = props.canMark;
       mapProps.tilesUrl = props.tilesUrl;
       mapProps.showLayers = props.showLayers;
       mapProps.filter = props.filter;
-      return null;
+      return <>{props.belowLegend}</>;
     },
     useResultFeatures: (url?: string) => {
       resultUrls.push(url);
@@ -116,11 +120,12 @@ vi.mock(
 const { ResultInfoCard, MapRequestResultPage } =
   await import("@/app/routes/map-request-result");
 
-const renderCard = (imageryLink = "") =>
+const renderCard = (imageryLink = "", inputImagery?: Record<string, string>) =>
   render(
     <ResultInfoCard
       imageryName="Freetown"
       imageryLink={imageryLink}
+      inputImagery={inputImagery}
       featureMapped="Trees"
       modelName="Trees"
       modelStacId="trees-base"
@@ -133,7 +138,9 @@ const renderCard = (imageryLink = "") =>
       feedback={null}
       filter={NO_RESULT_FILTER}
       onFilterChange={vi.fn()}
+      mapAgainHref="/try-fair"
     />,
+    { wrapper: MemoryRouter },
   );
 
 afterEach(() => {
@@ -147,6 +154,7 @@ afterEach(() => {
   feedbackContexts.length = 0;
   mapProps.canMark = false;
   mapProps.showLayers = undefined;
+  screenSize.isSmallViewport = false;
   mapProps.filter = undefined;
 });
 
@@ -170,6 +178,48 @@ describe("ResultInfoCard model", () => {
   });
 });
 
+describe("ResultInfoCard setup rows", () => {
+  const labelsInOrder = () =>
+    screen
+      .getAllByText(/^(Feature Mapped|Model|Imagery|Model input|Map Output)$/)
+      .map((label) => label.textContent);
+
+  it("labels the imagery Model input in Advanced mode, below the model, as on Start Mapping", () => {
+    renderCard();
+    expect(labelsInOrder()).toEqual([
+      "Feature Mapped",
+      "Model",
+      "Model input",
+      "Map Output",
+    ]);
+  });
+
+  it("labels the imagery Imagery in Basic mode", () => {
+    mappingMode.value = "basic";
+    renderCard();
+    expect(labelsInOrder()).toEqual([
+      "Feature Mapped",
+      "Model",
+      "Imagery",
+      "Map Output",
+    ]);
+  });
+
+  it("offers Map again only in Advanced mode", () => {
+    mappingMode.value = "basic";
+    renderCard();
+    expect(screen.queryByRole("link", { name: "Map again" })).toBeNull();
+  });
+
+  it("links Map again to Start Mapping set up like this request", () => {
+    renderCard();
+    expect(screen.getByRole("link", { name: "Map again" })).toHaveAttribute(
+      "href",
+      "/try-fair",
+    );
+  });
+});
+
 describe("ResultInfoCard imagery link", () => {
   it("copies the imagery link from the imagery row in Basic mode", async () => {
     mappingMode.value = "basic";
@@ -187,6 +237,37 @@ describe("ResultInfoCard imagery link", () => {
         "Copied imagery link to clipboard.",
       ),
     );
+  });
+});
+
+describe("ResultInfoCard with several model inputs", () => {
+  it("lists each input's imagery with its own Copy link", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderCard("https://tiles.example.com/post/{z}/{x}/{y}", {
+      pre: "https://tiles.example.com/pre/{z}/{x}/{y}",
+      post: "https://tiles.example.com/post/{z}/{x}/{y}",
+    });
+    expect(screen.getByText("Imagery before the event")).toBeVisible();
+    expect(screen.getByText("Imagery after the event")).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Copy link to imagery before the event",
+      }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      "https://tiles.example.com/pre/{z}/{x}/{y}",
+    );
+  });
+
+  it("keeps one row named after the imagery for a single input", () => {
+    renderCard("https://tiles.example.com/{z}/{x}/{y}", {
+      image: "https://tiles.example.com/{z}/{x}/{y}",
+    });
+    expect(screen.getByText("Freetown")).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /^Copy link to/ }),
+    ).toHaveLength(1);
   });
 });
 
@@ -241,7 +322,9 @@ describe("ResultInfoCard results", () => {
         }
         filter={NO_RESULT_FILTER}
         onFilterChange={vi.fn()}
+        mapAgainHref="/try-fair"
       />,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getByText("2 features detected")).toBeInTheDocument();
@@ -378,6 +461,40 @@ describe("ResultInfoCard filters", () => {
   });
 });
 
+describe("MapRequestResultPage on phones", () => {
+  it("floats Results folded above the details sheet, as on Start Mapping", () => {
+    screenSize.isSmallViewport = true;
+    results.value = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Point", coordinates: [0, 0] },
+        },
+      ],
+    };
+    prediction.value = {
+      id: 13,
+      local_model_stac_id: "buildings",
+      user: { osm_id: 7 },
+      assets: { geojson: "https://example.com/result.geojson" },
+      bbox: [0, 0, 1, 1],
+      zoom: 18,
+    };
+    render(
+      <MemoryRouter initialEntries={["/map-requests/13"]}>
+        <Routes>
+          <Route path="/map-requests/:id" element={<MapRequestResultPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("1 feature detected")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Results/ }));
+    expect(screen.getAllByText("1 feature detected")).toHaveLength(1);
+  });
+});
+
 describe("MapRequestResultPage mode", () => {
   const renderPage = () => {
     results.value = { type: "FeatureCollection", features: [] };
@@ -461,7 +578,9 @@ describe("ResultInfoCard prediction configuration", () => {
         feedback={null}
         filter={NO_RESULT_FILTER}
         onFilterChange={vi.fn()}
+        mapAgainHref="/try-fair"
       />,
+      { wrapper: MemoryRouter },
     );
     expect(screen.queryByText(link)).toBeNull();
     fireEvent.click(screen.getByTitle(link));

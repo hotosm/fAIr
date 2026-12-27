@@ -19,6 +19,10 @@ type ResultMapProps = LayerProps &
     swipe: Omit<ComponentProps<typeof TryFairSwipe>, keyof LayerProps>;
     /** Replaces the rows counted from the features. */
     legendItems?: LegendItem[];
+    /** Shows the legend on phones too, folded above the details sheet. */
+    legendOnPhones?: boolean;
+    /** On phones, stacked under the legend above the details sheet. */
+    belowLegend?: ReactNode;
     /** Buttons joined under the zoom buttons. */
     controls?: ReactNode;
     /** A control in its own group under the zoom buttons. */
@@ -36,6 +40,8 @@ export const ResultMap = ({
   onTileServiceFitToBounds,
   swipe,
   legendItems,
+  legendOnPhones = false,
+  belowLegend,
   controls,
   layers,
   imagery,
@@ -45,14 +51,23 @@ export const ResultMap = ({
   const { isSmallViewport } = useScreenSize();
   const { map, predictions, classStyle, outputType } = layer;
 
+  const position = isSmallViewport ? "static" : "bottom-right";
   const legend = legendItems ? (
     legendItems.length > 0 && (
-      <Legend title="Legend" items={legendItems} compact />
+      <Legend title="Legend" items={legendItems} position={position} compact />
     )
   ) : outputType === TryFairMapOutputType.POINTS ? (
-    <TryFairPointsLegend predictions={predictions} classStyle={classStyle} />
+    <TryFairPointsLegend
+      predictions={predictions}
+      classStyle={classStyle}
+      position={position}
+    />
   ) : outputType === TryFairMapOutputType.POLYGON ? (
-    <TryFairPolygonLegend predictions={predictions} classStyle={classStyle} />
+    <TryFairPolygonLegend
+      predictions={predictions}
+      classStyle={classStyle}
+      position={position}
+    />
   ) : null;
 
   return (
@@ -74,6 +89,15 @@ export const ResultMap = ({
       {children}
       {/* A child added before MapLibre's canvas would push the before image under the map. */}
       {map && !isSmallViewport && legend}
+      {map &&
+        isSmallViewport &&
+        ((legendOnPhones && legend) || belowLegend) && (
+          // Above the map credits over the collapsed sheet, as on Start Mapping; the expanded sheet slides over it.
+          <div className="fixed inset-x-3 bottom-[calc(20dvh+44px)] z-[12] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
+            {legendOnPhones && legend}
+            {belowLegend}
+          </div>
+        )}
     </MapComponent>
   );
 };

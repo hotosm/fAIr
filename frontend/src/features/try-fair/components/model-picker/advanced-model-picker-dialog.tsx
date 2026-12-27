@@ -12,12 +12,17 @@ import {
   PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import useScreenSize from "@/hooks/use-screen-size";
+import { useAuth } from "@/app/providers/auth-provider";
+import {
+  ChoiceMenu,
+  OWNER_LABELS,
+  SORT_LABELS,
+  VISIBILITY_LABELS,
+} from "@/components/shared/filters/choice-menu";
 import { SearchIcon } from "@/components/ui/icons/search-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
-import { DropDown } from "@/components/ui/dropdown";
 import { ToolTip } from "@/components/ui/tooltip";
-import { DropdownPlacement, ToolTipPlacement } from "@/enums";
-import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
+import { ToolTipPlacement } from "@/enums";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
@@ -111,8 +116,12 @@ export const AdvancedModelPickerContent = ({
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
+  const [owner, setOwner] = useState<keyof typeof OWNER_LABELS>("all");
+  const [visibility, setVisibility] =
+    useState<keyof typeof VISIBILITY_LABELS>("all");
+  const [sort, setSort] = useState<keyof typeof SORT_LABELS>("models");
+  const { user } = useAuth();
   const [page, setPage] = useState(0);
-  const { onDropdownHide, dropdownRef } = useDropdownMenu();
   const { isSmallViewport } = useScreenSize();
   const { selectedModelId, modelId, setSelectedModelId } = useTryFairParams();
   const activeModelId = selectedModelId ?? modelId;
@@ -165,18 +174,48 @@ export const AdvancedModelPickerContent = ({
     activeModelId,
   ]);
 
+  const defaultModelId = featureList.find(
+    (item) => item.slug === effectiveFeatureSlug,
+  )?.default_model;
   const models = useMemo(() => {
-    const raw =
+    const listed =
       source === "base"
         ? (baseModelsData?.results ?? [])
         : (localModelsData?.results ?? []);
+    const shown = listed.filter(
+      (m) =>
+        (owner !== "pinned" || m.is_pinned) &&
+        (owner !== "mine" || m.user?.osm_id === user?.osm_id) &&
+        (visibility === "all" || m.visibility === visibility),
+    );
+    // The API lists the most used first, so only the other sorts reorder.
+    const sorted =
+      sort === "stars"
+        ? [...shown].sort((a, b) => b.star_count - a.star_count)
+        : sort === "newest"
+          ? [...shown].sort((a, b) => b.created_at.localeCompare(a.created_at))
+          : shown;
+    const raw = [
+      ...sorted.filter((m) => m.stac_item_id === defaultModelId),
+      ...sorted.filter((m) => m.stac_item_id !== defaultModelId),
+    ];
 
     if (!search.trim()) return raw;
     const q = search.toLowerCase();
     return raw.filter(
       (m) => m.name.toLowerCase().includes(q) || String(m.id).includes(q),
     );
-  }, [source, baseModelsData, localModelsData, search]);
+  }, [
+    source,
+    baseModelsData,
+    localModelsData,
+    search,
+    defaultModelId,
+    owner,
+    visibility,
+    sort,
+    user?.osm_id,
+  ]);
 
   // Reset page when source or search changes
   const totalPages = Math.max(1, Math.ceil(models.length / ITEMS_PER_PAGE));
@@ -333,41 +372,46 @@ export const AdvancedModelPickerContent = ({
               />
             </div>
 
-            {/* Source toggle dropdown */}
-            <DropDown
-              ref={dropdownRef}
-              placement={DropdownPlacement.BOTTOM_START}
-              disableCheveronIcon
-              triggerComponent={
-                <div className="flex items-center gap-2 cursor-pointer text-sm text-dark">
-                  <span>{MODEL_SOURCE_LABELS[source]}</span>
-                  <ChevronDownIcon className="size-3 text-dark" />
-                </div>
-              }
-            >
-              <div className="bg-white rounded-lg p-1 min-w-[140px]">
-                {(
-                  Object.entries(MODEL_SOURCE_LABELS) as [ModelSource, string][]
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      setSource(key);
-                      setPage(0);
-                      onDropdownHide();
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-dark rounded-md hover:bg-light-gray transition-colors"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </DropDown>
+            <ChoiceMenu
+              name="Models"
+              labels={MODEL_SOURCE_LABELS}
+              value={source}
+              onChange={(next) => {
+                setSource(next);
+                setPage(0);
+              }}
+            />
             <InfoTip
               label="base and local models"
               content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
               placement={ToolTipPlacement.TOP}
+            />
+            <ChoiceMenu
+              name="Show"
+              labels={OWNER_LABELS}
+              value={owner}
+              onChange={(next) => {
+                setOwner(next);
+                setPage(0);
+              }}
+            />
+            <ChoiceMenu
+              name="Visibility"
+              labels={VISIBILITY_LABELS}
+              value={visibility}
+              onChange={(next) => {
+                setVisibility(next);
+                setPage(0);
+              }}
+            />
+            <ChoiceMenu
+              name="Sort"
+              labels={SORT_LABELS}
+              value={sort}
+              onChange={(next) => {
+                setSort(next);
+                setPage(0);
+              }}
             />
 
             {/* Spacer */}
@@ -416,6 +460,14 @@ export const AdvancedModelPickerContent = ({
                         <div className="min-w-0">
                           <p className="text-dark font-bold text-sm leading-tight truncate">
                             {model.stac.properties.title}
+                            {model.stac_item_id === defaultModelId && (
+                              <span
+                                className="text-primary"
+                                title={`Default model for ${featureLabel.toLowerCase()}`}
+                              >
+                                {" *"}
+                              </span>
+                            )}
                           </p>
                           <p className="text-grey text-xs mt-0.5 break-words">
                             ID: {model.id} ·{" "}

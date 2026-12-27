@@ -1,19 +1,11 @@
-// import { ChevronDownIcon } from "@/components/ui/icons";
 import { SearchIcon } from "@/components/ui/icons/search-icon";
+import {
+  ChoiceMenu,
+  VISIBILITY_LABELS,
+} from "@/components/shared/filters/choice-menu";
+import { useGetFeaturesToMap } from "@/features/try-fair/api/features-to-map";
 import { TQueryParams } from "@/types";
 import { SEARCH_PARAMS } from "@/utils/search-params";
-
-/** A styled dropdown-look trigger (Category / Date). Presentational for now —
- *  the requests query only supports search + ordering. */
-// const FilterPill = ({ label }: { label: string }) => (
-//   <button
-//     type="button"
-//     className="flex items-center gap-x-2 rounded-lg border border-gray-border bg-white px-3.5 py-2.5 text-body-3 text-dark"
-//   >
-//     {label}
-//     <ChevronDownIcon className="size-3 text-grey" />
-//   </button>
-// );
 
 export const MapRequestsFilters = ({
   query,
@@ -23,6 +15,19 @@ export const MapRequestsFilters = ({
   updateQuery: (params: TQueryParams) => void;
 }) => {
   const searchValue = (query[SEARCH_PARAMS.searchQuery] as string) ?? "";
+  const { data: categories } = useGetFeaturesToMap();
+  const categoryLabels: Record<string, string> = {
+    all: "All",
+    ...Object.fromEntries(
+      (categories?.results ?? []).map((category) => [
+        category.slug,
+        category.label,
+      ]),
+    ),
+  };
+  const category = (query.category as string) || "all";
+  const visibility = ((query.visibility as string) ||
+    "all") as keyof typeof VISIBILITY_LABELS;
 
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -38,9 +43,36 @@ export const MapRequestsFilters = ({
           className="w-40 bg-transparent text-body-3 text-dark outline-none placeholder:text-grey sm:w-56"
         />
       </div>
-
-      {/* <FilterPill label="Category" /> */}
-      {/* <FilterPill label="Date" /> */}
+      <ChoiceMenu
+        name="Category"
+        labels={categoryLabels}
+        value={
+          Object.prototype.hasOwnProperty.call(categoryLabels, category)
+            ? category
+            : "all"
+        }
+        onChange={(next) =>
+          updateQuery({
+            category: next === "all" ? "" : next,
+            [SEARCH_PARAMS.offset]: 0,
+          })
+        }
+      />
+      <ChoiceMenu
+        name="Visibility"
+        labels={VISIBILITY_LABELS}
+        value={
+          Object.prototype.hasOwnProperty.call(VISIBILITY_LABELS, visibility)
+            ? visibility
+            : "all"
+        }
+        onChange={(next) =>
+          updateQuery({
+            visibility: next === "all" ? "" : next,
+            [SEARCH_PARAMS.offset]: 0,
+          })
+        }
+      />
     </div>
   );
 };

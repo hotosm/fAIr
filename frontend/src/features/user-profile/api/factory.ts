@@ -1,7 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import { PredictionRequestStatus } from "@/enums";
 import { TOfflinePrediction } from "@/types";
-import { getPredictions, getSinglePrediction } from "./get-predictions";
+import {
+  getPredictions,
+  getSinglePrediction,
+  type PredictionListFilters,
+} from "./get-predictions";
 
 const FINISHED_STATUSES: string[] = [
   PredictionRequestStatus.COMPLETED,
@@ -19,10 +23,19 @@ export const getPredictionsQueryOptions = (
   ordering?: string,
   userId?: number,
   offset?: number,
+  filters: PredictionListFilters = {},
 ) => {
   return queryOptions({
-    queryKey: ["offline-predictions", searchQuery, ordering, userId, offset],
-    queryFn: () => getPredictions(searchQuery, ordering, userId, offset),
+    queryKey: [
+      "offline-predictions",
+      searchQuery,
+      ordering,
+      userId,
+      offset,
+      filters,
+    ],
+    queryFn: () =>
+      getPredictions(searchQuery, ordering, userId, offset, undefined, filters),
     refetchInterval: (query) =>
       query.state.data?.results.every(isSettled) ? false : 10000,
   });

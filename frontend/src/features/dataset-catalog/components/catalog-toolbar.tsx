@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
@@ -6,10 +6,10 @@ import {
   SearchIcon,
 } from "@/components/ui/icons";
 import { FeatureCheckIcon } from "@/components/ui/icons/feature-check-icon";
-import { DropdownPlacement } from "@/enums";
 import type {
   CatalogOwner,
   CatalogSort,
+  CatalogVisibility,
 } from "@/features/dataset-catalog/api/catalog";
 import { Switch } from "@/components/ui/form";
 import type { CatalogKind, MapPoints } from "@/features/dataset-catalog/types";
@@ -18,28 +18,28 @@ import { featureCounts } from "@/features/dataset-catalog/utils/feature-counts";
 import { getFeatureIcon } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { featureDisplayName } from "@/features/try-fair/utils/common";
 import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
+import {
+  ChoiceMenu,
+  focusOnEscape,
+  OWNER_LABELS,
+  SORT_LABELS,
+  VISIBILITY_LABELS,
+} from "@/components/shared/filters/choice-menu";
 import { cn } from "@/utils";
-
-const focusOnEscape =
-  (trigger: RefObject<HTMLButtonElement | null>) => (event: KeyboardEvent) => {
-    if (event.key === "Escape") trigger.current?.focus();
-  };
 
 const FeatureLabel = ({
   slug,
   count,
-  kind,
 }: {
   slug: string | null;
   count: number;
-  kind: CatalogKind;
 }) => {
   const Icon = slug ? getFeatureIcon(slug) : LayerStackIcon;
   return (
     <span className="flex min-w-0 items-center gap-2 text-xs text-dark">
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="truncate">
-        {slug ? featureDisplayName(slug) : `All ${kindNoun(kind, 2)}`}
+        {slug ? featureDisplayName(slug) : "All"}
       </span>
       <span className="text-grey">{count}</span>
     </span>
@@ -47,12 +47,10 @@ const FeatureLabel = ({
 };
 
 const FeatureFilter = ({
-  kind,
   points,
   value,
   onChange,
 }: {
-  kind: CatalogKind;
   points: MapPoints | undefined;
   value: string | null;
   onChange: (slug: string | null) => void;
@@ -83,10 +81,10 @@ const FeatureFilter = ({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={`Feature: ${value ? featureDisplayName(value) : `All ${kindNoun(kind, 2)}`}, ${selectedCount}`}
+            aria-label={`Feature: ${value ? featureDisplayName(value) : "All"}, ${selectedCount}`}
             className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-gray-border bg-gray-white px-3"
           >
-            <FeatureLabel slug={value} count={selectedCount} kind={kind} />
+            <FeatureLabel slug={value} count={selectedCount} />
             <ChevronDownIcon
               aria-hidden
               className={cn(
@@ -112,7 +110,7 @@ const FeatureFilter = ({
               }}
               className="flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-lg bg-gray-white px-2 text-left font-medium hover:bg-gray-100"
             >
-              <FeatureLabel slug={slug} count={count} kind={kind} />
+              <FeatureLabel slug={slug} count={count} />
               {slug === value && <FeatureCheckIcon className="size-4" />}
             </button>
           ))}
@@ -122,80 +120,7 @@ const FeatureFilter = ({
   );
 };
 
-const SORT_LABELS: Record<CatalogSort, string> = {
-  stars: "Most stars",
-  newest: "Newest",
-  models: "Most models",
-};
-
-const OWNER_LABELS: Record<CatalogOwner, string> = {
-  all: "All",
-  pinned: "Pinned",
-  mine: "Mine",
-  public: "Public",
-  private: "Private",
-};
-
 const VISITOR_LABELS = { all: OWNER_LABELS.all, pinned: OWNER_LABELS.pinned };
-
-const ChoiceMenu = <TKey extends string>({
-  name,
-  labels,
-  value,
-  onChange,
-}: {
-  name: string;
-  labels: Partial<Record<TKey, string>>;
-  value: TKey;
-  onChange: (key: TKey) => void;
-}) => {
-  const { onDropdownHide, dropdownRef } = useDropdownMenu();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  return (
-    <DropDown
-      ref={dropdownRef}
-      placement={DropdownPlacement.BOTTOM_START}
-      distance={4}
-      disableCheveronIcon
-      triggerComponent={
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-label={`${name}: ${labels[value]}`}
-          className="flex min-h-11 items-center gap-2 px-1 text-sm text-dark"
-        >
-          {labels[value]}
-          <ChevronDownIcon aria-hidden className="size-3" />
-        </button>
-      }
-    >
-      <div
-        onKeyDown={focusOnEscape(triggerRef)}
-        className="w-44 rounded-lg border border-gray-border bg-white p-1"
-      >
-        {(Object.keys(labels) as TKey[])
-          .filter((key) => labels[key])
-          .map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={key === value}
-              onClick={() => {
-                onChange(key);
-                onDropdownHide();
-              }}
-              className={cn(
-                "flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-off-white",
-                key === value ? "font-medium text-primary" : "text-dark",
-              )}
-            >
-              {labels[key]}
-            </button>
-          ))}
-      </div>
-    </DropDown>
-  );
-};
 
 type CatalogToolbarProps = {
   kind: CatalogKind;
@@ -205,6 +130,7 @@ type CatalogToolbarProps = {
   search: string;
   sort: CatalogSort;
   owner: CatalogOwner;
+  visibility: CatalogVisibility;
   showMap: boolean;
   isAuthenticated: boolean;
   onChange: (
@@ -213,6 +139,7 @@ type CatalogToolbarProps = {
       search: string;
       sort: CatalogSort;
       owner: CatalogOwner;
+      visibility: CatalogVisibility;
       map: boolean;
     }>,
   ) => void;
@@ -226,13 +153,13 @@ export const CatalogToolbar = ({
   search,
   sort,
   owner,
+  visibility,
   showMap,
   isAuthenticated,
   onChange,
 }: CatalogToolbarProps) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-3.5 md:items-end md:gap-y-3">
     <FeatureFilter
-      kind={kind}
       points={points}
       value={feature}
       onChange={(slug) => onChange({ feature: slug })}
@@ -256,6 +183,14 @@ export const CatalogToolbar = ({
       value={owner}
       onChange={(next) => onChange({ owner: next })}
     />
+    {isAuthenticated && (
+      <ChoiceMenu
+        name="Visibility"
+        labels={VISIBILITY_LABELS}
+        value={visibility}
+        onChange={(next) => onChange({ visibility: next })}
+      />
+    )}
     <ChoiceMenu
       name="Sort"
       labels={

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
+  ElipsisIcon,
   CloudDownloadIcon,
   MapIcon,
 } from "@/components/ui/icons";
@@ -81,6 +82,7 @@ export const MapActionsMenu = ({ actions }: { actions: MenuAction[] }) => {
           data-tour="menu"
           className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md"
         >
+          <ElipsisIcon className="w-4" aria-hidden="true" />
           Menu
           <ChevronDownIcon
             className={cn(

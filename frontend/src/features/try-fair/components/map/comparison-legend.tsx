@@ -33,7 +33,7 @@ export const TryFairComparisonLegend = ({ sides }: Props) => {
   return (
     <div
       ref={cardRef}
-      className="flex flex-col gap-y-4 bg-white p-2.5 text-left rounded-xl border border-gray-border"
+      className="flex flex-col gap-y-4 bg-white p-3 text-left rounded-xl border border-gray-border"
     >
       <button
         type="button"
