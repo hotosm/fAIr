@@ -23,7 +23,7 @@ Running a model works in the interface today. Public datasets and published pred
 2. In **What do you want to map?**, select a sample from **Try samples**, or choose **Setup** to pick your own feature and location. To map other OpenAerialMap imagery, select the **Imagery** row below the model. For imagery from a TMS link, switch to **Advanced** mode, select the **Model input** row, then **Custom Imagery**. Search for the place, or drop a GeoJSON file of the area on the map; **Request larger area** then opens with that area selected.
 3. Select **Map**. The results appear on the map; adjust **Resolution** and **Confidence** to see how the results change.
 
-    **Recent runs** reopens an earlier result, and **Download results** saves the current one.
+    **Recent runs** reopens an earlier result, and **Download results** saves the current one. When you are signed in, your setup and its recent runs are kept for 30 days after you last change them.
 
     Some models also read map data: a damage model grades building footprints. The footprints come from OpenStreetMap by default. To use another source, switch to **Advanced** mode, or open **Request larger area**, and select the **Model input** row. It takes one of your finished map requests, a public https link or a GeoJSON file of up to 10 MB.
 

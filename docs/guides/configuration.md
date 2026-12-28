@@ -141,6 +141,7 @@ Only checked when `DEBUG=false`.
 | `DEFAULT_PAGINATION_SIZE` | no       | `50`      | DRF page size.                                                                                                          |
 | `SESSION_COOKIE_AGE`      | no       | `3600`    | Session cookie TTL in seconds.                                                                                          |
 | `USER_STATE_MAX_BYTES`    | no       | `2097152` | Largest saved user state in bytes of compact JSON; a request body over this plus 1024 bytes is rejected before parsing. |
+| `USER_STATE_RETENTION_DAYS` | no | `30` | Days a saved user state (a saved Start Mapping project) is kept after its last save; saving a new state deletes every user's expired ones. |
 
 ### Sentry
 

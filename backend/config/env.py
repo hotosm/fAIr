@@ -136,6 +136,7 @@ class Settings(BaseSettings):
     default_pagination_size: int = 50
     session_cookie_age: int = 3600
     user_state_max_bytes: PositiveInt = 2 * 1024 * 1024
+    user_state_retention_days: PositiveInt = 30
 
     # Sentry (off by default; set enable_sentry=true with a sentry_dsn to turn on)
     enable_sentry: bool = False

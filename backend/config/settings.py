@@ -291,6 +291,7 @@ CACHES = {
 }
 
 USER_STATE_MAX_BYTES = settings.user_state_max_bytes
+USER_STATE_RETENTION_DAYS = settings.user_state_retention_days
 
 HEALTH_PROBE_TIMEOUT = settings.health_probe_timeout
 PREDICTION_SYNC_INTERVAL = settings.prediction_sync_interval

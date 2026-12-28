@@ -22,4 +22,4 @@ The try-fair model picker builds its "feature to map" list from the backend `Cat
 
 ## Recent runs
 
-Start Mapping keeps each mapping project's successful predictions, with their model, imagery, parameters and map bounds, and restores one without running inference again. These are listed under **Recent runs**. Signed-in users' runs save through the user-state API; anonymous runs last for the page session. A failed save keeps the runs in memory while the page stays open.
+Start Mapping keeps each mapping project's successful predictions, with their model, imagery, parameters and map bounds, and restores one without running inference again. These are listed under **Recent runs**. Signed-in users' runs save through the user-state API; anonymous runs last for the page session. A saved project, which the profile overview's mapping history also lists, expires `USER_STATE_RETENTION_DAYS` (30 by default) after its last save, and the backend deletes expired projects whenever any user saves a new one. A failed save keeps the runs in memory while the page stays open.
