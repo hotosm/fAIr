@@ -45,7 +45,7 @@ def _payload(aoi: AOI, **imagery: object) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["*"]},
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
         **imagery,
     }
 
@@ -142,7 +142,7 @@ def _materialize(dataset: Dataset):
         built, _ = _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,
@@ -259,6 +259,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
             bbox=[0, 0, 1, 1],
             label_properties=["building"],
             label_classes=[{"name": "building", "classes": ["yes"]}],
+            geometry_types=["polygon"],
             labels_outside_imagery=2,
         ),
         {"labels_parquet": Path("/tmp/b/labels.parquet")},
@@ -273,7 +274,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
         osm_tags={"building": ["*"]},
         label_type="vector",
         zoom=19,
-        geometry_type="polygon",
+        geometry_types=["polygon"],
     )
 
     params = mock_for_user.return_value.register_dataset.call_args.args[0]
@@ -299,7 +300,7 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
         )
 
     dataset.refresh_from_db()
@@ -321,7 +322,7 @@ def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi, settings):
         _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,

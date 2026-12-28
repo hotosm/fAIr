@@ -256,10 +256,11 @@ class DatasetViewSet(
     def qgis_layers(self, request, pk: int | None = None) -> HttpResponse:
         """A QGIS layer definition that opens the labels over the imagery."""
         dataset = self._built_dataset()
-        geometry_type = get_dataset(dataset.stac_id).properties["fair:geometry_type"]
+        keywords = get_dataset(dataset.stac_id).properties["keywords"]
+        geometry_types = [name for name in ("point", "line", "polygon") if name in keywords]
         labels_url = f"{settings.API_BASE_URL.rstrip('/')}/datasets/{dataset.id}/labels.geojson"
         content = layer_definition(
-            dataset.title, "Labels", labels_url, dataset.imagery, geometry_type
+            dataset.title, "Labels", labels_url, dataset.imagery, geometry_types
         )
         return qlr_response(dataset.stac_id, content)
 
@@ -330,7 +331,7 @@ class DatasetViewSet(
                     "osm_tags": {"building": ["*"]},
                     "keywords": ["building", "polygon"],
                     "label_type": "vector",
-                    "geometry_type": "polygon",
+                    "geometry_types": ["polygon"],
                 },
                 request_only=True,
             ),
@@ -351,7 +352,7 @@ class DatasetViewSet(
                     "class_property": "damage",
                     "keywords": ["building", "polygon"],
                     "label_type": "vector",
-                    "geometry_type": "polygon",
+                    "geometry_types": ["polygon"],
                 },
                 request_only=True,
             ),
@@ -404,7 +405,7 @@ class DatasetViewSet(
                     keywords=[*payload["keywords"], *hashtags(payload["description"])],
                     label_type=payload["label_type"],
                     zoom=payload["zoom"],
-                    geometry_type=payload["geometry_type"],
+                    geometry_types=payload["geometry_types"],
                     osm_tags=payload.get("osm_tags"),
                     osm_source=payload["osm_source"],
                     labels_url=payload.get("labels_url"),

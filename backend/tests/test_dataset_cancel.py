@@ -19,6 +19,7 @@ BUILT = (
         bbox=[0, 0, 1, 1],
         label_properties=["building"],
         label_classes=[{"name": "building", "classes": ["yes"]}],
+        geometry_types=["polygon"],
     ),
     {"labels_parquet": Path("/tmp/b/labels.parquet")},
 )
@@ -49,7 +50,7 @@ def _build(dataset: Dataset) -> None:
         osm_tags={"building": ["*"]},
         label_type="vector",
         zoom=19,
-        geometry_type="polygon",
+        geometry_types=["polygon"],
     )
 
 
@@ -161,7 +162,7 @@ def test_a_build_cancelled_during_the_download_uploads_nothing(mock_upload, buil
         _materialize_dataset_assets(
             building,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,

@@ -107,7 +107,7 @@ def _run_build(dataset: Dataset, **options) -> None:
         labels_url="https://example.org/labels.geojson",
         label_type="vector",
         zoom=19,
-        geometry_type="polygon",
+        geometry_types=["polygon"],
         **options,
     )
 

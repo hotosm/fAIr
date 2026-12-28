@@ -28,7 +28,7 @@ export type DatasetStacItem = {
     "label:tasks"?: string[];
     "label:classes"?: { name: string | null; classes: string[] }[];
     "fair:chip_count"?: number;
-    "fair:geometry_type"?: string;
+    keywords?: string[];
     /** `name` is the nearest city, when one is close. */
     "fair:location"?: { name?: string; country_code: string };
     "fair:labels_outside_imagery"?: number;

@@ -26,6 +26,7 @@ from fair.datasets import (
     DEFAULT_CLASS_PROPERTY,
     MaterializedDataset,
     label_classes_of,
+    label_geometry_types,
     label_overviews_of,
     osm_label_features,
     select_labels,
@@ -96,7 +97,7 @@ def build_dataset(
     keywords: list[str],
     label_type: str,
     zoom: int,
-    geometry_type: str,
+    geometry_types: list[str],
     osm_tags: dict[str, list[str]] | None = None,
     osm_source: Engine = "raw-data",
     labels_url: str | None = None,
@@ -122,7 +123,7 @@ def build_dataset(
                 built, bundle = _materialize_dataset_assets(
                     dataset,
                     zoom=zoom,
-                    geometry_type=geometry_type,
+                    geometry_types=geometry_types,
                     osm_tags=osm_tags,
                     osm_source=osm_source,
                     labels_url=labels_url,
@@ -152,7 +153,9 @@ def build_dataset(
                     imagery_hrefs=dict(dataset.imagery),
                     geometry=built.geometry,
                     bbox=built.bbox,
-                    geometry_type=cast(Literal["point", "line", "polygon"], geometry_type),
+                    geometry_types=cast(
+                        list[Literal["point", "line", "polygon"]], built.geometry_types
+                    ),
                     license_id=OSM_LICENSE if osm_tags else labels_license or CUSTOM_LABELS_LICENSE,
                     bundle_hrefs={key: str(path) for key, path in bundle.items()},
                     neighbour_rings=neighbour_rings,
@@ -231,7 +234,7 @@ def _materialize_dataset_assets(
     dataset: Dataset,
     *,
     zoom: int,
-    geometry_type: str,
+    geometry_types: list[str],
     osm_tags: dict[str, list[str]] | None,
     labels_url: str | None,
     labels_file_uri: str | None,
@@ -275,12 +278,12 @@ def _materialize_dataset_assets(
             labels_file_uri,
             Path(tmp),
             area,
-            geometry_type,
+            geometry_types,
             class_property,
         )
         if selected is None:
             fetched = _fetch_osm_features(
-                osm_source, tags, geometry_type, area, Path(tmp) / "osm.geojson"
+                osm_source, tags, geometry_types, area, Path(tmp) / "osm.geojson"
             )
             source_features = features_on_chips(osm_label_features(fetched, tags), tile_bounds)
         else:
@@ -400,6 +403,7 @@ def _materialize_dataset_assets(
         bbox=bbox,
         label_properties=[cls["name"] for cls in label_classes],
         label_classes=label_classes,
+        geometry_types=label_geometry_types(features),
         labels_outside_imagery=left_out,
         label_count=len(features),
         label_overviews=label_overviews_of(features, names),
@@ -410,7 +414,7 @@ def _materialize_dataset_assets(
 def _fetch_osm_features(
     engine: Engine,
     tags: dict[str, list[str]],
-    geometry_type: str,
+    geometry_types: list[str],
     area: dict[str, Any],
     target: Path,
 ) -> list[dict[str, Any]]:
@@ -419,7 +423,7 @@ def _fetch_osm_features(
         fetch_osm(
             engine,
             tags,
-            geometry_type,
+            geometry_types,
             area,
             target,
             raw_data_api_url=settings.RAW_DATA_API_URL,
@@ -437,7 +441,7 @@ def _select_source_labels(
     labels_file_uri: str | None,
     workdir: Path,
     geometry: dict[str, Any],
-    geometry_type: str,
+    geometry_types: list[str],
     class_property: str,
 ) -> list[dict[str, Any]] | None:
     if not (labels_url or labels_file_uri):
@@ -451,7 +455,7 @@ def _select_source_labels(
         if name in labels.columns:
             labels[name] = labels[name].astype("string")
     collection = labels.to_geo_dict(drop_id=True)
-    return select_labels(collection, geometry, geometry_type, names)
+    return select_labels(collection, geometry, geometry_types, names)
 
 
 def _download_chips(

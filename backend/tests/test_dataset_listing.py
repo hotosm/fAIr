@@ -180,7 +180,7 @@ def test_the_qgis_file_holds_the_labels_over_each_imagery(
     mock_item, anon_client: APIClient, user: OsmUser, settings, geometry_type: str, symbol: str
 ) -> None:
     mock_item.return_value = MagicMock(
-        spec=pystac.Item, properties={"fair:geometry_type": geometry_type}
+        spec=pystac.Item, properties={"keywords": ["building", geometry_type]}
     )
     imagery = {
         "post": "https://t.example/post/{z}/{x}/{y}?a=1&b=2",
@@ -200,6 +200,24 @@ def test_the_qgis_file_holds_the_labels_over_each_imagery(
         ("3452", "EPSG:4326"),
         ("3857", "EPSG:3857"),
         ("3857", "EPSG:3857"),
+    ]
+
+
+@patch("datasets.views.get_dataset")
+def test_the_qgis_file_holds_one_labels_layer_per_geometry_type(
+    mock_item, anon_client: APIClient, user: OsmUser
+) -> None:
+    mock_item.return_value = MagicMock(
+        spec=pystac.Item, properties={"keywords": ["tree", "polygon", "point"]}
+    )
+    dataset = _dataset(user, "trees")
+
+    root = ET.fromstring(anon_client.get(f"{DATASETS}{dataset.id}/layers.qlr").content)
+
+    vectors = root.findall("maplayers/maplayer[@type='vector']")
+    assert [(v.findtext("layername"), v.findtext("datasource").split("|")[1]) for v in vectors] == [
+        ("Labels, point", "geometrytype=Point"),
+        ("Labels, polygon", "geometrytype=Polygon"),
     ]
 
 

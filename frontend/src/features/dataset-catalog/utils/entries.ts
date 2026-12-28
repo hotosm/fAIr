@@ -107,7 +107,7 @@ export const datasetEntry = (dataset: DatasetRow): CatalogEntry => {
         ? { url: assets.labels_pmtiles.href, layer: "labels" }
         : undefined,
     geojsonUrl: labelsGeojsonUrl(dataset),
-    shape: shapeName([properties["fair:geometry_type"] ?? ""]),
+    shape: shapeName(properties.keywords),
     task: taskName(properties["label:tasks"]),
     description: withoutHashtags(description),
     tileCount: properties["fair:chip_count"],

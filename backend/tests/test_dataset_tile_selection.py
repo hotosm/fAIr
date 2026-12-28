@@ -218,7 +218,7 @@ def _materialize(
         materialized, _ = _materialize_dataset_assets(
             dataset,
             zoom=Z,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,
@@ -419,7 +419,7 @@ def test_a_build_without_a_label_on_its_tiles_downloads_nothing(dataset):
         _materialize_dataset_assets(
             dataset,
             zoom=Z,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,
@@ -645,7 +645,7 @@ def _build(client, aoi: AOI, **changes):
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["*"]},
         "keywords": ["building"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
         **changes,
     }
     return client.post("/api/v1/datasets/build/", data=payload, format="json")

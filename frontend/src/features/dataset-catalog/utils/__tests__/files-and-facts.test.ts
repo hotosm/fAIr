@@ -61,7 +61,7 @@ const dataset = (
     properties: {
       version: "1",
       gsd: 0.0741,
-      "fair:geometry_type": "point",
+      keywords: ["tree", "point"],
       "label:tasks": ["object-detection"],
     },
   },

@@ -111,7 +111,7 @@ def _materialize(dataset: Dataset, tmp_path: Path, **sources) -> list[dict]:
         _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags=sources.get("osm_tags"),
             osm_source=sources.get("osm_source", "raw-data"),
             labels_url=sources.get("labels_url"),
@@ -126,7 +126,7 @@ def _materialize(dataset: Dataset, tmp_path: Path, **sources) -> list[dict]:
 
 
 def _serves(features: list[dict]):
-    def fetch(engine, tags, geometry_type, bbox, target, **kwargs):
+    def fetch(engine, tags, geometry_types, bbox, target, **kwargs):
         target.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
         return target
 
@@ -201,7 +201,7 @@ def _payload(aoi: AOI, **changes) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["*"]},
         "keywords": ["building"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
         **changes,
     }
 

@@ -289,7 +289,7 @@ def test_dataset_build_creates_record_and_enqueues(mock_task, client, aoi):
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["yes"]},
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
     }
     response = client.post("/api/v1/datasets/build/", data=payload, format="json")
     assert response.status_code == 202, response.content
@@ -306,7 +306,7 @@ def test_dataset_build_creates_record_and_enqueues(mock_task, client, aoi):
     assert Dataset.objects.get(title="Buildings Banepa").category_id == "buildings"
     mock_task.enqueue.assert_called_once()
     enqueue_kwargs = mock_task.enqueue.call_args.kwargs
-    assert enqueue_kwargs["geometry_type"] == "polygon"
+    assert enqueue_kwargs["geometry_types"] == ["polygon"]
     assert "feature_type" not in enqueue_kwargs
 
 

@@ -29,26 +29,36 @@ _SYMBOLS = {
 }
 
 
+_OGR_TYPES = {"point": "Point", "line": "LineString", "polygon": "Polygon"}
+
+
 def layer_definition(
-    title: str, vector_name: str, vector_url: str, imagery: Mapping[str, str], geometry_type: str
+    title: str,
+    vector_name: str,
+    vector_url: str,
+    imagery: Mapping[str, str],
+    geometry_types: list[str],
 ) -> bytes:
-    """A .qlr group holding the vector layer on top of one XYZ layer per imagery entry."""
+    """A .qlr group: one vector layer per geometry type over one XYZ layer per imagery entry."""
     root = ET.Element("qlr")
     tree = ET.SubElement(root, "layer-tree-group", name="")
     group = ET.SubElement(tree, "layer-tree-group", name=title, expanded="1", checked="Qt::Checked")
     layers = ET.SubElement(root, "maplayers")
 
-    vector = _add_layer(
-        group, layers, "vector", vector_name, "ogr", f"/vsicurl/{vector_url}", GEOJSON_CRS
-    )
-    symbol_type, symbol_class, options = _SYMBOLS[geometry_type]
-    renderer = ET.SubElement(vector, "renderer-v2", type="singleSymbol", symbollevels="0")
-    symbols = ET.SubElement(renderer, "symbols")
-    symbol = ET.SubElement(symbols, "symbol", type=symbol_type, name="0", alpha="1")
-    layer = ET.SubElement(symbol, "layer", {"class": symbol_class, "enabled": "1"})
-    option_map = ET.SubElement(layer, "Option", type="Map")
-    for name, value in options.items():
-        ET.SubElement(option_map, "Option", name=name, value=value, type="QString")
+    for geometry_type in geometry_types:
+        name = vector_name if len(geometry_types) == 1 else f"{vector_name}, {geometry_type}"
+        # QGIS's OGR provider loads only features of this geometry type, single or multi, from
+        # a file that mixes types.
+        source = f"/vsicurl/{vector_url}|geometrytype={_OGR_TYPES[geometry_type]}"
+        vector = _add_layer(group, layers, "vector", name, "ogr", source, GEOJSON_CRS)
+        symbol_type, symbol_class, options = _SYMBOLS[geometry_type]
+        renderer = ET.SubElement(vector, "renderer-v2", type="singleSymbol", symbollevels="0")
+        symbols = ET.SubElement(renderer, "symbols")
+        symbol = ET.SubElement(symbols, "symbol", type=symbol_type, name="0", alpha="1")
+        layer = ET.SubElement(symbol, "layer", {"class": symbol_class, "enabled": "1"})
+        option_map = ET.SubElement(layer, "Option", type="Map")
+        for option, value in options.items():
+            ET.SubElement(option_map, "Option", name=option, value=value, type="QString")
 
     for name, url in imagery.items():
         label = "Imagery" if len(imagery) == 1 else f"Imagery, {name}"

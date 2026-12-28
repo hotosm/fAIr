@@ -189,11 +189,12 @@ class DatasetCreateSerializer(serializers.Serializer):
     )
     keywords = JSONFormListField(child=serializers.CharField(max_length=80), min_length=1)
     label_type = serializers.ChoiceField(choices=["vector", "raster"], default="vector")
-    geometry_type = serializers.ChoiceField(
-        choices=["point", "line", "polygon"],
+    geometry_types = JSONFormListField(
+        child=serializers.ChoiceField(choices=["point", "line", "polygon"]),
+        min_length=1,
         help_text=(
-            "Geometry type of the labels. A dataset is "
-            "single-geometry-type; mixing requires separate datasets."
+            "Geometry types the labels may have, one or more. OSM labels are fetched for these "
+            "types; the build fails when a label in labels_file or labels_url has another type."
         ),
     )
 

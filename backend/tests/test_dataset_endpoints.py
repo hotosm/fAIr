@@ -52,7 +52,7 @@ def test_dataset_build_rejects_unknown_aoi(client):
             "label_tasks": ["semantic-segmentation"],
             "osm_tags": {"building": ["yes"]},
             "keywords": ["buildings"],
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
         format="json",
     )
@@ -76,7 +76,7 @@ def test_dataset_build_accepts_zoom_up_to_24(
             "label_tasks": ["semantic-segmentation"],
             "osm_tags": {"building": ["yes"]},
             "keywords": ["buildings"],
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
         format="json",
     )
@@ -95,7 +95,7 @@ def test_dataset_build_requires_category(client, aoi):
             "label_tasks": ["semantic-segmentation"],
             "osm_tags": {"building": ["yes"]},
             "keywords": ["buildings"],
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
         format="json",
     )

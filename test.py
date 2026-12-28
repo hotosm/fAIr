@@ -190,7 +190,7 @@ def build_dataset(fair: Fair, ctx: dict) -> str:
             "osm_tags": {"building": ["*"]},
             "keywords": ["building", "polygon"],
             "label_type": "vector",
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
     )
     ctx["dataset_id"] = dataset["id"]

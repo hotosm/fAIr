@@ -394,15 +394,13 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
         prediction = self._published_prediction()
         item = get_cached_item(PREDICTIONS_COLLECTION, prediction.stac_id)
         keywords = item["properties"]["keywords"]
-        geometry_type = next(
-            (name for name in ("point", "line", "polygon") if name in keywords), "polygon"
-        )
+        geometry_types = [name for name in ("point", "line", "polygon") if name in keywords]
         content = layer_definition(
             item["properties"]["title"],
             "Features",
             result_file_url(prediction, "geojson"),
             prediction.imagery,
-            geometry_type,
+            geometry_types or ["polygon"],
         )
         return qlr_response(prediction.stac_id, content)
 
