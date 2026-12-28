@@ -9,7 +9,7 @@ from django.http import HttpResponse
 
 OUTLINE_COLOR = "214,63,64,255"
 FILL_COLOR = "214,63,64,60"
-MAX_IMAGERY_ZOOM = 22
+MAX_IMAGERY_ZOOM = 24
 # (QGIS's own srsid, EPSG code): QGIS 3.44 treats a layer as having no CRS without the srsid.
 GEOJSON_CRS = ("3452", "EPSG:4326")
 XYZ_CRS = ("3857", "EPSG:3857")

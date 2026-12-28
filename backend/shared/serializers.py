@@ -17,7 +17,7 @@ TMS_PLACEHOLDERS = ("{x}", "{y}", "{z}")
 # TMS tile zoom bounds accepted for dataset creation and prediction submission
 # (not the config-driven PMTiles generation range).
 MIN_ZOOM = 14
-MAX_ZOOM = 22
+MAX_ZOOM = 24
 
 
 def validate_public_url(value: str, schemes: tuple[str, ...]) -> str:

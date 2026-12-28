@@ -622,6 +622,7 @@ export const ImageryLocationDialog = ({
                     !listOpen &&
                     !showRecent &&
                     "max-md:-mt-28 max-md:h-24 max-md:pb-16",
+                  isOAM && listOpen && !showRecent && "max-md:pr-0",
                 ),
               )}
             </div>

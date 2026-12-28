@@ -119,6 +119,20 @@ def test_prediction_submit_rejects_bad_bbox(client):
     assert response.status_code == 400
 
 
+@pytest.mark.parametrize(("zoom", "expected_status"), [(24, 202), (25, 400)])
+@patch("predictions.views.submit_prediction")
+@patch("predictions.views.item_exists", return_value=True)
+def test_prediction_submit_accepts_zoom_up_to_24(
+    mock_item_exists, mock_task, client, zoom: int, expected_status: int
+):
+    response = client.post(
+        "/api/v1/predictions/submit/",
+        data={"model_stac_id": _LOCAL_MODEL_UUID, "image_uri": _TMS_URL, "bbox": _BBOX, "zoom": zoom},
+        format="json",
+    )
+    assert response.status_code == expected_status, response.json()
+
+
 def test_prediction_submit_rejects_zoom_out_of_range(client):
     response = client.post(
         "/api/v1/predictions/submit/",

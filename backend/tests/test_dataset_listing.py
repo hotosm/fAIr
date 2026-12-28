@@ -193,6 +193,7 @@ def test_the_qgis_file_holds_the_labels_over_each_imagery(
     assert f"/vsicurl/{settings.API_BASE_URL}/datasets/{dataset.id}/labels.geojson" in text
     assert symbol in text
     assert "url=https://t.example/post/{z}/{x}/{y}%3Fa%3D1%26b%3D2" in text
+    assert "zmax=24" in text
     assert "Imagery, pre" in text
     systems = ET.fromstring(text).findall("maplayers/maplayer/srs/spatialrefsys")
     assert [(system.findtext("srsid"), system.findtext("authid")) for system in systems] == [
