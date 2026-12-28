@@ -27,7 +27,7 @@ Running a model works in the interface today. Public datasets and published pred
 
     Some models also read map data: a damage model grades building footprints. The footprints come from OpenStreetMap by default. To use another source, switch to **Advanced** mode, or open **Request larger area**, and select the **Model input** row. It takes one of your finished map requests, a public https link or a GeoJSON file of up to 10 MB.
 
-4. For a larger area, up to 5,000 km², select **Request larger area**, then use the whole imagery, draw the area or upload it. The map request runs in the background.
+4. For a larger area, select **Request larger area**, then use the whole imagery, draw the area or upload it. The map request runs in the background. It covers up to 50,000 imagery tiles, counted over the rectangle around the area. Near the equator that is about 34 by 34 km at Low resolution (zoom 18), 17 by 17 km at Mid (zoom 19) and 8.5 by 8.5 km at High (zoom 20). The dialog shows the tile count.
 
     To group results from one project or event, add a hashtag such as `#nepalflood2026` to the **Request name** (up to 50 characters). Once the results are published, people can find them by searching for the hashtag on the **Predictions** tab of **Datasets**.
 
