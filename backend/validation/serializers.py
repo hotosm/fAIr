@@ -49,6 +49,12 @@ class ProjectConfigSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class ValidationSummarySerializer(serializers.Serializer):
+    tiles = serializers.IntegerField(help_text="Tiles the project asks about.")
+    checked = serializers.IntegerField(help_text="Tiles with enough answers.")
+    accepted = serializers.IntegerField(help_text="Checked tiles most people marked correct.")
+
+
 class ValidationProjectSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     source_ids = serializers.ListField(

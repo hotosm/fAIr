@@ -25,8 +25,13 @@ from shared.enums import ValidationBuildStatus, ValidationStatus
 from shared.storage import StoragePaths, presigned_get_url
 
 from .models import ValidationAnswer, ValidationProject
-from .serializers import AnswerBatchSerializer, ValidationProjectSerializer, all_sources_public
-from .tasks import build_project, refresh_project
+from .serializers import (
+    AnswerBatchSerializer,
+    ValidationProjectSerializer,
+    ValidationSummarySerializer,
+    all_sources_public,
+)
+from .tasks import build_project, refresh_project, summarize
 from .throttles import (
     AnswerRateThrottle,
     GuestAnswerRateThrottle,
@@ -232,6 +237,17 @@ class ValidationProjectViewSet(
             update_fields=["valid", "updated_at"],
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        responses=ValidationSummarySerializer,
+        description="How many of the project's tiles are checked and accepted. 404 for a draft.",
+    )
+    @action(detail=True, methods=["get"])
+    def summary(self, request, slug=None) -> Response:
+        project = self.get_object()
+        if project.status == ValidationStatus.DRAFT:
+            raise NotFound("This project is not published yet.")
+        return Response(ValidationSummarySerializer(summarize(project)).data)
 
     @extend_schema(
         responses={302: None, 404: None},

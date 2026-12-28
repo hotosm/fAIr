@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.conf import settings
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
@@ -42,7 +45,9 @@ _STATE_EXAMPLE = OpenApiExample(
     create=extend_schema(
         description=(
             "Save a new state for the caller. `state` is any JSON value except null, "
-            f"up to {settings.USER_STATE_MAX_BYTES} bytes."
+            f"up to {settings.USER_STATE_MAX_BYTES} bytes. A state expires "
+            f"{settings.USER_STATE_RETENTION_DAYS} days after its last save; this call deletes "
+            "every user's expired states."
         ),
         examples=[_STATE_EXAMPLE],
     ),
@@ -81,4 +86,6 @@ class UserStateViewSet(viewsets.ModelViewSet):
         return UserState.objects.filter(user=self.request.user)
 
     def perform_create(self, serializer: UserStateSerializer) -> None:
+        cutoff = timezone.now() - timedelta(days=settings.USER_STATE_RETENTION_DAYS)
+        UserState.objects.filter(timestamp__lt=cutoff).delete()
         serializer.save(user=self.request.user)

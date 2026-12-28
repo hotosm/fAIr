@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+import mercantile
 import pystac
 import pytest
 from django.conf import settings
@@ -117,6 +118,25 @@ def test_prediction_submit_rejects_bad_bbox(client):
         format="json",
     )
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(("zoom", "expected_status"), [(24, 202), (25, 400)])
+@patch("predictions.views.submit_prediction")
+@patch("predictions.views.item_exists", return_value=True)
+def test_prediction_submit_accepts_zoom_up_to_24(
+    mock_item_exists, mock_task, client, zoom: int, expected_status: int
+):
+    response = client.post(
+        "/api/v1/predictions/submit/",
+        data={
+            "model_stac_id": _LOCAL_MODEL_UUID,
+            "image_uri": _TMS_URL,
+            "bbox": [85.5, 27.6, 85.501, 27.601],
+            "zoom": zoom,
+        },
+        format="json",
+    )
+    assert response.status_code == expected_status, response.json()
 
 
 def test_prediction_submit_rejects_zoom_out_of_range(client):
@@ -612,20 +632,29 @@ def test_prediction_submit_rejects_an_empty_invalid_or_out_of_range_area(
     assert actual.startswith(message)
 
 
-@pytest.mark.parametrize(("side_degrees", "expected_status"), [(0.05, 202), (0.07, 400)])
+def _tile_block(x: int, y: int, columns: int, rows: int, zoom: int) -> list[float]:
+    west, _, _, north = mercantile.bounds(x, y, zoom)
+    _, south, east, _ = mercantile.bounds(x + columns - 1, y + rows - 1, zoom)
+    inset = 1e-7
+    return [west + inset, south + inset, east - inset, north - inset]
+
+
+@pytest.mark.parametrize(
+    ("zoom", "expected_status", "expected_tiles"), [(18, 202, 50), (19, 400, 200)]
+)
 @patch("predictions.views.submit_prediction")
 @patch("predictions.views.item_exists", return_value=True)
-def test_prediction_submit_refuses_an_area_over_the_map_request_limit(
-    mock_item_exists, mock_task, client, settings, side_degrees, expected_status
+def test_prediction_submit_refuses_an_area_over_the_tile_limit_at_its_zoom(
+    mock_item_exists, mock_task, client, settings, zoom, expected_status, expected_tiles
 ):
-    settings.MAP_REQUEST_MAX_AREA_SQKM = 50
+    settings.MAP_REQUEST_MAX_TILES = 50
     response = client.post(
         "/api/v1/predictions/submit/",
         data={
             "model_stac_id": _LOCAL_MODEL_UUID,
             "image_uri": _TMS_URL,
-            "bbox": [85.5, 27.6, 85.5 + side_degrees, 27.6 + side_degrees],
-            "zoom": 18,
+            "bbox": _tile_block(191_000, 108_000, columns=10, rows=5, zoom=18),
+            "zoom": zoom,
         },
         format="json",
     )
@@ -633,53 +662,60 @@ def test_prediction_submit_refuses_an_area_over_the_map_request_limit(
     assert response.status_code == expected_status, response.json()
     if expected_status == 400:
         [message] = response.json()["error"]["details"]["bbox"]
-        assert message.endswith("larger than the 50 km² limit for a map request.")
+        assert message == (
+            f"The area covers {expected_tiles} tiles at zoom {zoom}, more than the 50-tile "
+            "limit for a map request. Use a smaller area or a lower zoom."
+        )
 
 
+@pytest.mark.parametrize(("limit", "expected_status"), [(50, 202), (49, 400)])
 @patch("predictions.views.submit_prediction")
 @patch("predictions.views.item_exists", return_value=True)
-def test_prediction_submit_sums_every_multipolygon_part_against_the_limit(
-    mock_item_exists, mock_task, client, settings
+def test_prediction_submit_counts_each_multipolygon_part_against_the_tile_limit(
+    mock_item_exists, mock_task, client, settings, limit, expected_status
 ):
-    settings.MAP_REQUEST_MAX_AREA_SQKM = 50
-    first = [[85.5, 27.6], [85.55, 27.6], [85.55, 27.65], [85.5, 27.65], [85.5, 27.6]]
-    second = [[85.6, 27.6], [85.65, 27.6], [85.65, 27.65], [85.6, 27.65], [85.6, 27.6]]
+    settings.MAP_REQUEST_MAX_TILES = limit
+    parts = []
+    for x in (191_000, 191_900):
+        west, south, east, north = _tile_block(x, 108_000, columns=5, rows=5, zoom=18)
+        ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+        parts.append([ring])
     response = client.post(
         "/api/v1/predictions/submit/",
         data={
             "model_stac_id": _LOCAL_MODEL_UUID,
             "image_uri": _TMS_URL,
-            "geometry": {"type": "MultiPolygon", "coordinates": [[first], [second]]},
+            "geometry": {"type": "MultiPolygon", "coordinates": parts},
             "zoom": 18,
         },
         format="json",
     )
 
-    assert response.status_code == 400, response.json()
-    [message] = response.json()["error"]["details"]["geometry"]
-    assert message.endswith("larger than the 50 km² limit for a map request.")
+    assert response.status_code == expected_status, response.json()
+    if expected_status == 400:
+        [message] = response.json()["error"]["details"]["geometry"]
+        assert message.startswith("The area covers 50 tiles at zoom 18, more than the 49-tile")
 
 
 @patch("predictions.views.submit_prediction")
 @patch("predictions.views.item_exists", return_value=True)
-def test_prediction_submit_measures_a_world_wide_bbox_against_the_limit(
-    mock_item_exists, mock_task, client, settings
+def test_prediction_submit_refuses_a_world_wide_bbox_without_listing_its_tiles(
+    mock_item_exists, mock_task, client
 ):
-    settings.MAP_REQUEST_MAX_AREA_SQKM = 50
     response = client.post(
         "/api/v1/predictions/submit/",
         data={
             "model_stac_id": _LOCAL_MODEL_UUID,
             "image_uri": _TMS_URL,
             "bbox": [-180, -85, 180, 85],
-            "zoom": 14,
+            "zoom": 24,
         },
         format="json",
     )
 
     assert response.status_code == 400, response.json()
     [message] = response.json()["error"]["details"]["bbox"]
-    assert message.endswith("larger than the 50 km² limit for a map request.")
+    assert "more than the 50,000-tile limit for a map request" in message
 
 
 @patch("predictions.views.submit_prediction")

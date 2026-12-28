@@ -46,13 +46,20 @@ const buildings = [
 ];
 const trees = [model("trees-1", true)];
 const localBuildings = [model("local-buildings-1")];
+const buildingsDefault = vi.hoisted(() => ({ id: null as string | null }));
+const auth = vi.hoisted(() => ({ user: null as { osm_id: number } | null }));
+vi.mock("@/app/providers/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/features/try-fair/api/features-to-map", () => ({
   useGetAPIBaseModels: () => ({ data: { results: [] }, isPending: false }),
   useGetAPILocalModels: () => ({ data: { results: [] }, isPending: false }),
   useGetFeaturesToMap: () => ({
     data: {
       results: [
-        { slug: "buildings", label: "Buildings" },
+        {
+          slug: "buildings",
+          label: "Buildings",
+          default_model: buildingsDefault.id,
+        },
         { slug: "trees", label: "Trees" },
       ],
     },
@@ -80,12 +87,18 @@ beforeEach(() => {
   delete (localBuildings[0].stac as Record<string, unknown>).assets;
   delete (buildings[1].stac.properties as Record<string, unknown>).providers;
   delete (buildings[1] as Record<string, unknown>).user;
+  delete (buildings[0] as Record<string, unknown>).user;
+  delete (buildings[0] as Record<string, unknown>).created_at;
+  delete (buildings[1] as Record<string, unknown>).created_at;
   params.setSelectedModelId.mockClear();
   localStorage.clear();
 });
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  buildingsDefault.id = null;
+  buildings[1].star_count = 0;
+  auth.user = null;
 });
 
 function setup() {
@@ -204,6 +217,65 @@ describe("advanced model picker", () => {
       ),
     ).toBeInTheDocument();
     expect(within(unpinnedCard).queryByText("Pinned")).not.toBeInTheDocument();
+  });
+
+  it("lists the category's default model first, marked with an asterisk", () => {
+    buildingsDefault.id = "buildings-2";
+    setup();
+    const cards = screen.getAllByRole("button", { name: /^buildings-\d/ });
+    expect(cards[0]).toBe(card("buildings-2"));
+    expect(
+      within(card("buildings-2")).getByTitle("Default model for buildings"),
+    ).toHaveTextContent("*");
+    expect(
+      within(card("buildings-1")).queryByTitle("Default model for buildings"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Pinned", ["buildings-1"]],
+    ["Private", ["buildings-2"]],
+    ["Public", ["buildings-1"]],
+  ])("shows only %s models when chosen", (choice, shown) => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: choice }));
+    expect(
+      screen.getAllByRole("button", { name: /^buildings-\d/ }),
+    ).toHaveLength(shown.length);
+    expect(card(shown[0])).toBeInTheDocument();
+  });
+
+  it("shows only my models when Mine is chosen", () => {
+    auth.user = { osm_id: 42 };
+    Object.assign(buildings[0], { user: { osm_id: 7, username: "other" } });
+    Object.assign(buildings[1], { user: { osm_id: 42, username: "me" } });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Mine" }));
+    expect(screen.getAllByRole("button", { name: /^buildings-\d/ })).toEqual([
+      card("buildings-2"),
+    ]);
+  });
+
+  it("sorts by newest when chosen", () => {
+    Object.assign(buildings[0], { created_at: "2026-01-01T00:00:00Z" });
+    Object.assign(buildings[1], { created_at: "2026-06-01T00:00:00Z" });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Newest" }));
+    expect(screen.getAllByRole("button", { name: /^buildings-\d/ })[0]).toBe(
+      card("buildings-2"),
+    );
+  });
+
+  it("sorts by most stars when chosen", () => {
+    buildings[1].star_count = 5;
+    setup();
+    expect(screen.getAllByRole("button", { name: /^buildings-\d/ })[0]).toBe(
+      card("buildings-1"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Most stars" }));
+    expect(screen.getAllByRole("button", { name: /^buildings-\d/ })[0]).toBe(
+      card("buildings-2"),
+    );
   });
 
   it("marks only private models as private, saying who can see them", () => {
@@ -358,11 +430,12 @@ describe("advanced model picker", () => {
 });
 
 describe("advanced model picker help", () => {
-  it("explains base and local models next to the source switch", () => {
+  it("explains base and local models next to the Models label", () => {
     setup();
     const tip = screen.getByRole("button", {
       name: "About base and local models",
     });
+    expect(tip.closest("p")).toHaveTextContent(/^Models/);
     expect(tip.closest("sl-tooltip")).toHaveTextContent(
       "A base model does one task in many places. A local model is a base model trained further on labels from one area.",
     );

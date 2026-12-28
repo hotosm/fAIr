@@ -16,8 +16,6 @@ import { TOfflinePrediction } from "@/types";
 //   useRetryOfflinePrediction,
 //   useTerminateOfflinePrediction,
 // } from "@/features/user-profile/api/predictions";
-// import { PublishPredictionFlow } from "@/features/user-profile/components/offline-predictions/publish-prediction-flow";
-// import { useState } from "react";
 
 export const OfflinePredictionActions = ({
   // handlePredictionResultModal,
@@ -36,7 +34,6 @@ export const OfflinePredictionActions = ({
 }) => {
   // const { copyToClipboard } = useCopyToClipboard();
   // const { dropdownRef } = useDropdownMenu();
-  // const [isPublishFlowOpen, setIsPublishFlowOpen] = useState<boolean>(false);
 
   // const handleSettingsInfo = () => {
   //   if (dropdownRef?.current) {
@@ -70,18 +67,10 @@ export const OfflinePredictionActions = ({
   // Extracted isFinished and hasResults for better readability and reusablity
   // const isFinished = predictionResult.status === ModelTrainingStatus.FINISHED;
   // const hasResults = (predictionResult?.result?.count ?? 0) > 0;
-  // const canPublishOrRetract = isFinished && hasResults;
 
   return (
     <>
-      {/* <PublishPredictionFlow
-        predictionId={predictionResult.id}
-        isPublished={predictionResult.published}
-        isOpen={isPublishFlowOpen}
-        onClose={() => setIsPublishFlowOpen(false)}
-      />
-
-      <OfflinePredictionsSettingsInfo
+      {/* <OfflinePredictionsSettingsInfo
         disableSettingsInfoIcon
         predictionConfig={predictionResult.config}
         dropdownRef={dropdownRef}
@@ -235,22 +224,6 @@ export const OfflinePredictionActions = ({
         //       showSuccessToast("Copied imagery link to clipboard");
         //     },
         //   },
-        //   ...(canPublishOrRetract
-        //     ? [
-        //         {
-        //           name: predictionResult.published
-        //             ? "Retract Result"
-        //             : "Publish Result",
-        //           value: predictionResult.published
-        //             ? "Retract Result"
-        //             : "Publish Result",
-        //           onClick: (e: { stopPropagation: () => void }) => {
-        //             e.stopPropagation();
-        //             setIsPublishFlowOpen(true);
-        //           },
-        //         },
-        //       ]
-        //     : []),
         // ]}
       />
     </>

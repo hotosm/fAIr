@@ -130,7 +130,7 @@ export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
 };
 
 /** Zoom levels Advanced Settings accepts as a resolution. */
-export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 22 } as const;
+export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 24 } as const;
 
 export type ModelZoom = { recommended: number; min: number; max: number };
 

@@ -20,6 +20,7 @@ type TryFairLayerControlProps = {
   hasActivePrediction: boolean;
   hasTileServiceLayer: boolean;
   predictionLayerIds: string[];
+  imageryLabel?: string;
 };
 
 type LayerRowProps = {
@@ -122,6 +123,7 @@ export const TryFairLayerControl = ({
   hasActivePrediction,
   hasTileServiceLayer,
   predictionLayerIds,
+  imageryLabel = "OpenAerialMap",
 }: TryFairLayerControlProps) => {
   const [layersVisibility, setLayersVisibility] = useState({
     prediction: true,
@@ -232,7 +234,7 @@ export const TryFairLayerControl = ({
               }
             >
               <LayerToggleRow
-                label="OpenAerialMap"
+                label={imageryLabel}
                 visible={layersVisibility.imagery}
                 icon={<TryFairImageryIcon />}
                 onClick={toggleImagery}

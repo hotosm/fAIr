@@ -88,7 +88,7 @@ Follow the [release checklist](../community/contributing.md#releases).
 
 ## Helm chart
 
-The chart in `chart/` deploys the fAIr backend API, its django_tasks worker and, optionally, the frontend SPA.
+The chart in `chart/` deploys the fAIr backend API, its two django_tasks workers and, optionally, the frontend SPA.
 
 PostgreSQL comes from outside the chart, for example [CloudNativePG](https://cloudnative-pg.io/) or a managed database. A bundled single-pod Postgres serves staging, PR previews and local tests.
 
@@ -129,7 +129,8 @@ backend:
 |---|---|---|
 | `externalDatabase.host` | PostgreSQL host | `""` |
 | `externalDatabase.existingSecret` | Secret containing DB password | `""` |
-| `backend.djangoQ.enabled` | Run the django_tasks worker (`manage.py db_worker`) sidecar | `true` |
+| `backend.djangoQ.enabled` | Run the worker sidecar for the `default` queue (`manage.py db_worker`) | `true` |
+| `backend.datasetWorker.enabled` | Run the worker sidecar for the `datasets` queue (dataset builds and Hugging Face uploads). Without it those jobs stay queued | `true` |
 | `backend.migrate.enabled` | Run migrations on install/upgrade | `true` |
 | `backend.knativeReconcile.enabled` | Enable periodic Knative reconciliation | `false` |
 | `backend.knativeReconcile.schedule` | Reconciliation schedule | `*/15 * * * *` |

@@ -5,6 +5,9 @@ Components:
 {{- if .Values.backend.djangoQ.enabled }}
   - Worker:      django_tasks db_worker, running as sidecar in backend pod
 {{- end }}
+{{- if .Values.backend.datasetWorker.enabled }}
+  - Datasets:    db_worker sidecar for the datasets queue (dataset builds, Hugging Face uploads)
+{{- end }}
 {{- if eq (.Values.frontend.mode | default "bundleWithBackend") "bundleWithBackend" }}
   - Frontend:    bundled - the API pod serves the SPA at `/` (Django + WhiteNoise)
 {{- else }}

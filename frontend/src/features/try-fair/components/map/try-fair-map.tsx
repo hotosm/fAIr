@@ -95,7 +95,7 @@ type TryFairMapProps = {
   hasImagery?: boolean;
   /** Shown over the map while nothing is chosen. */
   notice?: string;
-  /** Shown under the legend on wide screens. */
+  /** Shown under the legend: beside the map controls on wide screens, above the settings sheet on phones. */
   belowLegend?: ReactNode;
 };
 
@@ -138,7 +138,8 @@ export const TryFairMap = ({
   // spinner over the map instead of a blank canvas when imagery changes.
   const [imageryLoading, setImageryLoading] = useState(false);
   const gridBBoxRef = useRef<BBOX | null>(null);
-  const fitPendingRef = useRef(false);
+  // A centre known at mount (a link's `area` or a restored project) is set before the first grid, so that grid fits the map to it.
+  const fitPendingRef = useRef(Boolean(imageryCenter));
 
   const handleFitToGrid = useCallback(() => {
     if (!canFitToBounds) return;
@@ -405,16 +406,15 @@ export const TryFairMap = ({
           </div>
         </div>
       )}
-      {(comparisonLegend || legendShown) &&
-        isSmallViewport &&
-        hasPredictions && (
-          // Under the Mode/Menu chips and the swipe labels; the cap keeps it above the Results card over the 20dvh sheet.
-          <div
-            className={`absolute left-3 z-10 max-h-[calc(80dvh-20.5rem)] overflow-y-auto ${comparison?.result.imageUri || preImageryUrl ? "top-24" : "top-14"}`}
-          >
-            {comparisonLegend ?? legend}
-          </div>
-        )}
+      {isSmallViewport && (
+        // Above the map credits over the collapsed settings sheet (20% of the screen); the expanded sheet slides over it.
+        <div className="fixed inset-x-3 bottom-[calc(20dvh+44px)] z-[12] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
+          {comparisonLegend && hasPredictions
+            ? comparisonLegend
+            : legendShown && hasPredictions && legend}
+          {belowLegend}
+        </div>
+      )}
     </div>
   );
 };

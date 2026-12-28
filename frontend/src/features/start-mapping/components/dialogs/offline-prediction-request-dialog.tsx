@@ -168,7 +168,7 @@ export const OfflinePredictionRequestDialog = ({
           </div>
           <div>
             <FormLabel
-              label={"Advanced Settings"}
+              label={"Advanced settings"}
               withTooltip
               toolTipContent={
                 "You can select the advanced settings for your prediction request. These settings will be applied to your predictions."

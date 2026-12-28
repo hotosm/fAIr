@@ -259,6 +259,26 @@ def _results(tallies: list[dict], needed: int) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(rows, columns=columns, geometry="geometry", crs="EPSG:4326")
 
 
+def summarize(project: ValidationProject) -> dict[str, int]:
+    """Count the project's tiles, those with enough answers, and those most people accepted."""
+    tile_ids = _tile_ids(project.pk)
+    config: dict[str, bool] = project.config  # type: ignore[assignment]
+    if config.get("labelled_tiles_only"):
+        bits = UPath(StoragePaths.validation_file_uri(project.pk, "labelled.bin")).read_bytes()
+        packed = np.frombuffer(bits, dtype=np.uint8)
+        labelled = np.unpackbits(packed, count=len(tile_ids), bitorder="little")
+        tile_ids = tile_ids[labelled.astype(bool)]
+    tiles = set(tile_ids.tolist())
+    needed = int(project.answers_needed)
+    answered = [
+        row
+        for row in _tallies(project)
+        if row["tile_id"] in tiles and row["yes"] + row["no"] >= needed
+    ]
+    accepted = sum(_verdict(row["yes"], row["no"], needed) is True for row in answered)
+    return {"tiles": len(tiles), "checked": len(answered), "accepted": accepted}
+
+
 @task()
 def refresh_project(*, project_id: int) -> None:
     project = ValidationProject.objects.filter(id=project_id).first()

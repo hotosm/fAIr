@@ -104,6 +104,7 @@ export type BaseModelStacItem = {
     "fair:labeled_chip_count"?: number;
     "fair:training_started_at"?: string;
     "fair:training_duration_seconds"?: number;
+    version?: string;
     keywords: string[];
     providers: Array<{
       name: string;

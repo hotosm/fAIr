@@ -1,4 +1,4 @@
-import { TMS_LAYER_ID, TMS_SOURCE_ID } from "@/config";
+import { HOT_BASEMAP_SOURCE_ID, TMS_LAYER_ID, TMS_SOURCE_ID } from "@/config";
 import { TileServiceType } from "@/enums";
 import { getTMSTileJSON } from "@/features/model-creation/api/get-tms-tilejson";
 import { MapInstance, TileJSON } from "@/types";
@@ -213,7 +213,10 @@ export const useTileServiceLayer = ({
         const firstOverlayId = map
           .getStyle()
           .layers.find(
-            (layer) => layer.type !== "raster" && layer.type !== "background",
+            (layer) =>
+              layer.type !== "raster" &&
+              layer.type !== "background" &&
+              !("source" in layer && layer.source === HOT_BASEMAP_SOURCE_ID),
           )?.id;
         map.addLayer(
           {

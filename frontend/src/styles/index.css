@@ -489,6 +489,29 @@ sl-tooltip.tooltip-off-screen-edges::part(body) {
   }
 }
 
+/* MapLibre sets its own font on the map, which overlays such as the legend would inherit. */
+.maplibregl-map {
+  font-family: inherit;
+}
+
+/* Edge shadows that show only while more of a list is scrolled out of view. */
+.scroll-shadows {
+  background:
+    linear-gradient(white 30%, rgb(255 255 255 / 0)) center top,
+    linear-gradient(rgb(255 255 255 / 0), white 70%) center bottom,
+    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.14), transparent)
+      center top,
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.14), transparent)
+      center bottom;
+  background-repeat: no-repeat;
+  background-size:
+    100% 24px,
+    100% 24px,
+    100% 10px,
+    100% 10px;
+  background-attachment: local, local, scroll, scroll;
+}
+
 .maplibregl-map .maplibregl-ctrl-bottom-left,
 .maplibregl-map .maplibregl-ctrl-bottom-right {
   bottom: var(--map-bottom-inset, 0);

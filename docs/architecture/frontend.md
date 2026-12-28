@@ -11,8 +11,8 @@ The frontend is a React 19 single-page app built with Vite and TypeScript, manag
 
 The app is organized by feature, not by technical layer.
 
-- `app/` holds `providers/` and `routes/`. Routes include the landing page, try-fair, start-mapping, ai-predictions, datasets, models, and profile.
-- `features/` contains one self-contained slice per feature (for example `try-fair`, `model-creation`, `ai-predictions`, `datasets`, `mapswipe`, `user-profile`), each with its own `api/`, `components/`, and `hooks/`.
+- `app/` holds `providers/` and `routes/`. Routes include the landing page, try-fair, start-mapping, datasets, models, and profile.
+- `features/` contains one self-contained slice per feature (for example `try-fair`, `model-creation`, `dataset-catalog`, `datasets`, `mapswipe`, `user-profile`), each with its own `api/`, `components/`, and `hooks/`.
 - `services/` holds the API client, routes, auth, and query configuration.
 - `components/`, `config/`, `constants/`, `hooks/`, `store/`, `styles/`, `types/`, and `utils/` hold shared code.
 
@@ -22,4 +22,4 @@ The try-fair model picker builds its "feature to map" list from the backend `Cat
 
 ## Recent runs
 
-Start Mapping keeps each mapping project's successful predictions, with their model, imagery, parameters and map bounds, and restores one without running inference again. These are listed under **Recent runs**. Signed-in users' runs save through the user-state API; anonymous runs last for the page session. A failed save keeps the runs in memory while the page stays open.
+Start Mapping keeps each mapping project's successful predictions, with their model, imagery, parameters and map bounds, and restores one without running inference again. These are listed under **Recent runs**. Signed-in users' runs save through the user-state API; anonymous runs last for the page session. A saved project, which the profile overview's mapping history also lists, expires `USER_STATE_RETENTION_DAYS` (30 by default) after its last save, and the backend deletes expired projects whenever any user saves a new one. A failed save keeps the runs in memory while the page stays open.

@@ -15,6 +15,7 @@ from zenml import pipeline, step
 
 from shared.chips import (
     DOWNLOAD_STEP,
+    blank_chips,
     chip_files,
     chips_every_input_has,
     require_tile_size,
@@ -38,7 +39,7 @@ def stage_input_tiles(
     geometry: dict,
     prefixes: dict[str, str],
 ) -> dict[str, str]:
-    """Download each input's tiles and stage the tiles every input has under its prefix."""
+    """Download each input's tiles and stage the tiles that no input has blank or missing."""
     tile_count = whole_tile_count(geometry, zoom)
     with tempfile.TemporaryDirectory(prefix="fair-predict-") as tmp:
         downloads = {
@@ -48,6 +49,8 @@ def stage_input_tiles(
             for name, url in imagery.items()
         }
         shared = chips_every_input_has(downloads, "The map request")
+        for name, files in downloads.items():
+            shared -= blank_chips(files, shared, f"The map request, input {name}")
         if not shared:
             raise RuntimeError(
                 f"Map request: no tile has imagery for every input {sorted(imagery)}"

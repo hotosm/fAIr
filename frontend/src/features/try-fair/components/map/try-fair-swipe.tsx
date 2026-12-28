@@ -1,11 +1,13 @@
 import { Map } from "maplibre-gl";
 import {
+  ComponentProps,
   KeyboardEvent,
   PointerEvent,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { TMS_LAYER_ID } from "@/config";
 import { TileServiceType } from "@/enums";
 import { TryFairMapOutputType } from "@/enums/try-fair";
 import {
@@ -47,6 +49,7 @@ type TryFairSwipeProps = {
   /** Marks on `predictions`, drawn on this side too. */
   feedback?: FeatureFeedbackState | null;
   canMark?: boolean;
+  tiles?: ComponentProps<typeof TryFairPredictionsLayer>["tiles"];
 };
 
 // OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
@@ -54,7 +57,10 @@ const rasterSource = (imageryUrl: string) => {
   if (OPENAERIALMAP_TILESERVER_URL_REGEX_PATTERN.test(imageryUrl)) {
     return { url: extractTileJSONURL(imageryUrl) };
   }
-  if (getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON) {
+  if (
+    imageryUrl.startsWith("pmtiles://") ||
+    getTileServerTypeFromURL(imageryUrl) === TileServiceType.TILEJSON
+  ) {
     return { url: imageryUrl };
   }
   return { tiles: [imageryUrl] };
@@ -80,6 +86,7 @@ export const TryFairSwipe = ({
   labelInset = SWIPE_LABEL_INSET.phone,
   feedback,
   canMark = false,
+  tiles,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -125,6 +132,29 @@ export const TryFairSwipe = ({
       createdMap.remove();
     };
   }, [map, preImageryUrl]);
+
+  // The Layers control only reaches the main map, so the before side copies its visibility: imagery onto "pre", predictions by layer id.
+  useEffect(() => {
+    if (!map || !preMap) return;
+    const mirror = () => {
+      for (const { id } of preMap.getStyle().layers) {
+        const sourceId = id === "pre" ? TMS_LAYER_ID : id;
+        if (!map.getLayer(sourceId)) continue;
+        preMap.setLayoutProperty(
+          id,
+          "visibility",
+          map.getLayoutProperty(sourceId, "visibility") ?? "visible",
+        );
+      }
+    };
+    mirror();
+    map.on("styledata", mirror);
+    preMap.on("styledata", mirror);
+    return () => {
+      map.off("styledata", mirror);
+      preMap.off("styledata", mirror);
+    };
+  }, [map, preMap]);
 
   // The handle stops where the left label starts, so the side panel never covers it.
   const [minimumPercent, setMinimumPercent] = useState(MIN_DIVIDER_PERCENT);
@@ -193,6 +223,7 @@ export const TryFairSwipe = ({
         predictionGridZoom={predictionGridZoom}
         outputType={outputType}
         classStyle={classStyle}
+        tiles={tiles}
       />
       {feedback && (
         <FeatureFeedbackOverlay
@@ -228,7 +259,7 @@ export const TryFairSwipe = ({
       >
         <div className="mx-auto h-full w-0.5 bg-white/90 shadow" />
       </div>
-      {/* The line stays under the legend; only the handle draws over it. */}
+      {/* The line stays under the legend; only the handle draws over it, higher on phones so the open legend leaves it clear. */}
       <button
         type="button"
         role="slider"
@@ -240,7 +271,7 @@ export const TryFairSwipe = ({
         onPointerMove={handlePointerMove}
         onKeyDown={handleKeyDown}
         style={{ left: `${shownPercent}%`, touchAction: "none" }}
-        className="absolute top-1/2 z-[11] flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="absolute top-1/3 md:top-1/2 z-[11] flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border border-gray-border bg-white text-dark shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span className="text-xs">&#8660;</span>
       </button>

@@ -21,8 +21,10 @@ afterEach(cleanup);
 describe("MobileResultsPanel", () => {
   // Provide Feedback is commented out in ResultsSummary for now; when it's
   // restored, these tests should click it again.
-  it("opens as the full card, without Provide Feedback for now", () => {
+  it("starts folded into a Results button, and opens without Provide Feedback for now", () => {
     renderPanel();
+    expect(screen.queryByText("352 features detected")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Results/ }));
     expect(screen.getByText("352 features detected")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Provide Feedback/ }),
@@ -31,6 +33,7 @@ describe("MobileResultsPanel", () => {
 
   it("collapses into a Results button and opens again", () => {
     renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: /Results/ }));
     fireEvent.click(screen.getByRole("button", { name: "Hide results" }));
     expect(screen.queryByText("352 features detected")).not.toBeInTheDocument();
 
@@ -46,6 +49,7 @@ describe("MobileResultsPanel", () => {
     const { rerender } = render(
       <MobileResultsPanel {...props} forceCollapsed={false} />,
     );
+    fireEvent.click(screen.getByRole("button", { name: /Results/ }));
     expect(screen.getByText("352 features detected")).toBeInTheDocument();
 
     rerender(<MobileResultsPanel {...props} forceCollapsed />);

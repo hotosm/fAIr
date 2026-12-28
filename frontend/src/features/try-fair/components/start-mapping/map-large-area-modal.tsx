@@ -1,8 +1,5 @@
 import { AreaFromFile } from "@/features/try-fair/utils/aoi-file";
-import {
-  MAP_LARGE_AREA_MAX_SIZE_SQKM,
-  MAP_LARGE_AREA_MAX_SIZE_SQM,
-} from "@/config";
+import { MAP_LARGE_AREA_MAX_TILES } from "@/config";
 import { MapComponent } from "@/components/map";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,7 +20,7 @@ import {
   useMapLargeArea,
 } from "@/features/try-fair/hooks/use-map-large-area";
 import { BBOX, Feature, IconProps } from "@/types";
-import { calculateGeoJSONArea, cn, formatAreaInAppropriateUnit } from "@/utils";
+import { cn, formatAreaInAppropriateUnit } from "@/utils";
 import { ToolTip } from "@/components/ui/tooltip";
 import "./map-large-area-modal.css";
 import { RadioDot } from "@/features/try-fair/components/model-picker/model-picker-badges";
@@ -126,7 +123,7 @@ const AOIDropdown = ({
                     {disabled && (
                       <span className="pl-6 text-xs text-grey">
                         {hasImageryExtent
-                          ? `Larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit`
+                          ? `Over the ${MAP_LARGE_AREA_MAX_TILES.toLocaleString()}-tile limit`
                           : "Imagery extent unknown"}
                       </span>
                     )}
@@ -187,6 +184,9 @@ const MapLargeAreaContent = ({
     isWholeAreaDisabled,
     hasImageryExtent,
     frameImagery,
+    zoom,
+    selectedTileCount,
+    selectedSquareMeters,
   } = useMapLargeArea({
     isOpened,
     initialArea,
@@ -198,6 +198,7 @@ const MapLargeAreaContent = ({
     closeDialog,
   });
   const { isSmallViewport } = useScreenSize();
+  const isOverTileLimit = (selectedTileCount ?? 0) > MAP_LARGE_AREA_MAX_TILES;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -261,7 +262,7 @@ const MapLargeAreaContent = ({
                 key={value}
                 content={
                   hasImageryExtent
-                    ? `The imagery is larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit. Draw or upload a smaller area.`
+                    ? `The imagery covers more than ${MAP_LARGE_AREA_MAX_TILES.toLocaleString()} tiles at zoom ${zoom}. Draw or upload a smaller area, or lower the resolution.`
                     : "This imagery doesn't say where it covers. Draw or upload the area."
                 }
               >
@@ -321,7 +322,7 @@ const MapLargeAreaContent = ({
 
         {/* Selected AOI Status Floating Badge (Top Right) */}
         {selectedAOI && (
-          <div className="absolute top-4 right-4 max-w-[calc(100%-5rem)] z-20 bg-white/95  border border-border-gray rounded-full px-3.5 py-1.5 shadow-sm flex items-center gap-2 text-xs  text-grey">
+          <div className="absolute top-4 right-4 max-w-[calc(100%-5rem)] z-20 bg-white/95  border border-border-gray rounded-full max-md:rounded-2xl px-3.5 py-1.5 shadow-sm flex items-center gap-2 text-xs  text-grey">
             {activeTab === "whole" ? (
               <PictureIcon className="w-4 h-4 shrink-0 text-dark" />
             ) : activeTab === "draw" ? (
@@ -329,19 +330,29 @@ const MapLargeAreaContent = ({
             ) : (
               <UploadIcon className="w-4 h-4 shrink-0 text-dark" />
             )}
-            <span
-              className="min-w-0 truncate"
-              title={uploadedFileName || undefined}
-            >
-              {activeTab === "upload"
-                ? uploadedFileName || "Uploaded area"
-                : activeTab === "draw"
-                  ? "Drawn area"
-                  : "Whole imagery"}
-            </span>
-            <span className="shrink-0 whitespace-nowrap">
-              {formatAreaInAppropriateUnit(calculateGeoJSONArea(selectedAOI))}{" "}
-              of {formatAreaInAppropriateUnit(MAP_LARGE_AREA_MAX_SIZE_SQM)}
+            <span className="flex min-w-0 flex-col md:flex-row md:gap-2">
+              <span
+                className="min-w-0 truncate"
+                title={uploadedFileName || undefined}
+              >
+                {activeTab === "upload"
+                  ? uploadedFileName || "Uploaded area"
+                  : activeTab === "draw"
+                    ? "Drawn area"
+                    : "Whole imagery"}
+              </span>
+              <span className="md:shrink-0 md:whitespace-nowrap">
+                {formatAreaInAppropriateUnit(selectedSquareMeters)},{" "}
+                <span
+                  className={cn(
+                    isOverTileLimit && "font-semibold text-primary",
+                  )}
+                >
+                  {selectedTileCount?.toLocaleString()}
+                </span>{" "}
+                of {MAP_LARGE_AREA_MAX_TILES.toLocaleString()} tiles at zoom{" "}
+                {zoom}
+              </span>
             </span>
             {activeTab !== "whole" && (
               <ToolTip
@@ -425,7 +436,10 @@ const MapLargeAreaContent = ({
             fontSize="13px"
             size="medium"
             disabled={
-              !selectedAOI || !description.trim() || isSubmittingMapLargeArea
+              !selectedAOI ||
+              !description.trim() ||
+              isSubmittingMapLargeArea ||
+              isOverTileLimit
             }
             spinner={isSubmittingMapLargeArea}
             onClick={handleSubmit}

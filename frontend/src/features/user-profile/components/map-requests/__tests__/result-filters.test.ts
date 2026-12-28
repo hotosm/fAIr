@@ -1,6 +1,10 @@
+import { featureFilter } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import {
   applyResultFilter,
+  NO_RESULT_FILTER,
+  type ResultFilter,
+  resultFilterExpression,
   resultFilterOptions,
 } from "@/features/user-profile/components/map-requests/result-filters";
 import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -46,18 +50,10 @@ const ids = (fc: GeoJSON.FeatureCollection) =>
   fc.features.map((feature) => feature.properties?.id);
 
 describe("resultFilterOptions", () => {
-  it("offers a minimum for each 0 to 1 variable and toggles for declared values", () => {
+  it("offers a minimum for each 0 to 1 variable and toggles for declared values other than the class", () => {
     expect(resultFilterOptions(STYLE)).toEqual({
       thresholds: [{ name: "confidence", label: "confidence" }],
       choices: [
-        {
-          name: "damage_class",
-          label: "class",
-          options: [
-            { value: 0, label: "No damage" },
-            { value: 3, label: "Destroyed" },
-          ],
-        },
         {
           name: "in_group",
           label: "in group",
@@ -143,5 +139,49 @@ describe("applyResultFilter", () => {
       hidden: { damage_class: [0] },
     });
     expect(ids(shown)).toEqual(["high", "missing"]);
+  });
+});
+
+describe("resultFilterExpression", () => {
+  const shownBy = (filter: ResultFilter) => {
+    const { filter: test } = featureFilter(
+      resultFilterExpression(filter) ?? undefined,
+      "layers[0].filter",
+    );
+    return (properties: Record<string, unknown>) =>
+      test({ zoom: 14 }, { type: 3, properties, geometry: [] });
+  };
+
+  it("is null when the filter hides nothing", () => {
+    expect(resultFilterExpression(NO_RESULT_FILTER)).toBeNull();
+  });
+
+  it.each([
+    [{}, true],
+    [{ confidence: null }, true],
+    [{ confidence: "" }, true],
+    [{ confidence: "abc" }, true],
+    [{ confidence: "0.45" }, false],
+    [{ confidence: 0.45 }, false],
+    [{ confidence: 0.5 }, true],
+    [{ confidence: 0.95 }, true],
+  ])("with a 0.5 minimum confidence, shows %j: %s", (properties, shown) => {
+    const isShown = shownBy({ minimums: { confidence: 0.5 }, hidden: {} });
+    expect(isShown(properties)).toBe(shown);
+  });
+
+  it.each([
+    [{ class: 1 }, false],
+    [{ class: "1" }, false],
+    [{ class: 2 }, true],
+    [{}, true],
+    [{ flag: true }, false],
+    [{ flag: false }, true],
+  ])("hiding class 1 and flag true, shows %j: %s", (properties, shown) => {
+    const isShown = shownBy({
+      minimums: {},
+      hidden: { class: [1], flag: [true] },
+    });
+    expect(isShown(properties)).toBe(shown);
   });
 });

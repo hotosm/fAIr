@@ -26,7 +26,7 @@ export const MobileResultsPanel = ({
   forceCollapsed = false,
   ...summaryProps
 }: MobileResultsPanelProps) => {
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     if (forceCollapsed) setIsOpen(false);

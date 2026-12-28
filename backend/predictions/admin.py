@@ -14,12 +14,21 @@ class PredictionAdmin(admin.ModelAdmin):
         "zenml_run_id",
         "local_model_stac_id",
         "status",
+        "visibility",
+        "is_pinned",
         "user",
         "submitted_at",
     ]
-    list_filter = ["status", "submitted_at"]
+    list_filter = ["status", "visibility", "is_pinned", "submitted_at"]
     search_fields = ["zenml_run_id", "local_model_stac_id", "description", "user__username"]
-    readonly_fields = ["zenml_run_id", "local_model_stac_id", "submitted_at", "last_polled_at"]
+    readonly_fields = [
+        "zenml_run_id",
+        "local_model_stac_id",
+        "submitted_at",
+        "last_polled_at",
+        "visibility",
+        "is_pinned",
+    ]
     date_hierarchy = "submitted_at"
     list_per_page = 50
     autocomplete_fields = ["user"]

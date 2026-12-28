@@ -352,7 +352,15 @@ export const TrainingAreaMap = ({
             >
               OpenStreetMap
             </a>{" "}
-            contributors
+            contributors, style{" "}
+            <a
+              href="https://www.hotosm.org"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              HOT
+            </a>
           </span>
           {splitAreas && (
             <p className="basis-full">

@@ -146,7 +146,7 @@ export const AdvancedSettingsPanel = ({
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-dark">Advanced Settings</h2>
+          <h2 className="text-sm font-medium text-dark">Advanced settings</h2>
           <button
             type="button"
             onClick={closePanel}
@@ -344,7 +344,7 @@ export const AdvancedSettingsPanel = ({
           </label>
         </div>
 
-        <div className="-mx-4 flex items-center justify-between border-t border-gray-border px-4 pt-3">
+        <div className="flex items-center justify-between pt-3">
           {/* <div className="flex items-center gap-2">
             <button
               type="button"

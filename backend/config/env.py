@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     aws_access_key_id: SecretStr | None = None
     aws_secret_access_key: SecretStr | None = None
     aws_endpoint_url: AnyHttpUrl | None = None
-    presigned_url_expiry: int = 900
+    presigned_url_expiry: int = 21600
 
     # Hugging Face Hub, where admins can publish built datasets
     hf_token: SecretStr | None = None
@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     training_rate_limit: str = "10/h"
     prediction_rate_limit: str = "50/h"
     model_run_rate_limit: str = "600/h"
+    file_rate_limit: str = "6000/h"
     validation_answer_rate_limit: str = "1200/h"
     validation_answer_network_rate_limit: str = "12000/h"
     validation_read_network_rate_limit: str = "6000/h"
@@ -135,6 +136,7 @@ class Settings(BaseSettings):
     default_pagination_size: int = 50
     session_cookie_age: int = 3600
     user_state_max_bytes: PositiveInt = 2 * 1024 * 1024
+    user_state_retention_days: PositiveInt = 30
 
     # Sentry (off by default; set enable_sentry=true with a sentry_dsn to turn on)
     enable_sentry: bool = False
@@ -144,7 +146,7 @@ class Settings(BaseSettings):
     health_probe_timeout: float = 2.0
     prediction_sync_interval: int = 15
     delete_prediction_input_tiles: bool = True
-    map_request_max_area_sqkm: PositiveInt = 5000
+    map_request_max_tiles: PositiveInt = 50_000
     training_sync_interval: int = 30
     stac_cache_ttl: int = 300
     stac_bulk_fetch_workers: int = 16

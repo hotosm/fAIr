@@ -72,8 +72,10 @@ Each page is opened from the menu, at 1440 px and at 390 px width.
 | Feedback | Clicking a feature opens one popup. Thumbs up turns green and thumbs down turns red, Results counts follow, marks return after leaving and coming back, tapping the active thumb removes the mark. |
 | Request larger area | A request from the whole imagery, one from a drawn area and one from an uploaded GeoJSON each appear under Map Requests and reach Completed. |
 | Map request result | Legend (hidden at phone width), hover card and download work |
+| Datasets | The Training and Predictions tabs list public entries and the tester's own. The feature filter, search, sort and **Show map** work. A detail page shows its map, license, validation, class shares and citation, and each download saves. A dataset with before and after imagery has a slider between the two. Selecting a hashtag lists what carries it. |
+| Publish a prediction | **Publish prediction** on a map request result, with a license and a note, lists it under Datasets, on the Predictions tab. **Unpublish** removes it, and STAC returns 404 for `collections/predictions/items/prediction-<id>`. |
 | Profile | The overview shows recent activity, mapping history and map requests. AI Models and Datasets show "Coming soon". Settings save. |
-| Hidden pages | `/ai-models`, `/datasets`, `/ai-predictions`, `/resources` and their sub-pages open the 404 page |
+| Hidden pages | `/ai-models`, `/resources` and their sub-pages open the 404 page |
 
 ## End-to-end flow
 

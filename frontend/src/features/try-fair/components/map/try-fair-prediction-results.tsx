@@ -16,7 +16,7 @@ import {
   PredictionClassStyle,
 } from "@/features/try-fair/utils/prediction-classes";
 
-const SOURCE_ID = "try-fair-predictions";
+export const SOURCE_ID = "try-fair-predictions";
 const FILL_LAYER = "try-fair-predictions-fill";
 const CASING_LAYER = "try-fair-predictions-casing";
 const OUTLINE_LAYER = "try-fair-predictions-outline";
@@ -25,7 +25,25 @@ const CLUSTER_LAYER = "try-fair-predictions-cluster";
 const CLUSTER_COUNT_LAYER = "try-fair-predictions-cluster-count";
 const CHOROPLETH_FILL_LAYER = "try-fair-predictions-choropleth-fill";
 const CHOROPLETH_OUTLINE_LAYER = "try-fair-predictions-choropleth-outline";
-const POINT_SOURCE_ID = `${SOURCE_ID}-points`;
+export const POINT_SOURCE_ID = `${SOURCE_ID}-points`;
+/** Tippecanoe names the layer after the GeoJSON file it reads, predictions.geojson. */
+const TILE_LAYER = "predictions";
+const GEOMETRY_FILTERS: Record<string, ExpressionSpecification | null> = {
+  // MapLibre fills LineStrings as if closed, so road predictions need the filter.
+  [FILL_LAYER]: ["==", ["geometry-type"], "Polygon"],
+  [CASING_LAYER]: null,
+  [OUTLINE_LAYER]: null,
+  [CIRCLE_LAYER]: ["==", ["geometry-type"], "Point"],
+};
+
+const tileLayerFilter = (
+  layerId: string,
+  resultFilter: ExpressionSpecification | null,
+): ExpressionSpecification | undefined => {
+  const geometry = GEOMETRY_FILTERS[layerId];
+  if (geometry && resultFilter) return ["all", geometry, resultFilter];
+  return geometry ?? resultFilter ?? undefined;
+};
 
 export const ALL_LAYER_IDS = [
   FILL_LAYER,
@@ -58,6 +76,8 @@ type Props = {
   /** When set and `colored`, features are coloured by their predicted class. */
   classStyle?: PredictionClassStyle | null;
   isFeedbackOpen?: boolean;
+  /** Draws the result from its PMTiles instead of `predictions`, with the result filters applied. */
+  tiles?: { url: string; filter: ExpressionSpecification | null } | null;
 };
 
 type HoverTooltip = {
@@ -75,7 +95,13 @@ export const TryFairPredictionsLayer = ({
   onChoroplethBucketsChange,
   classStyle,
   isFeedbackOpen = false,
+  tiles = null,
 }: Props) => {
+  const tilesUrl = tiles?.url;
+  const tileFilter = tiles?.filter ?? null;
+  // Read when the layers are added; later changes only update their filters.
+  const tileFilterRef = useRef(tileFilter);
+  tileFilterRef.current = tileFilter;
   const { mappingMode } = useTryFairParams();
   const { isAuthenticated } = useAuth();
   const showHoverDetails = useShowHoverDetails();
@@ -113,7 +139,7 @@ export const TryFairPredictionsLayer = ({
   useEffect(() => {
     if (!map || !map.getStyle()) return;
     removeLayers(map);
-    if (!predictions || !predictions.features.length) return;
+    if (!tilesUrl && !predictions?.features.length) return;
 
     // Colour features by their predicted class when a coloured class style is
     // provided; otherwise fall back to the default single colour.
@@ -125,26 +151,35 @@ export const TryFairPredictionsLayer = ({
       : "#A147D8";
 
     // ── Polygon ──────────────────────────────────────────────────────────────
-    if (outputType === TryFairMapOutputType.POLYGON) {
-      // generateId gives each rendered feature its index in `predictions`, so
-      // feature-level feedback can map a click back to the source feature.
-      map.addSource(SOURCE_ID, {
-        type: "geojson",
-        data: predictions,
-        generateId: true,
-      });
+    if (tilesUrl || outputType === TryFairMapOutputType.POLYGON) {
+      map.addSource(
+        SOURCE_ID,
+        tilesUrl
+          ? { type: "vector", url: `pmtiles://${tilesUrl}` }
+          : // generateId gives each rendered feature its index in `predictions`, so
+            // feature-level feedback can map a click back to the source feature.
+            { type: "geojson", data: predictions!, generateId: true },
+      );
+      const layer = (id: string) => {
+        const filter = tileLayerFilter(
+          id,
+          tilesUrl ? tileFilterRef.current : null,
+        );
+        return {
+          id,
+          source: SOURCE_ID,
+          ...(tilesUrl && { "source-layer": TILE_LAYER }),
+          ...(filter && { filter }),
+        };
+      };
       map.addLayer({
-        id: FILL_LAYER,
+        ...layer(FILL_LAYER),
         type: "fill",
-        source: SOURCE_ID,
-        // MapLibre fills LineStrings as if closed, so road predictions need the filter.
-        filter: ["==", ["geometry-type"], "Polygon"],
         paint: { "fill-color": polygonColor, "fill-opacity": 0.3 },
       });
       map.addLayer({
-        id: CASING_LAYER,
+        ...layer(CASING_LAYER),
         type: "line",
-        source: SOURCE_ID,
         paint: {
           "line-color": "#ffffff",
           "line-width": 3,
@@ -152,16 +187,13 @@ export const TryFairPredictionsLayer = ({
         },
       });
       map.addLayer({
-        id: OUTLINE_LAYER,
+        ...layer(OUTLINE_LAYER),
         type: "line",
-        source: SOURCE_ID,
         paint: { "line-color": polygonColor, "line-width": 1.5 },
       });
       map.addLayer({
-        id: CIRCLE_LAYER,
+        ...layer(CIRCLE_LAYER),
         type: "circle",
-        source: SOURCE_ID,
-        filter: ["==", ["geometry-type"], "Point"],
         paint: {
           "circle-radius": 4,
           "circle-color": circleColor,
@@ -175,7 +207,7 @@ export const TryFairPredictionsLayer = ({
       if (!map.getSource(POINT_SOURCE_ID)) {
         map.addSource(POINT_SOURCE_ID, {
           type: "geojson",
-          data: toPointCollection(predictions),
+          data: toPointCollection(predictions!),
         });
       }
       map.addLayer({
@@ -240,7 +272,15 @@ export const TryFairPredictionsLayer = ({
     choropleth,
     buckets,
     classStyle,
+    tilesUrl,
   ]);
+
+  useEffect(() => {
+    if (!map || !tilesUrl || !map.getStyle()) return;
+    for (const id of Object.keys(GEOMETRY_FILTERS)) {
+      if (map.getLayer(id)) map.setFilter(id, tileLayerFilter(id, tileFilter));
+    }
+  }, [map, tilesUrl, tileFilter]);
 
   // ── Choropleth hover interactions ──────────────────────────────────────────
   useEffect(() => {

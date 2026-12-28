@@ -146,7 +146,7 @@ def _build_payload(aoi: AOI) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "labels_url": "https://example.org/labels.geojson",
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
     }
 
 
@@ -306,7 +306,7 @@ def _materialize(dataset: Dataset, **sources) -> object:
         built, _ = _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=sources.get("geometry_types", ["polygon"]),
             osm_tags=sources.get("osm_tags"),
             labels_url=sources.get("labels_url"),
             labels_file_uri=sources.get("labels_file_uri"),
@@ -402,6 +402,34 @@ def test_materialize_keeps_each_features_own_class_property(
 @patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
+def test_materialize_keeps_points_and_polygons_in_one_dataset(
+    mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
+):
+    tree = {"type": "Feature", "properties": {"class": "tree"}}
+    tree["geometry"] = {"type": "Point", "coordinates": [85.503, 27.603]}
+    mock_fetch.side_effect = _serves(
+        {
+            "type": "FeatureCollection",
+            "features": [tree, _feature(_square(85.502, 27.602), {"class": "tree_group"})],
+        }
+    )
+    labels_file = mock_upath.return_value.__truediv__.return_value
+
+    built = _materialize(
+        _dataset_with_aoi(user, aoi),
+        labels_url="https://example.org/labels.geojson",
+        geometry_types=["point", "polygon"],
+    )
+
+    written = json.loads(labels_file.write_text.call_args.args[0])
+    assert sorted(f["geometry"]["type"] for f in written["features"]) == ["Point", "Polygon"]
+    assert built.geometry_types == ["polygon", "point"]
+
+
+@patch("datasets.tasks.upload_chips")
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
+@patch("datasets.tasks.UPath")
+@patch("datasets.tasks.download_labels")
 def test_materialize_rejects_labels_without_the_class_property(
     mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
 ):
@@ -455,7 +483,7 @@ def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
     }
     road = {"osm_id": 2, "osm_type": "way", "tags": {"highway": "residential"}}
 
-    def osm(engine, tags, geometry_type, area, target, **kwargs):
+    def osm(engine, tags, geometry_types, area, target, **kwargs):
         features = [
             _feature(_square(85.502, 27.602), building),
             _feature(_square(85.504, 27.604), road),
@@ -468,8 +496,8 @@ def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
 
     built = _materialize(_dataset_with_aoi(user, aoi), osm_tags={"building": ["*"]})
 
-    engine, tags, geometry_type, area = mock_osm.call_args.args[:4]
-    assert (engine, tags, geometry_type) == ("raw-data", {"building": ["*"]}, "polygon")
+    engine, tags, geometry_types, area = mock_osm.call_args.args[:4]
+    assert (engine, tags, geometry_types) == ("raw-data", {"building": ["*"]}, ["polygon"])
     west, south, east, north = shape(area).bounds
     tile_width = 360 / 2**19
     assert west <= 85.5 and east >= 85.51 and south <= 27.6 and north >= 27.61
@@ -564,7 +592,7 @@ def test_a_failed_build_removes_the_uploaded_labels_file(mock_materialize, mock_
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             labels_file_uri=uri,
         )
 
@@ -620,7 +648,7 @@ def test_a_build_of_a_missing_dataset_still_removes_the_uploaded_labels_file(moc
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             labels_file_uri=uri,
         )
 
@@ -717,7 +745,7 @@ def test_materialize_hands_the_downloaded_chips_and_label_properties_to_the_bund
         _, bundle = _materialize_dataset_assets(
             _dataset_with_aoi(user, aoi),
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags=None,
             labels_url="https://example.org/labels.geojson",
             labels_file_uri=None,

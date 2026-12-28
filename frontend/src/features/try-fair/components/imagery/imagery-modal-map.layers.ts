@@ -27,6 +27,7 @@ import {
 } from "pmtiles";
 import { BBOX } from "@/types";
 import {
+  HOT_BASEMAP_STYLE,
   HOT_IMAGERY_DENSITY_PMTILES_URL,
   HOT_IMAGERY_DENSITY_SOURCE_LAYER,
   MAX_ZOOM_LEVEL,
@@ -152,21 +153,17 @@ const registerPmtilesProtocol = () => {
   pmtilesProtocolRegistered = true;
 };
 
-/** OpenFreeMap Positron — a clean, light vector basemap (replaces CARTO raster). */
-const POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
-
-/** Create the shared modal map (OpenFreeMap Positron basemap, world view). */
+/** Create the shared modal map (HOT basemap, world view). */
 export const createImageryMap = (container: HTMLDivElement): MapLibreMap => {
   registerPmtilesProtocol();
   return new MapLibreMap({
     container,
-    style: POSITRON_STYLE_URL,
+    style: HOT_BASEMAP_STYLE,
     center: [0, 20],
     zoom: 1.4,
     minZoom: 1,
     maxZoom: MAX_ZOOM_LEVEL,
     pitchWithRotate: false,
-    attributionControl: false,
   });
 };
 

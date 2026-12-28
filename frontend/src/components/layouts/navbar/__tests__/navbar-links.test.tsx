@@ -1,18 +1,23 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { NavBarLinks } from "@/components/layouts/navbar/navbar-links";
+import styles from "@/components/layouts/navbar/navbar.module.css";
+
+afterEach(cleanup);
 
 describe("NavBarLinks", () => {
-  it("links every visitor to Start Mapping first", () => {
+  it.each([
+    ["/datasets", true],
+    ["/datasets/predictions/21", true],
+    ["/profile/datasets", false],
+  ])("on %s, marks Datasets as the current page: %s", (path, current) => {
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={[path]}>
         <NavBarLinks className="" />
       </MemoryRouter>,
     );
-
-    const links = screen.getAllByRole("link");
-    expect(links[0]).toHaveTextContent("Start Mapping");
-    expect(links[0]).toHaveAttribute("href", "/try-fair");
+    const item = screen.getByText("Datasets").closest("li");
+    expect(item?.classList.contains(styles.activeLink)).toBe(current);
   });
 });

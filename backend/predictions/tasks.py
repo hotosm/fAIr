@@ -2,7 +2,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 from django_tasks import task
@@ -95,6 +95,9 @@ def _write_outputs(prediction_id: int) -> None:
     claimed = None
     try:
         with transaction.atomic():
+            # Writing a large result can outlast the database's idle-in-transaction timeout.
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL idle_in_transaction_session_timeout = 0")
             # Skips a row another worker is writing, so one worker writes each request's outputs.
             claimed = awaiting.select_for_update(skip_locked=True).first()
             if claimed is None:

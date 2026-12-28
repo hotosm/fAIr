@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
+  ElipsisIcon,
   CloudDownloadIcon,
   MapIcon,
 } from "@/components/ui/icons";
@@ -34,9 +35,6 @@ export const MobileMapToolbar = () => {
     share,
     togglePredictionHistory,
   } = useTryFairActions();
-  const { dropdownRef, onDropdownHide } = useDropdownMenu();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-
   const actions: MenuAction[] = [
     {
       label: isAuthenticated ? "Request larger area" : "Log in",
@@ -63,46 +61,56 @@ export const MobileMapToolbar = () => {
         <MappingMode variant="chip" />
       </div>
 
-      <DropDown
-        ref={dropdownRef}
-        placement={DropdownPlacement.BOTTOM_START}
-        disableCheveronIcon
-        onDropdownShow={() => setIsMenuOpen(true)}
-        onDropdownHide={() => setIsMenuOpen(false)}
-        triggerComponent={
-          <span
-            data-tour="menu"
-            className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md"
-          >
-            Menu
-            <ChevronDownIcon
-              className={cn(
-                "h-2 w-3 transition-transform",
-                isMenuOpen && "rotate-180",
-              )}
-            />
-          </span>
-        }
-      >
-        <ul className="min-w-[190px] rounded-lg bg-white p-1">
-          {actions.map(({ label, Icon, onClick, disabled }) => (
-            <li key={label}>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => {
-                  onDropdownHide();
-                  onClick();
-                }}
-                className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm text-dark hover:bg-light-gray disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Icon className="size-4 shrink-0" />
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </DropDown>
+      <MapActionsMenu actions={actions} />
     </div>
+  );
+};
+
+/** The "Menu" chip on a phone map, listing actions the desktop header shows as buttons. */
+export const MapActionsMenu = ({ actions }: { actions: MenuAction[] }) => {
+  const { dropdownRef, onDropdownHide } = useDropdownMenu();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  return (
+    <DropDown
+      ref={dropdownRef}
+      placement={DropdownPlacement.BOTTOM_START}
+      disableCheveronIcon
+      onDropdownShow={() => setIsMenuOpen(true)}
+      onDropdownHide={() => setIsMenuOpen(false)}
+      triggerComponent={
+        <span
+          data-tour="menu"
+          className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md"
+        >
+          <ElipsisIcon className="w-4" aria-hidden="true" />
+          Menu
+          <ChevronDownIcon
+            className={cn(
+              "h-2 w-3 transition-transform",
+              isMenuOpen && "rotate-180",
+            )}
+          />
+        </span>
+      }
+    >
+      <ul className="min-w-[190px] rounded-lg bg-white p-1">
+        {actions.map(({ label, Icon, onClick, disabled }) => (
+          <li key={label}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                onDropdownHide();
+                onClick();
+              }}
+              className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm text-dark hover:bg-light-gray disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Icon className="size-4 shrink-0" />
+              {label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </DropDown>
   );
 };

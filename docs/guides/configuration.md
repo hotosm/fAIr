@@ -84,7 +84,7 @@ same server.
 | `AWS_ACCESS_KEY_ID`     | yes (at runtime) | `null`      |                                                  |
 | `AWS_SECRET_ACCESS_KEY` | yes (at runtime) | `null`      |                                                  |
 | `AWS_ENDPOINT_URL`      | no               | `null`      | Set for non-AWS S3 (MinIO, Cloudflare R2, etc.). |
-| `PRESIGNED_URL_EXPIRY`  | no               | `900`       | Presigned-URL TTL in seconds.                    |
+| `PRESIGNED_URL_EXPIRY`  | no               | `21600`     | Lifetime of download and tile links, in seconds. A large map request result draws its map from tiles through one link, so an open page can stop loading new areas after this time. The maximum on AWS is 604800 (7 days). A link signed with temporary or role credentials also expires when they do. |
 
 ### Hugging Face Hub
 
@@ -104,6 +104,7 @@ DRF throttle scopes use `<count>/<period>`, e.g. `1000/h`. Use the Django pool o
 | `TRAINING_RATE_LIMIT`   | no       | `10/h`   | Training submission throttle.                          |
 | `PREDICTION_RATE_LIMIT` | no       | `50/h`   | Prediction submission throttle.                        |
 | `MODEL_RUN_RATE_LIMIT`  | no       | `600/h`  | Try-now run count throttle, per user or IP.            |
+| `FILE_RATE_LIMIT`       | no       | `6000/h` | Throttle on dataset, model and prediction file links, per user or IP. |
 | `VALIDATION_ANSWER_RATE_LIMIT` | no | `1200/h` | Validation answer throttle per signed-in user. |
 | `VALIDATION_ANSWER_NETWORK_RATE_LIMIT` | no | `12000/h` | Validation answer throttle per IP for guests. |
 | `VALIDATION_READ_NETWORK_RATE_LIMIT` | no | `6000/h` | Throttle per IP for guests reading validation projects and their files. |
@@ -140,6 +141,7 @@ Only checked when `DEBUG=false`.
 | `DEFAULT_PAGINATION_SIZE` | no       | `50`      | DRF page size.                                                                                                          |
 | `SESSION_COOKIE_AGE`      | no       | `3600`    | Session cookie TTL in seconds.                                                                                          |
 | `USER_STATE_MAX_BYTES`    | no       | `2097152` | Largest saved user state in bytes of compact JSON; a request body over this plus 1024 bytes is rejected before parsing. |
+| `USER_STATE_RETENTION_DAYS` | no | `30` | Days a saved user state (a saved Start Mapping project) is kept after its last save; saving a new state deletes every user's expired ones. |
 
 ### Sentry
 
@@ -155,12 +157,13 @@ Only checked when `DEBUG=false`.
 | `HEALTH_PROBE_TIMEOUT`          | no       | `2.0`   | Seconds each HTTP probe waits before marking a dependency unreachable in `GET /api/v1/health/`.                                                |
 | `PREDICTION_SYNC_INTERVAL`      | no       | `15`    | Seconds between prediction-status poll re-enqueues.                                                                                            |
 | `DELETE_PREDICTION_INPUT_TILES` | no       | `true`  | When true, deletes a map request's staged input tiles from object storage once its run ends or its submission fails.                           |
-| `MAP_REQUEST_MAX_AREA_SQKM`     | no       | `5000`  | Largest map request area in km²; a larger one is rejected with HTTP 400. Keep it equal to the frontend's `VITE_MAP_LARGE_AREA_MAX_SIZE_SQKM`.  |
+| `MAP_REQUEST_MAX_TILES`         | no       | `50000` | Most tiles a map request may cover at its zoom, summed over each polygon's bounding box; a larger request gets HTTP 400. Keep it equal to the frontend's `VITE_MAP_LARGE_AREA_MAX_TILES`. |
 | `TRAINING_SYNC_INTERVAL`        | no       | `30`    | Seconds between training-status poll re-enqueues.                                                                                              |
 | `STAC_CACHE_TTL`                | no       | `300`   | Seconds the shared cache holds a STAC item before re-fetching. Raise in prod for lower STAC load; lower in dev to see property changes faster. |
 | `STAC_BULK_FETCH_WORKERS`       | no       | `16`    | Thread pool size for parallel STAC item fetches when `?expand=stac` is used on list endpoints.                                                 |
-| `PMTILES_MIN_ZOOM`              | no       | `10`    | Min zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
+| `PMTILES_MIN_ZOOM`              | no       | `10`    | Lowest zoom written to the PMTiles of a dataset or prediction when it is built.                                                                |
 | `PMTILES_MAX_ZOOM`              | no       | `20`    | Max zoom passed to `tippecanoe` for PMTiles generation.                                                                                        |
+| `TIPPECANOE_MAX_THREADS` | no | `2` in the backend image | Threads `tippecanoe` uses for PMTiles generation, rounded down to a power of 2. `tippecanoe` reads it from the process environment. When unset, it uses the host's CPU count, ignores the container's CPU limit and takes more memory. |
 | `VALIDATION_REFRESH_INTERVAL` | no | `300` | Seconds between rewrites of a published validation project's `done.bin` and `results.parquet`. |
 | `VALIDATION_BUILD_TIMEOUT` | no | `3600` | Seconds a validation build may stay `building` before the next `GET /validation/projects/{slug}/` queues it again. That discards the result of a build still running, so set it above the longest build. |
 | `DATASET_BUILD_TIMEOUT` | no | `21600` | Seconds from submitting a dataset build until it fails, including time waiting for a worker. The build checks it at the start, after each AOI and before publishing; past it, the dataset becomes `failed`. A build whose worker stopped stays `building` until `POST /datasets/{id}/cancel/`. |

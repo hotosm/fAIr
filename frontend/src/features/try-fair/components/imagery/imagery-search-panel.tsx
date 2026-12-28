@@ -426,8 +426,8 @@ export const OAMImageryPanel = ({
 
         <div
           className={cn(
-            "flex-1 min-h-0 overflow-y-auto pb-16 scrollable",
-            isPhone ? "px-0" : "px-3",
+            "flex-1 min-h-0 overflow-y-auto scrollable",
+            isPhone ? "px-0 pb-24" : "px-3 pb-16",
           )}
         >
           {searchError && (

@@ -4,14 +4,18 @@ import pystac
 from django.core.management.base import BaseCommand, CommandError
 
 from datasets.models import Dataset
+from predictions.models import Prediction
+from shared.enums import Visibility
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
     FAIR_PINNED_PROPERTY,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
     list_base_models,
     list_datasets,
     list_local_models,
+    list_predictions,
 )
 
 from ...models import BaseModel, LocalModel
@@ -40,6 +44,12 @@ class Command(BaseCommand):
                 Dataset.objects.filter(status=Dataset.Status.BUILT),
                 "stac_id",
             ),
+            *_drift(
+                PREDICTIONS_COLLECTION,
+                list_predictions(),
+                Prediction.objects.filter(visibility=Visibility.PUBLIC),
+                "stac_id",
+            ),
         ]
         for finding in findings:
             self.stdout.write(finding)
@@ -62,10 +72,7 @@ def _drift(
         item = live.get(item_id)
         if item is None:
             findings.append(f"{collection}/{item_id}: row {row.pk} has no live STAC item")
-        # Datasets keep their pin in STAC only, so only model rows carry one to compare.
-        elif hasattr(row, "is_pinned") and row.is_pinned != bool(
-            item.properties.get(FAIR_PINNED_PROPERTY)
-        ):
+        elif row.is_pinned != bool(item.properties.get(FAIR_PINNED_PROPERTY)):
             findings.append(f"{collection}/{item_id}: row pinned={row.is_pinned}, STAC disagrees")
     orphans = sorted(live.keys() - row_ids)
     return findings + [f"{collection}/{item_id}: STAC item has no row" for item_id in orphans]

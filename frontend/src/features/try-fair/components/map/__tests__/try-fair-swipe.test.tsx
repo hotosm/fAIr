@@ -15,6 +15,7 @@ type FakeMap = {
   once: ReturnType<typeof vi.fn>;
   jumpTo: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
+  setLayoutProperty: ReturnType<typeof vi.fn>;
 };
 
 const createdMaps: FakeMap[] = [];
@@ -29,6 +30,14 @@ vi.mock("maplibre-gl", () => ({
     });
     this.jumpTo = vi.fn();
     this.remove = vi.fn();
+    this.setLayoutProperty = vi.fn();
+    Object.assign(this, {
+      getStyle: () => ({
+        layers: [{ id: "pre" }, { id: "predictions-fill" }],
+      }),
+      on: vi.fn(),
+      off: vi.fn(),
+    });
     createdMaps.push(this);
   }),
 }));
@@ -56,14 +65,15 @@ const mainMap = {
   getZoom: () => 18,
   getBearing: () => 0,
   getPitch: () => 0,
+  getLayer: () => undefined,
   on: vi.fn(),
   off: vi.fn(),
 } as never;
 
-const renderSwipe = (preImageryUrl: string | null) =>
+const renderSwipe = (preImageryUrl: string | null, map = mainMap) =>
   render(
     <TryFairSwipe
-      map={mainMap}
+      map={map}
       preImageryUrl={preImageryUrl}
       predictions={null}
       predictionBBox={null}
@@ -113,6 +123,28 @@ describe("TryFairSwipe", () => {
     expect(layerMapProps[layerMapProps.length - 1]).toBe(createdMaps[0]);
   });
 
+  it("hides the before imagery and predictions when the Layers control hides them on the main map", () => {
+    const hidden = new Set(["fAIr-tileservice-layer", "predictions-fill"]);
+    const map = {
+      ...(mainMap as object),
+      getLayer: (id: string) => hidden.has(id),
+      getLayoutProperty: (id: string) => (hidden.has(id) ? "none" : "visible"),
+    } as never;
+    renderSwipe("https://pre.example/{z}/{x}/{y}", map);
+    act(() => createdMaps[0].handlers.load());
+
+    expect(createdMaps[0].setLayoutProperty).toHaveBeenCalledWith(
+      "pre",
+      "visibility",
+      "none",
+    );
+    expect(createdMaps[0].setLayoutProperty).toHaveBeenCalledWith(
+      "predictions-fill",
+      "visibility",
+      "none",
+    );
+  });
+
   it("loads OpenAerialMap imagery through its TileJSON", () => {
     renderSwipe(
       "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
@@ -126,12 +158,15 @@ describe("TryFairSwipe", () => {
     );
   });
 
-  it("loads TileJSON imagery from its URL", () => {
-    renderSwipe("https://titiler.example/tilejson.json");
+  it.each([
+    ["TileJSON", "https://titiler.example/tilejson.json"],
+    ["PMTiles", "pmtiles://https://files.example/imagery.pmtiles"],
+  ])("loads %s imagery from its URL", (_format, url) => {
+    renderSwipe(url);
 
     const source = createdMaps[0].options.style.sources.pre;
     expect(source.tiles).toBeUndefined();
-    expect(source.url).toBe("https://titiler.example/tilejson.json");
+    expect(source.url).toBe(url);
   });
 
   it("removes the old pre map when the imagery changes and on unmount", () => {

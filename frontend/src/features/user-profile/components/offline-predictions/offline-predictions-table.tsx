@@ -51,7 +51,7 @@ const columnDefinitions = (
     accessorKey: "created_at",
     accessorFn: (row) =>
       row.submitted_at !== null ? formatDate(row.submitted_at) : "-",
-    header: "Date Submitted",
+    header: "Date submitted",
     cell: (row) => {
       return <span>{row.getValue() as string}</span>;
     },

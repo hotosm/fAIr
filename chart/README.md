@@ -1,6 +1,6 @@
 # fAIr Helm Chart
 
-Deploys the fAIr backend API, its django_tasks worker and, optionally, the frontend SPA:
+Deploys the fAIr backend API, its two django_tasks workers and, optionally, the frontend SPA:
 
 ```bash
 helm install fair oci://ghcr.io/hotosm/charts/fair

@@ -27,8 +27,9 @@ export const CopyButton = ({
     <ToolTip content={isCopied ? "Copied!" : tooltipContent}>
       <button
         type="button"
+        aria-label={label ?? tooltipContent}
         onClick={() => copyToClipboard(text)}
-        className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+        className="relative flex items-center gap-2 hover:opacity-80 transition-opacity after:absolute after:-inset-3 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-primary"
       >
         <span className="relative flex items-center justify-center">
           <DefaultIcon

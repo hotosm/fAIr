@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
 
+const measure = () => ({
+  isMobile: window.innerWidth < 640,
+  isTablet: window.innerWidth >= 640 && window.innerWidth < 768,
+  isLaptop: window.innerWidth > 768 && window.innerWidth < 1024,
+  isLargeScreen: window.innerWidth > 1300,
+  screenWidth: window.innerWidth,
+});
+
 /**
  * Custom hook to detect whether the current device is mobile, tablet based on the window width.
  *
@@ -10,32 +18,14 @@ import { useEffect, useState } from "react";
  *
  */
 const useScreenSize = () => {
-  const [screenSize, setScreenSize] = useState<{
-    isMobile: boolean;
-    isTablet: boolean;
-    isLaptop: boolean;
-    isLargeScreen: boolean;
-    screenWidth: number;
-  }>({
-    isMobile: false,
-    isTablet: false,
-    isLaptop: false,
-    isLargeScreen: false,
-    screenWidth: 0,
-  });
+  // Measured on the first render, so phone-only layouts don't flash their desktop form first.
+  const [screenSize, setScreenSize] = useState(measure);
 
   const handleResize = () => {
-    setScreenSize({
-      isMobile: window.innerWidth < 640,
-      isTablet: window.innerWidth >= 640 && window.innerWidth < 768,
-      isLaptop: window.innerWidth > 768 && window.innerWidth < 1024,
-      isLargeScreen: window.innerWidth > 1300,
-      screenWidth: window.innerWidth,
-    });
+    setScreenSize(measure());
   };
 
   useEffect(() => {
-    handleResize();
     window.addEventListener("resize", handleResize);
 
     return () => {

@@ -74,7 +74,7 @@ flowchart LR
 
 ## Prediction
 
-`POST /predictions/submit/` enqueues inference. A worker submits a two-step pipeline: `download_input_tiles` stages the chips for the requested area in the backend image (`FAIR_BACKEND_IMAGE`), then `run_inference` runs in the model's image. After the run, the worker writes the results as GeoJSON, GeoParquet and, when there are features, PMTiles. `GET /predictions/{id}/result/` then returns a presigned URL for each file. A model with neither an `mlm:training` nor a `batch-inference` asset serves try-now only, and submitting a prediction for it returns `400`.
+`POST /predictions/submit/` enqueues inference. A worker submits a two-step pipeline. `download_input_tiles` stages the chips for the requested area in the backend image (`FAIR_BACKEND_IMAGE`) and leaves out tiles that are blank in any input (at least 99% nodata, transparent or, in 8-bit chips, near black or near white). `run_inference` then runs in the model's image. After the run, the worker writes the results as GeoJSON, GeoParquet and, when there are features, PMTiles. `GET /predictions/{id}/result/` then returns a presigned URL for each file. A model with neither an `mlm:training` nor a `batch-inference` asset serves try-now only, and submitting a prediction for it returns `400`.
 
 ```mermaid
 flowchart LR

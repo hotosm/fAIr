@@ -11,6 +11,11 @@ import {
   type ResultFilterOptions,
 } from "@/features/user-profile/components/map-requests/result-filters";
 
+const midSentence = (label: string) =>
+  /^[A-Z][a-z]*(\s|$)/.test(label)
+    ? `${label.charAt(0).toLowerCase()}${label.slice(1)}`
+    : label;
+
 export const ResultFiltersPanel = ({
   options,
   filter,
@@ -21,7 +26,8 @@ export const ResultFiltersPanel = ({
   options: ResultFilterOptions;
   filter: ResultFilter;
   onChange: (filter: ResultFilter) => void;
-  shown: number;
+  /** Left out for a result drawn from tiles, which can't count what a filter hides. */
+  shown?: number;
   total: number;
 }) => {
   const idPrefix = useId();
@@ -47,9 +53,11 @@ export const ResultFiltersPanel = ({
     Object.values(filter.minimums).some((min) => min > 0) ||
     Object.values(filter.hidden).some((values) => values.length);
 
+  const totalText = `${total.toLocaleString()} ${isActive ? "total" : "features"}`;
+
   return (
     // Reset sits over the header row: a button inside <summary> would also toggle it.
-    <div className="relative">
+    <div className="relative rounded-lg bg-frosted-blue px-3 py-2.5">
       <details aria-label="Filter results" className="group text-xs">
         <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-3 font-semibold text-dark [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-2">
@@ -58,7 +66,9 @@ export const ResultFiltersPanel = ({
           </span>
           <span className="flex items-center gap-2">
             <span className="whitespace-nowrap font-normal text-grey tabular-nums">
-              {shown.toLocaleString()} of {total.toLocaleString()}
+              {shown === undefined
+                ? totalText
+                : `${shown.toLocaleString()} of ${total.toLocaleString()}`}
             </span>
             <span className="size-8 shrink-0" aria-hidden="true" />
             <ChevronDownIcon
@@ -69,21 +79,18 @@ export const ResultFiltersPanel = ({
         </summary>
         <div className="mt-3 space-y-3">
           <p className="sr-only" role="status">
-            Showing {shown.toLocaleString()} of {total.toLocaleString()}
+            {shown === undefined
+              ? totalText
+              : `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`}
           </p>
-          {isActive && (
-            <p className="text-grey">
-              Download results saves every feature, including the hidden ones.
-            </p>
-          )}
           {options.thresholds.map(({ name, label }) => {
             const value = filter.minimums[name] ?? 0;
             const id = `${idPrefix}-${name}`;
             return (
               <div key={name} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
-                  <label htmlFor={id} className="capitalize text-grey">
-                    Minimum {label}
+                  <label htmlFor={id} className="text-grey">
+                    Minimum {midSentence(label)}
                   </label>
                   <span className="font-medium tabular-nums text-dark">
                     {value.toFixed(2)}
@@ -99,9 +106,9 @@ export const ResultFiltersPanel = ({
                   onChange={(event) =>
                     setMinimum(name, Number(event.target.value))
                   }
-                  className="h-1 w-full cursor-pointer appearance-none rounded-full accent-[#6B7478]"
+                  className="h-1 w-full cursor-pointer appearance-none rounded-full accent-grey"
                   style={{
-                    background: `linear-gradient(to right, #6B7478 0%, #6B7478 ${value * 100}%, #E5E7E8 ${value * 100}%, #E5E7E8 100%)`,
+                    background: `linear-gradient(to right, #687075 0%, #687075 ${value * 100}%, #E5E7E8 ${value * 100}%, #E5E7E8 100%)`,
                   }}
                 />
               </div>
@@ -110,7 +117,9 @@ export const ResultFiltersPanel = ({
 
           {options.choices.map(({ name, label, options: values }) => (
             <fieldset key={name} className="space-y-1.5">
-              <legend className="mb-1.5 capitalize text-grey">{label}</legend>
+              <legend className="mb-1.5 text-grey first-letter:uppercase">
+                {label}
+              </legend>
               {values.map(({ value, label: valueLabel }) => (
                 <label
                   key={String(value)}
@@ -122,7 +131,7 @@ export const ResultFiltersPanel = ({
                     onChange={() => toggle(name, value)}
                     className="accent-primary"
                   />
-                  <span className="capitalize">
+                  <span className="inline-block first-letter:uppercase">
                     {valueLabel.replace(/_/g, " ")}
                   </span>
                 </label>
@@ -132,7 +141,7 @@ export const ResultFiltersPanel = ({
         </div>
       </details>
       <div
-        className={`absolute right-5 top-0 ${isActive ? "" : "pointer-events-none"}`}
+        className={`absolute right-8 top-2.5 ${isActive ? "" : "pointer-events-none"}`}
       >
         <ToolTip content="Reset filters">
           <button
@@ -140,7 +149,7 @@ export const ResultFiltersPanel = ({
             aria-label="Reset filters"
             onClick={() => onChange(NO_RESULT_FILTER)}
             disabled={!isActive}
-            className={`flex size-8 items-center justify-center rounded-md border transition-opacity ${
+            className={`flex size-8 items-center justify-center rounded-md transition-opacity ${
               isActive
                 ? "bg-[#F0EFEF] hover:bg-[#E5E4E4]"
                 : "bg-[#F0EFEF] opacity-40 cursor-not-allowed"

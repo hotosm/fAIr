@@ -7,7 +7,7 @@ import { useCallback, useEffect } from "react";
 import { useMapInstance } from "@/hooks/use-map-instance";
 
 const mapSourceName = "models";
-// Font from OpenFreeMap
+// Font from HOT's map style
 const licensedFonts = ["Noto Sans Regular"];
 // Font from Open Map Tiles
 // const licensedFonts = ["Open Sans Semibold"];

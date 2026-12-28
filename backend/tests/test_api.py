@@ -289,7 +289,7 @@ def test_dataset_build_creates_record_and_enqueues(mock_task, client, aoi):
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["yes"]},
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
     }
     response = client.post("/api/v1/datasets/build/", data=payload, format="json")
     assert response.status_code == 202, response.content
@@ -306,7 +306,7 @@ def test_dataset_build_creates_record_and_enqueues(mock_task, client, aoi):
     assert Dataset.objects.get(title="Buildings Banepa").category_id == "buildings"
     mock_task.enqueue.assert_called_once()
     enqueue_kwargs = mock_task.enqueue.call_args.kwargs
-    assert enqueue_kwargs["geometry_type"] == "polygon"
+    assert enqueue_kwargs["geometry_types"] == ["polygon"]
     assert "feature_type" not in enqueue_kwargs
 
 
@@ -1000,7 +1000,10 @@ def test_prediction_run_cancel_leaves_a_run_that_already_failed_as_failed(
     delete_tiles.enqueue.assert_not_called()
 
 
-def test_prediction_publish_toggle_round_trip(client, prediction):
+@pytest.mark.usefixtures("write_result", "licensed_imagery")
+@patch("shared.integrations.stac._backend")
+def test_prediction_publish_toggle_round_trip(mock_backend, client, prediction):
+    mock_backend.return_value.item_exists.return_value = False
     published = client.post(f"/api/v1/predictions/{prediction.id}/publish/")
     unpublished = client.post(f"/api/v1/predictions/{prediction.id}/unpublish/")
 
@@ -1351,7 +1354,9 @@ def test_owner_sees_own_private_dataset(client, published_dataset):
     assert response.json()["visibility"] == "private"
 
 
-def test_dataset_publish_toggle_round_trip(client, published_dataset, anon_client):
+@pytest.mark.usefixtures("licensed_imagery")
+@patch("datasets.views.get_dataset", return_value=pystac.Item("d", None, None, datetime.now(UTC), {}))
+def test_dataset_publish_toggle_round_trip(_, client, published_dataset, anon_client):
     response = client.post(f"/api/v1/datasets/{published_dataset.id}/publish/")
     assert response.status_code == 200
     assert response.json()["visibility"] == "public"

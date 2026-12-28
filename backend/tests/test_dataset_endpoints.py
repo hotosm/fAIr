@@ -52,11 +52,35 @@ def test_dataset_build_rejects_unknown_aoi(client):
             "label_tasks": ["semantic-segmentation"],
             "osm_tags": {"building": ["yes"]},
             "keywords": ["buildings"],
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
         format="json",
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(("zoom", "expected_status"), [(24, 202), (25, 400)])
+@patch("datasets.views.build_dataset")
+def test_dataset_build_accepts_zoom_up_to_24(
+    mock_task, client, aoi, zoom: int, expected_status: int
+):
+    response = client.post(
+        "/api/v1/datasets/build/",
+        data={
+            "title": "My dataset",
+            "description": "demo",
+            "source_imagery": "https://tiles.example/{z}/{x}/{y}.png",
+            "category": "buildings",
+            "zoom": zoom,
+            "aoi_ids": [aoi.id],
+            "label_tasks": ["semantic-segmentation"],
+            "osm_tags": {"building": ["yes"]},
+            "keywords": ["buildings"],
+            "geometry_types": ["polygon"],
+        },
+        format="json",
+    )
+    assert response.status_code == expected_status, response.content
 
 
 def test_dataset_build_requires_category(client, aoi):
@@ -71,7 +95,7 @@ def test_dataset_build_requires_category(client, aoi):
             "label_tasks": ["semantic-segmentation"],
             "osm_tags": {"building": ["yes"]},
             "keywords": ["buildings"],
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
         format="json",
     )
