@@ -3,6 +3,7 @@ import {
   splitCounts,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 import type { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
+import { upperFirst } from "@/features/try-fair/utils/model-input-names";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import type { Answer } from "@/features/dataset-catalog/utils/licenses";
 import type {
@@ -262,13 +263,24 @@ export const settingFacts = (params: Record<string, unknown>): Fact[] =>
     .filter(([, value]) => value !== "")
     .map(([key, value]) => {
       const text = String(value);
-      const label = sentenceCase(key);
+      const label = parameterLabel(key);
       return /^https?:/.test(text) && URL.canParse(text)
         ? { label, value: new URL(text).host, copy: { text, what: "link" } }
         : { label, value: text };
     });
 
-const sentenceCase = (key: string) => {
-  const text = key.replace(/_/g, " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
+const PARAMETER_WORDS = new Map([
+  ["geojson", "GeoJSON"],
+  ["uri", "link"],
+  ["url", "link"],
+]);
+
+/** A pipeline parameter key in sentence case, such as "Buildings GeoJSON link". */
+export const parameterLabel = (key: string) =>
+  upperFirst(
+    key
+      .split("_")
+      .filter(Boolean)
+      .map((word) => PARAMETER_WORDS.get(word.toLowerCase()) ?? word)
+      .join(" "),
+  );

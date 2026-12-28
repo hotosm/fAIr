@@ -69,10 +69,12 @@ export const DetailHeader = ({
   entry,
   advanced,
   action,
+  links,
 }: {
   entry: CatalogEntry;
   advanced: boolean;
   action?: ReactNode;
+  links?: ReactNode;
 }) => (
   <>
     <Link
@@ -126,7 +128,12 @@ export const DetailHeader = ({
           ))}
         </div>
       </div>
-      {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
+      {(action || links) && (
+        <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">
+          {action && <div className="flex flex-wrap gap-2">{action}</div>}
+          {links && <div className="flex flex-wrap gap-x-4">{links}</div>}
+        </div>
+      )}
     </div>
   </>
 );
@@ -164,6 +171,23 @@ export const HeaderLink = ({
   >
     {children}
     {!download && <ExternalLinkIcon aria-hidden className="size-3.5" />}
+  </a>
+);
+
+export const HeaderTextLink = ({
+  href,
+  children,
+}: {
+  href: string;
+  children: ReactNode;
+}) => (
+  <a
+    href={href}
+    download
+    className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+  >
+    {children}
+    <ChevronDownIcon aria-hidden className="size-3 -rotate-90" />
   </a>
 );
 

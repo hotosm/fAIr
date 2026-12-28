@@ -201,7 +201,7 @@ export const PublishDialog = ({
       size={SHOELACE_SIZES.SMALL}
     >
       <div className="flex flex-col gap-4 p-1 text-sm text-dark sm:p-2">
-        <div className="flex items-center justify-between border-b border-gray-border pb-3">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <GlobeIcon className="size-4" />
             <h3 className="text-xs font-semibold">

@@ -43,7 +43,7 @@ export const MapRequestsToolbar = ({
     updateQuery({ [SEARCH_PARAMS.offset]: Math.max(0, nextOffset) });
 
   return (
-    <div className="flex flex-col gap-y-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-x-5 gap-y-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-body-3 font-semibold text-dark">
         {count} Map Request{count === 1 ? "" : "s"}
       </p>

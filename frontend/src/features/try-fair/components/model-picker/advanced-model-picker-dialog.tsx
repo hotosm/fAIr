@@ -42,8 +42,8 @@ import {
 type ModelSource = "base" | "local";
 
 const MODEL_SOURCE_LABELS: Record<ModelSource, string> = {
-  base: "Base Models",
-  local: "Local Models",
+  base: "Base models",
+  local: "Local models",
 };
 
 const ITEMS_PER_PAGE = 9;
@@ -348,76 +348,83 @@ export const AdvancedModelPickerContent = ({
               onSelect={handleFeatureSelect}
             />
           ) : (
-            <div className="flex flex-col bg-frosted-blue border rounded-lg flex-1 px-1 overflow-y-auto">
+            <div className="flex flex-col bg-frosted-blue rounded-lg flex-1 px-1 overflow-y-auto">
               {featureListItems}
             </div>
           )}
         </div>
         <div className="flex-1 space-y-4">
-          <p className="text-xs pb-2">Models</p>
-          {/* Toolbar */}
-          <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
-            {/* Search */}
-            <div className="flex w-full items-center gap-2 border border-gray-border rounded-lg px-3 py-2 bg-white flex-shrink-0 sm:w-auto">
-              <SearchIcon className="size-4 text-grey" />
-              <input
-                type="text"
-                placeholder="Search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
+          <div>
+            <p className="flex items-center gap-1 pb-2 text-xs">
+              Models
+              <InfoTip
+                label="base and local models"
+                content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
+                placement={ToolTipPlacement.TOP}
+              />
+            </p>
+            {/* Toolbar */}
+            <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
+              {/* Search */}
+              <div className="flex min-h-11 w-full items-center gap-2 border border-gray-border rounded-lg px-3 bg-white flex-shrink-0 sm:w-auto">
+                <SearchIcon className="size-4 text-grey" />
+                <input
+                  type="text"
+                  placeholder="Search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
+                  className="bg-transparent outline-none text-sm text-dark placeholder:text-grey w-full sm:w-48"
+                />
+              </div>
+
+              <ChoiceMenu
+                name="Models"
+                outlined
+                labels={MODEL_SOURCE_LABELS}
+                value={source}
+                onChange={(next) => {
+                  setSource(next);
                   setPage(0);
                 }}
-                className="bg-transparent outline-none text-sm text-dark placeholder:text-grey w-full sm:w-48"
               />
+              <ChoiceMenu
+                name="Show"
+                outlined
+                labels={OWNER_LABELS}
+                value={owner}
+                onChange={(next) => {
+                  setOwner(next);
+                  setPage(0);
+                }}
+              />
+              <ChoiceMenu
+                name="Visibility"
+                outlined
+                labels={VISIBILITY_LABELS}
+                value={visibility}
+                onChange={(next) => {
+                  setVisibility(next);
+                  setPage(0);
+                }}
+              />
+              <ChoiceMenu
+                name="Sort"
+                labels={SORT_LABELS}
+                value={sort}
+                onChange={(next) => {
+                  setSort(next);
+                  setPage(0);
+                }}
+              />
+
+              {/* Spacer */}
+              <div className="flex-1" />
+
+              {renderPager(false)}
             </div>
-
-            <ChoiceMenu
-              name="Models"
-              labels={MODEL_SOURCE_LABELS}
-              value={source}
-              onChange={(next) => {
-                setSource(next);
-                setPage(0);
-              }}
-            />
-            <InfoTip
-              label="base and local models"
-              content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
-              placement={ToolTipPlacement.TOP}
-            />
-            <ChoiceMenu
-              name="Show"
-              labels={OWNER_LABELS}
-              value={owner}
-              onChange={(next) => {
-                setOwner(next);
-                setPage(0);
-              }}
-            />
-            <ChoiceMenu
-              name="Visibility"
-              labels={VISIBILITY_LABELS}
-              value={visibility}
-              onChange={(next) => {
-                setVisibility(next);
-                setPage(0);
-              }}
-            />
-            <ChoiceMenu
-              name="Sort"
-              labels={SORT_LABELS}
-              value={sort}
-              onChange={(next) => {
-                setSort(next);
-                setPage(0);
-              }}
-            />
-
-            {/* Spacer */}
-            <div className="flex-1" />
-
-            {renderPager(false)}
           </div>
           {/* Model cards */}
           {isLoading ? (
@@ -452,17 +459,21 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => handleSelectModel(model)}
-                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
-                        isSelected ? "border-primary border-2 " : ""
+                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg transition-colors ${
+                        isSelected
+                          ? "border-2 border-primary"
+                          : "border-2 border-transparent"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="min-w-0">
-                          <p className="text-dark font-bold text-sm leading-tight truncate">
-                            {model.stac.properties.title}
+                          <p className="flex text-dark font-bold text-sm leading-tight">
+                            <span className="truncate">
+                              {model.stac.properties.title}
+                            </span>
                             {model.stac_item_id === defaultModelId && (
                               <span
-                                className="text-primary"
+                                className="shrink-0 whitespace-pre text-primary"
                                 title={`Default model for ${featureLabel.toLowerCase()}`}
                               >
                                 {" *"}

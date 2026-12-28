@@ -76,6 +76,7 @@ import { ParametersIcon } from "@/components/ui/icons/parameters-icon";
 import { MapPlayIcon } from "@/components/ui/icons/map-play-icon";
 import { mapAgainLink } from "@/features/user-profile/components/map-requests/map-again";
 import { ToolTip } from "@/components/ui/tooltip";
+import { parameterLabel } from "@/features/dataset-catalog/utils/files-and-facts";
 
 const MapRequestResults = ({
   total,
@@ -246,7 +247,7 @@ export const ResultInfoCard = ({
       )}
     >
       <div>
-        <p className="text-dark text-xs mb-2">Feature Mapped</p>
+        <p className="text-dark text-xs mb-2">Feature mapped</p>
         <div className="flex items-center gap-2 rounded-lg border border-gray-border bg-gray-white px-3 py-2.5 text-xs text-dark">
           {featureMapped}
         </div>
@@ -282,19 +283,20 @@ export const ResultInfoCard = ({
 
       <div>
         <p className="text-dark text-xs mb-2">{modelInputLabel}</p>
-        <div className="divide-y divide-gray-border overflow-hidden rounded-lg border border-[#687075] bg-gray-white">
+        <div className="flex flex-col gap-1.5">
           {inputRows.map(({ name, link }) => (
-            <div key={name} className="flex items-stretch">
+            <div
+              key={name}
+              className="flex items-stretch rounded-lg bg-frosted-blue"
+            >
               <div className="flex flex-1 min-w-0 items-center gap-2 pl-2.5 pr-2 py-2">
                 <p
-                  className="flex-1 min-w-0 truncate text-xs font-semibold leading-tight text-dark"
+                  className="flex-1 min-w-0 truncate text-xs leading-tight text-dark"
                   title={name}
                 >
                   {name}
                 </p>
               </div>
-
-              <div className="my-2 w-px shrink-0 bg-gray-border" />
 
               <div className="flex items-center p-2">
                 <button
@@ -322,7 +324,7 @@ export const ResultInfoCard = ({
 
       {outputTypes.length > 1 && (
         <div>
-          <p className="text-dark text-xs mb-2">Map Output</p>
+          <p className="text-dark text-xs mb-2">Map output</p>
           <div className="flex items-center gap-2">
             {outputTypes.map(({ type, label, icon }) => (
               <ToolTip key={type} content={label}>
@@ -356,7 +358,10 @@ export const ResultInfoCard = ({
       )}
 
       {isAdvanced && (
-        <details aria-label="Prediction configuration" className="group">
+        <details
+          aria-label="Prediction configuration"
+          className="group rounded-lg bg-frosted-blue px-3 py-2.5"
+        >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-semibold text-dark [&::-webkit-details-marker]:hidden">
             <span className="flex gap-2 items-center">
               <ParametersIcon />
@@ -374,11 +379,8 @@ export const ResultInfoCard = ({
             </div>
             {Object.entries(params ?? {}).map(([key, value]) => (
               <div key={key} className="flex items-start justify-between gap-3">
-                <dt
-                  className="min-w-0 break-words capitalize text-grey"
-                  title={key}
-                >
-                  {key.replace(/_/g, " ")}
+                <dt className="min-w-0 break-words text-grey" title={key}>
+                  {parameterLabel(key)}
                 </dt>
                 <dd className="max-w-[45%] break-words text-right font-medium tabular-nums text-dark">
                   {typeof value === "string" && /^https?:\/\//.test(value) ? (

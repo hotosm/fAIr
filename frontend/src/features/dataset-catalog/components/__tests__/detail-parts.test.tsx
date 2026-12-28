@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import {
   DetailHeader,
   FactList,
+  HeaderTextLink,
   KeyFacts,
 } from "@/features/dataset-catalog/components/detail-parts";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
@@ -51,6 +52,39 @@ it("heads the page with the number and title", () => {
   expect(
     screen.getByRole("heading", { name: "#42 Kakuma solar panels" }),
   ).toBeInTheDocument();
+});
+
+it("offers the QGIS file as a download link below the header actions", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DetailHeader
+        entry={
+          {
+            kind: "training",
+            id: 42,
+            title: "Kakuma solar panels",
+            username: "mapper",
+            createdAt: "2026-12-26T00:00:00Z",
+            hashtags: [],
+          } as unknown as CatalogEntry
+        }
+        advanced={false}
+        action={<button type="button">Download</button>}
+        links={
+          <HeaderTextLink href="/files/layers.qlr">QGIS file</HeaderTextLink>
+        }
+      />
+    </QueryClientProvider>,
+    { wrapper: MemoryRouter },
+  );
+  const link = screen.getByRole("link", { name: "QGIS file" });
+  expect(link).toHaveAttribute("href", "/files/layers.qlr");
+  expect(link).toHaveAttribute("download");
+  expect(
+    screen
+      .getByRole("button", { name: "Download" })
+      .compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 it("opens the license category to show each license", () => {

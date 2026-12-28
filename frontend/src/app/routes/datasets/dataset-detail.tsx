@@ -24,6 +24,7 @@ import {
   type Fact,
   FactList,
   HeaderLink,
+  HeaderTextLink,
   LimitationsBox,
   LoadBox,
   SectionTitle,
@@ -176,14 +177,6 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
           {repo?.isPublic && (
             <HeaderLink href={repo.url}>Open on Hugging Face</HeaderLink>
           )}
-          {!entry.isPrivate && (
-            <HeaderLink
-              download
-              href={datasetFileUrl(dataset.id, "layers.qlr")}
-            >
-              QGIS file
-            </HeaderLink>
-          )}
           {isAuthenticated && user.is_staff && (
             <AdminMenu
               entry={entry}
@@ -195,6 +188,13 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
           )}
           <DownloadMenu files={datasetFiles(dataset, advanced)} />
         </>
+      }
+      links={
+        !entry.isPrivate && (
+          <HeaderTextLink href={datasetFileUrl(dataset.id, "layers.qlr")}>
+            QGIS file
+          </HeaderTextLink>
+        )
       }
       factRows={[
         [

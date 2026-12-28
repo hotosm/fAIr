@@ -87,4 +87,5 @@ The frontend bundles portions of this open source software:
 - [PMTiles (BSD-3-Clause)](https://github.com/protomaps/PMTiles).
 - [React Medium Image Zoom (BSD-3-Clause)](https://github.com/rpearce/react-medium-image-zoom).
 - [Lucide React (ISC)](https://github.com/lucide-icons/lucide).
-- Map fonts from [Maplibre Demo Tiles](https://github.com/maplibre/demotiles).
+
+The basemap loads [HOT's Humanitarian map style (CC BY 4.0)](https://github.com/hotosm/humanitarian-map-style), [Noto fonts (SIL OFL 1.1)](https://github.com/notofonts/noto-fonts) and [OpenStreetMap vector tiles (ODbL 1.0)](https://www.openstreetmap.org/copyright) at runtime.

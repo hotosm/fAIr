@@ -58,7 +58,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({
     >
       <div className="flex flex-col p-1 sm:p-2 gap-5">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-border">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <LinkIcon className="size-4 text-dark" />
             <h3 className="text-xs font-semibold text-dark">Share</h3>

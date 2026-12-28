@@ -88,10 +88,11 @@ export const UserProfileOfflinePredictionsPage = () => {
         <MapRequestsHeader />
 
         {!isSmallViewport && (
-          <MapRequestsFilters query={query} updateQuery={updateQuery} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <MapRequestsFilters query={query} updateQuery={updateQuery} />
+            {toolbar}
+          </div>
         )}
-
-        {!isSmallViewport && toolbar}
 
         {hasNoRequests ? (
           <OverviewEmptyState message="You haven't made a map request yet.">

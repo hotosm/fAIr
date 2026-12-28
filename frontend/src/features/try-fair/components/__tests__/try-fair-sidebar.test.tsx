@@ -191,7 +191,7 @@ const releasePointer = (element: HTMLElement, pointerType: string) => {
 const typeZoom = (zoom: string) =>
   fireEvent.change(zoomBox(), { target: { value: zoom } });
 
-describe("TryFairSidebar Advanced Settings", () => {
+describe("TryFairSidebar Advanced settings", () => {
   afterEach(() => {
     cleanup();
     screenSize.isSmallViewport = false;
@@ -308,7 +308,7 @@ describe("TryFairSidebar Advanced Settings", () => {
   it("closes the phone sheet on Apply", () => {
     screenSize.isSmallViewport = true;
     const { onApplyAdvancedSettings } = renderSidebar();
-    fireEvent.click(screen.getByRole("button", { name: /Advanced Settings/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Advanced settings/ }));
     expect(screen.getByTestId("sheet")).toHaveAttribute("data-open", "true");
     typeZoom("17");
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -337,14 +337,14 @@ describe("TryFairSidebar Advanced Settings", () => {
         },
       ],
     });
-    fireEvent.click(screen.getByRole("button", { name: /Advanced Settings/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Advanced settings/ }));
     expect(screen.getByTestId("sheet")).toHaveTextContent(/confidence/i);
   });
 
   it("drops an unapplied edit when the phone sheet is dismissed", () => {
     screenSize.isSmallViewport = true;
     renderSidebar();
-    fireEvent.click(screen.getByRole("button", { name: /Advanced Settings/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Advanced settings/ }));
     typeZoom("17");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss sheet" }));
     expect(zoomBox()).toHaveValue("19");
@@ -511,7 +511,7 @@ describe("TryFairSidebar imagery input", () => {
   });
 });
 
-describe("TryFairSidebar Map Output", () => {
+describe("TryFairSidebar Map output", () => {
   afterEach(cleanup);
 
   it("shows each icon-only output's name in a visible tooltip", () => {

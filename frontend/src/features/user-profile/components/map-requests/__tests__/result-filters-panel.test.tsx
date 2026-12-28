@@ -80,6 +80,25 @@ describe("ResultFiltersPanel", () => {
     });
   });
 
+  it.each([
+    ["Confidence", "Minimum confidence"],
+    ["IoU", "Minimum IoU"],
+  ])(
+    "names the slider for a %s variable in sentence case: %s",
+    (label, name) => {
+      render(
+        <ResultFiltersPanel
+          options={{ thresholds: [{ name: "score", label }], choices: [] }}
+          filter={NO_RESULT_FILTER}
+          onChange={vi.fn()}
+          shown={1}
+          total={1}
+        />,
+      );
+      expect(screen.getByLabelText(name)).toBeInTheDocument();
+    },
+  );
+
   it("hides and shows a class from its checkbox", () => {
     const onChange = vi.fn();
     const { rerender } = render(

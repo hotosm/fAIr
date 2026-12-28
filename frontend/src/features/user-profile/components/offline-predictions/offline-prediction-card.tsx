@@ -75,7 +75,7 @@ export const OfflinePredictionCard = ({
           detected features
         </p> */}
         <p className="text-dark text-body-3">
-          Date Submitted:{" "}
+          Date submitted:{" "}
           <span className="font-semibold">
             {predictionResult.submitted_at
               ? formatDate(predictionResult.submitted_at)

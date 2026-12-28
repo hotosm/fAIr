@@ -47,6 +47,7 @@ type DetailLayoutProps = {
   entry: CatalogEntry;
   advanced: boolean;
   actions: ReactNode;
+  links?: ReactNode;
   factRows: KeyFact[][];
   map: ReactNode;
   side: ReactNode;
@@ -58,6 +59,7 @@ export const DetailLayout = ({
   entry,
   advanced,
   actions,
+  links,
   factRows,
   map,
   side,
@@ -67,7 +69,12 @@ export const DetailLayout = ({
   return (
     <div className="mb-20 flex flex-col text-dark">
       <Head title={`#${entry.id} ${entry.title}`} />
-      <DetailHeader entry={entry} advanced={advanced} action={actions} />
+      <DetailHeader
+        entry={entry}
+        advanced={advanced}
+        action={actions}
+        links={links}
+      />
       <div className="mt-5 flex flex-col gap-px overflow-hidden rounded-lg border border-gray-border bg-gray-border">
         {factRows.map((facts, index) => (
           <KeyFacts key={index} facts={facts} />

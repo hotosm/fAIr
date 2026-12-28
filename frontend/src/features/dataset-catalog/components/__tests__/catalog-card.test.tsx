@@ -43,11 +43,12 @@ it("adds the figures and stars only in Advanced mode", () => {
   expect(screen.getByText("7")).toBeInTheDocument();
 });
 
-it("names a dataset by its number and title in Basic mode too", () => {
+it("names a dataset by its title and shows its number as an ID badge in Basic mode too", () => {
   renderCard({}, false);
   expect(
-    screen.getByRole("heading", { name: "#42 Kakuma solar panels" }),
+    screen.getByRole("heading", { name: "Kakuma solar panels" }),
   ).toBeInTheDocument();
+  expect(screen.getByText("ID: 42")).toBeInTheDocument();
 });
 
 it("does not repeat the tiles that stand in for a missing label count", () => {

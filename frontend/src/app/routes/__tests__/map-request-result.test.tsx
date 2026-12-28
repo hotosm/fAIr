@@ -181,16 +181,16 @@ describe("ResultInfoCard model", () => {
 describe("ResultInfoCard setup rows", () => {
   const labelsInOrder = () =>
     screen
-      .getAllByText(/^(Feature Mapped|Model|Imagery|Model input|Map Output)$/)
+      .getAllByText(/^(Feature mapped|Model|Imagery|Model input|Map output)$/)
       .map((label) => label.textContent);
 
   it("labels the imagery Model input in Advanced mode, below the model, as on Start Mapping", () => {
     renderCard();
     expect(labelsInOrder()).toEqual([
-      "Feature Mapped",
+      "Feature mapped",
       "Model",
       "Model input",
-      "Map Output",
+      "Map output",
     ]);
   });
 
@@ -198,10 +198,10 @@ describe("ResultInfoCard setup rows", () => {
     mappingMode.value = "basic";
     renderCard();
     expect(labelsInOrder()).toEqual([
-      "Feature Mapped",
+      "Feature mapped",
       "Model",
       "Imagery",
-      "Map Output",
+      "Map output",
     ]);
   });
 
@@ -328,7 +328,7 @@ describe("ResultInfoCard results", () => {
     );
 
     expect(screen.getByText("2 features detected")).toBeInTheDocument();
-    expect(screen.getByText("Map Output")).toBeInTheDocument();
+    expect(screen.getByText("Map output")).toBeInTheDocument();
     expect(screen.queryByText(/marked as invalid/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", {
@@ -413,7 +413,7 @@ describe("MapRequestResultPage large result", () => {
     expect(resultUrls.length).toBeGreaterThan(0);
     expect(resultUrls.every((url) => url === undefined)).toBe(true);
     expect(mapProps.canMark).toBe(false);
-    expect(screen.queryByText("Map Output")).toBeNull();
+    expect(screen.queryByText("Map output")).toBeNull();
   });
 });
 
@@ -582,6 +582,8 @@ describe("ResultInfoCard prediction configuration", () => {
       />,
       { wrapper: MemoryRouter },
     );
+    expect(screen.getByText("Buildings GeoJSON link")).toBeInTheDocument();
+    expect(screen.getByText("Confidence threshold")).toBeInTheDocument();
     expect(screen.queryByText(link)).toBeNull();
     fireEvent.click(screen.getByTitle(link));
     expect(writeText).toHaveBeenCalledWith(link);

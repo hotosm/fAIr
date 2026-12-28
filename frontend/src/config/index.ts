@@ -306,42 +306,14 @@ export const MIN_ZOOM_LEVEL_FOR_TRAINING_AREA_LABELS: number = parseIntEnv(
   18,
 );
 
-/**
- * OSM Basemap style.
- */
+/** HOT's Humanitarian style (https://github.com/hotosm/humanitarian-map-style), the basemap of fAIr's maps. */
+export const HOT_BASEMAP_STYLE = "https://map-style.hotosm.org/style.json";
+
+// The source id HOT's style gives its OpenStreetMap vector tiles.
+export const HOT_BASEMAP_SOURCE_ID = "osm";
+
 export const MAP_STYLES: Record<string, string | StyleSpecification> = {
-  OSM: {
-    version: 8,
-    // "glyphs": "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
-    //https://fonts.openmaptiles.org/{fontstack}/{range}.pbf
-    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
-    sources: {
-      "raster-tiles": {
-        type: "raster",
-        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-        tileSize: 256,
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright/">OpenStreetMap</a> contributors',
-      },
-    },
-    layers: [
-      // A neutral background under the raster tiles so the canvas isn't white
-      // before OSM tiles load (and during imagery layer swaps) — removes the
-      // white flash on refresh.
-      {
-        id: "background",
-        type: "background",
-        paint: { "background-color": "#e8e8e8" },
-      },
-      {
-        id: "simple-tiles",
-        type: "raster",
-        source: "raster-tiles",
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
-  },
+  OSM: HOT_BASEMAP_STYLE,
 };
 
 // ==============================================================================================================================

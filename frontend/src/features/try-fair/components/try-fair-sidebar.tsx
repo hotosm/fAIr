@@ -352,12 +352,12 @@ export const TryFairSidebar = ({
       </div>
 
       {/* ── Parameters ── */}
-      <div className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col">
+      <div className="p-3 bg-frosted-blue rounded-lg space-y-4 flex flex-col">
         {/* Section header */}
         <div className="flex w-full justify-between items-center">
           <div className="flex items-center gap-2">
             <ParametersIcon />
-            <p className="text-dark font-bold uppercase text-xs">
+            <p className="text-dark font-semibold text-sm">
               {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.label}
             </p>
             <InfoTip
@@ -533,7 +533,7 @@ export const TryFairSidebar = ({
               onClick={() => setIsAdvancedSheetOpen(true)}
               className={advancedSettingsTriggerClassName}
             >
-              Advanced Settings
+              Advanced settings
               <span className="text-lg leading-none">›</span>
             </button>
             {/* Portalled: the settings sheet moves with a transform, which
@@ -585,7 +585,7 @@ export const TryFairSidebar = ({
                 disabled={isPredicting}
                 className={advancedSettingsTriggerClassName}
               >
-                Advanced Settings
+                Advanced settings
                 <span className="text-lg leading-none">›</span>
               </button>
             }

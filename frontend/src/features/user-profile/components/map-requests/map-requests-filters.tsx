@@ -31,7 +31,7 @@ export const MapRequestsFilters = ({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="flex items-center gap-2 rounded-lg border border-gray-border bg-white px-3 py-2.5">
+      <div className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-border bg-white px-3">
         <SearchIcon className="size-4 text-grey" />
         <input
           type="text"
@@ -51,6 +51,7 @@ export const MapRequestsFilters = ({
             ? category
             : "all"
         }
+        outlined
         onChange={(next) =>
           updateQuery({
             category: next === "all" ? "" : next,
@@ -66,6 +67,7 @@ export const MapRequestsFilters = ({
             ? visibility
             : "all"
         }
+        outlined
         onChange={(next) =>
           updateQuery({
             visibility: next === "all" ? "" : next,

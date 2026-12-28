@@ -88,17 +88,20 @@ vi.mock("@/features/dataset-catalog/components/publish-box", () => ({
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
   DetailLayout: ({
     actions,
+    links,
     side,
     boxes,
     factRows,
   }: {
     actions: ReactNode;
+    links?: ReactNode;
     side: ReactNode;
     boxes: ReactNode[];
     factRows: { label: string; value: string }[][];
   }) => (
     <>
       {actions}
+      {links}
       {side}
       {boxes}
       {factRows.flat().map(({ label, value }) => (

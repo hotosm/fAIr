@@ -26,7 +26,7 @@ const HuggingFaceForm = ({
   return (
     <>
       {needsImageryLicense && (
-        <div className="border-t border-gray-border px-3 pb-1 pt-3">
+        <div className="px-3 pb-1 pt-3">
           <LicenseSelect
             label="Imagery license"
             value={imageryLicense}

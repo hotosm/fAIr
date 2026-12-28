@@ -102,6 +102,19 @@ describe("Open in Map", () => {
     ).toBeInTheDocument();
   });
 
+  it("credits OpenStreetMap and HOT's basemap style under the map", async () => {
+    respondWith(IMAGERY);
+    render(withQueries(<TrainingAreaMap item={item} />));
+
+    expect(
+      await screen.findByRole("link", { name: "OpenStreetMap" }),
+    ).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+    expect(screen.getByRole("link", { name: "HOT" })).toHaveAttribute(
+      "href",
+      "https://www.hotosm.org",
+    );
+  });
+
   it.each([
     ["records no imagery", undefined],
     ["records a non-https imagery link", "javascript:alert(1)//{z}/{x}/{y}"],

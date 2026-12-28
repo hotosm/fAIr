@@ -403,7 +403,7 @@ export const GeoJSONInputPanel = ({
               <p className="text-xs">Tags</p>
               <ul
                 aria-label="OpenStreetMap tags"
-                className="flex flex-col rounded-lg border border-gray-border"
+                className="flex flex-col gap-1.5"
               >
                 {tagRows.map((row) => {
                   const key = parseOSMTag(row)?.[0] ?? row;
@@ -411,7 +411,7 @@ export const GeoJSONInputPanel = ({
                   return (
                     <li
                       key={row}
-                      className="flex items-center justify-between gap-3 border-b border-gray-border px-3 py-2.5 text-xs hover:bg-off-white"
+                      className="flex items-center justify-between gap-3 rounded-lg bg-frosted-blue px-3 py-2.5 text-xs hover:bg-off-white"
                     >
                       <span className="min-w-0 break-all">{row}</span>
                       <span className="flex shrink-0 items-center gap-3 text-grey">
@@ -446,7 +446,7 @@ export const GeoJSONInputPanel = ({
                     }}
                     onBlur={addTag}
                     placeholder="Add a tag, for example building=yes"
-                    className="w-full rounded-b-lg px-3 py-2.5 text-xs outline-none placeholder:text-grey hover:bg-off-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                    className="w-full rounded-lg bg-frosted-blue px-3 py-2.5 text-xs outline-none placeholder:text-grey hover:bg-off-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                   />
                 </li>
               </ul>
@@ -728,7 +728,7 @@ const MapRequestList = ({
       <ul
         role="radiogroup"
         aria-label="My map requests"
-        className="flex max-h-[292px] flex-col overflow-y-auto rounded-lg border border-gray-border"
+        className="flex max-h-[292px] flex-col gap-1.5 overflow-y-auto"
       >
         {requests.map((request) => {
           const { name } = request;
@@ -736,7 +736,7 @@ const MapRequestList = ({
           return (
             <li
               key={request.id}
-              className="flex items-stretch border-b border-gray-border last:border-b-0"
+              className="flex shrink-0 items-stretch overflow-hidden rounded-lg bg-frosted-blue"
             >
               <button
                 type="button"

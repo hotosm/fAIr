@@ -36,10 +36,10 @@ const FeatureLabel = ({
 }) => {
   const Icon = slug ? getFeatureIcon(slug) : LayerStackIcon;
   return (
-    <span className="flex min-w-0 items-center gap-2 text-xs text-dark">
+    <span className="flex min-w-0 items-center gap-2 text-sm text-dark">
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="truncate">
-        {slug ? featureDisplayName(slug) : "All"}
+        {slug ? featureDisplayName(slug) : "All features"}
       </span>
       <span className="text-grey">{count}</span>
     </span>
@@ -64,8 +64,7 @@ const FeatureFilter = ({
   const selectedCount = options.find(([slug]) => slug === value)?.[1] ?? 0;
 
   return (
-    <div className="flex w-full flex-col gap-2 md:w-[280px]">
-      <p className="text-xs text-dark">Feature</p>
+    <div className="w-full md:w-[200px]">
       <DropDown
         ref={dropdownRef}
         sync="width"
@@ -81,14 +80,14 @@ const FeatureFilter = ({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={`Feature: ${value ? featureDisplayName(value) : "All"}, ${selectedCount}`}
-            className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-gray-border bg-gray-white px-3"
+            aria-label={`Feature: ${value ? featureDisplayName(value) : "All features"}, ${selectedCount}`}
+            className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-gray-border bg-white px-3"
           >
             <FeatureLabel slug={value} count={selectedCount} />
             <ChevronDownIcon
               aria-hidden
               className={cn(
-                "size-3 shrink-0 text-grey transition-transform",
+                "size-3 shrink-0 text-dark transition-transform",
                 isOpen && "rotate-180",
               )}
             />
@@ -158,12 +157,7 @@ export const CatalogToolbar = ({
   isAuthenticated,
   onChange,
 }: CatalogToolbarProps) => (
-  <div className="flex flex-wrap items-center gap-x-4 gap-y-3.5 md:items-end md:gap-y-3">
-    <FeatureFilter
-      points={points}
-      value={feature}
-      onChange={(slug) => onChange({ feature: slug })}
-    />
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-3.5 md:gap-y-3">
     <label className="flex h-11 w-full cursor-text items-center gap-2 rounded-lg border border-gray-border bg-white px-3 focus-within:border-grey md:w-auto md:flex-1 lg:w-[280px] lg:flex-none">
       <SearchIcon aria-hidden className="size-4 shrink-0 text-grey" />
       <span className="sr-only">Search {kindNoun(kind, 2)}</span>
@@ -177,10 +171,16 @@ export const CatalogToolbar = ({
         className="h-full min-w-0 flex-1 bg-transparent text-sm text-dark outline-none placeholder:text-grey"
       />
     </label>
+    <FeatureFilter
+      points={points}
+      value={feature}
+      onChange={(slug) => onChange({ feature: slug })}
+    />
     <ChoiceMenu
       name="Show"
       labels={isAuthenticated ? OWNER_LABELS : VISITOR_LABELS}
       value={owner}
+      outlined
       onChange={(next) => onChange({ owner: next })}
     />
     {isAuthenticated && (
@@ -188,20 +188,21 @@ export const CatalogToolbar = ({
         name="Visibility"
         labels={VISIBILITY_LABELS}
         value={visibility}
+        outlined
         onChange={(next) => onChange({ visibility: next })}
       />
     )}
-    <ChoiceMenu
-      name="Sort"
-      labels={
-        kind === "training"
-          ? SORT_LABELS
-          : { ...SORT_LABELS, models: undefined }
-      }
-      value={sort}
-      onChange={(next) => onChange({ sort: next })}
-    />
-    <div className="ml-auto flex h-11 shrink-0 items-center gap-4">
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 md:ml-auto">
+      <ChoiceMenu
+        name="Sort"
+        labels={
+          kind === "training"
+            ? SORT_LABELS
+            : { ...SORT_LABELS, models: undefined }
+        }
+        value={sort}
+        onChange={(next) => onChange({ sort: next })}
+      />
       {count !== undefined && (
         <p className="text-sm font-semibold text-dark" aria-live="polite">
           {count} {kindNoun(kind, count)}

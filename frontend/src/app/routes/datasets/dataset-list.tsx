@@ -26,11 +26,9 @@ const INTROS: Record<CatalogKind, string> = {
 };
 
 const KindTabs = ({ active }: { active: CatalogKind }) => {
-  const training = useMapPoints("training");
-  const predictions = useMapPoints("predictions");
   const tabs = [
-    { kind: "training", label: "Training", points: training.data },
-    { kind: "predictions", label: "Predictions", points: predictions.data },
+    { kind: "training", label: "Training" },
+    { kind: "predictions", label: "Predictions" },
   ] as const;
   return (
     <div
@@ -38,22 +36,19 @@ const KindTabs = ({ active }: { active: CatalogKind }) => {
       aria-label="Kind of dataset"
       className="mt-4 flex border-b border-gray-border md:mt-7"
     >
-      {tabs.map(({ kind, label, points }) => (
+      {tabs.map(({ kind, label }) => (
         <Link
           key={kind}
           to={listPath(kind)}
           aria-current={kind === active ? "page" : undefined}
           className={cn(
-            "-mb-px flex min-h-11 flex-1 items-center justify-center gap-1.5 border-b-2 px-4 text-sm font-medium md:flex-none",
+            "-mb-px flex min-h-11 flex-1 items-center justify-center border-b-2 px-4 text-sm font-medium md:flex-none",
             kind === active
               ? "border-primary text-dark"
               : "border-transparent text-grey",
           )}
         >
           {label}
-          <span className="font-normal text-grey">
-            {points?.features.length}
-          </span>
         </Link>
       ))}
     </div>

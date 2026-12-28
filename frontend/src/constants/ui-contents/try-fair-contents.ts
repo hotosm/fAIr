@@ -14,7 +14,7 @@ export const TRY_FAIR_PAGE_CONTENT: TTryFairPageContent = {
     mapButtonRunning: "Mapping...",
     mapButtonUpToDate: "Nothing to map. Move the box or change the settings.",
     mapOutput: {
-      label: "Map Output",
+      label: "Map output",
     },
     parameters: {
       label: "Parameters",

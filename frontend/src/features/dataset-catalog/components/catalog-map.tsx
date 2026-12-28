@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { FitToBounds, MapButtons } from "@/components/map";
+import { HOT_BASEMAP_STYLE } from "@/config";
 import { FilledLocationIcon } from "@/components/ui/icons";
 import { ToolTipPlacement } from "@/enums";
 import { LocateGridIcon } from "@/components/ui/icons/locate-grid-icon";
@@ -19,7 +20,6 @@ import {
 import { entryPath, kindNoun } from "@/features/dataset-catalog/utils/entries";
 import { useMapStore } from "@/store/map-store";
 
-const BASEMAP = "https://map-style.hotosm.org/style.json";
 const SOURCE = "catalog-points";
 const CLUSTERS = "catalog-clusters";
 const POINTS = `${CLUSTERS}-point`;
@@ -68,7 +68,7 @@ export const CatalogMap = ({
   useEffect(() => {
     const instance = new Map({
       container: containerRef.current!,
-      style: BASEMAP,
+      style: HOT_BASEMAP_STYLE,
       center: [20, 10],
       zoom: 0.8,
       dragRotate: false,

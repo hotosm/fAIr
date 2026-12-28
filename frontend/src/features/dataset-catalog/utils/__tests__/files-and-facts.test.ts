@@ -17,6 +17,7 @@ import {
   imageryDescription,
   modelAccuracy,
   predictionFiles,
+  parameterLabel,
   settingFacts,
   trainingFacts,
   validationAnswer,
@@ -322,11 +323,21 @@ it("shows a long link setting as its host, with the link to copy", () => {
   ).toEqual([
     { label: "Classes", value: "osm:building" },
     {
-      label: "Buildings uri",
+      label: "Buildings link",
       value: "postpass.geofabrik.de",
       copy: { text: link, what: "link" },
     },
   ]);
+});
+
+it.each([
+  ["buildings_geojson_uri", "Buildings GeoJSON link"],
+  ["labels_url", "Labels link"],
+  ["confidence_threshold", "Confidence threshold"],
+  ["_private", "Private"],
+  ["use_constructor", "Use constructor"],
+])("labels the parameter %s as %s", (key, label) => {
+  expect(parameterLabel(key)).toBe(label);
 });
 
 it.each(["http://host:99999/x", "https://", "s3://bucket/key", 2])(

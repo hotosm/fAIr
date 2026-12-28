@@ -160,7 +160,7 @@ export const MODELS_CONTENT: TModelsContent = {
             "Choose the type of model training to apply. Basic training is the fastest, ideal for quick results. Intermediate takes more time for balanced performance, while Advanced requires the longest time but provides the most optimized results.",
         },
         advancedSettings: {
-          label: "Advanced Settings",
+          label: "Advanced settings",
           toolTip:
             "Modify additional parameters for fine-tuning your model training.",
         },

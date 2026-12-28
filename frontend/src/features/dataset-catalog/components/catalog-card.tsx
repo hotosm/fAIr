@@ -17,7 +17,10 @@ import { cn } from "@/utils";
 const CountAndOwner = ({ entry }: { entry: CatalogEntry }) => {
   const count = entry.count ?? entry.tileCount;
   return (
-    <div className="mt-auto flex items-baseline gap-3 text-sm text-grey">
+    <div className="mt-auto flex items-center gap-3 text-sm text-grey">
+      <span className="shrink-0 rounded bg-primary px-1.5 text-xs font-medium leading-5 text-white">
+        ID: {entry.id}
+      </span>
       {count !== undefined && (
         <p className="shrink-0">
           <b className="font-semibold text-dark">{count.toLocaleString()}</b>{" "}
@@ -59,7 +62,6 @@ export const CatalogCard = ({
       <EntryPreview entry={entry} className="aspect-[7/4] w-full" />
       <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4 pt-3.5">
         <h2 className="break-words text-base font-medium leading-[22px]">
-          <span className="font-normal text-grey">#{entry.id}</span>{" "}
           {entry.title}
         </h2>
         <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1.5">

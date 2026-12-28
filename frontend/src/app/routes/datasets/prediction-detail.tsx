@@ -22,7 +22,7 @@ import {
   DownloadMenu,
   FactList,
   HEADER_LINK,
-  HeaderLink,
+  HeaderTextLink,
   LimitationsBox,
   LoadBox,
 } from "@/features/dataset-catalog/components/detail-parts";
@@ -215,14 +215,6 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
               View map request
             </Link>
           )}
-          {isPublic && (
-            <HeaderLink
-              download
-              href={predictionFileUrl(prediction.id, "layers.qlr")}
-            >
-              QGIS file
-            </HeaderLink>
-          )}
           {canPublish && (
             <ToolTip content={isPublic ? "Published" : "Publish to Datasets"}>
               <button
@@ -248,6 +240,13 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
           {isPublic && isStaff && <AdminMenu entry={entry} />}
           <DownloadMenu files={predictionFiles(prediction, advanced)} />
         </>
+      }
+      links={
+        isPublic && (
+          <HeaderTextLink href={predictionFileUrl(prediction.id, "layers.qlr")}>
+            QGIS file
+          </HeaderTextLink>
+        )
       }
       factRows={[
         [

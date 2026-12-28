@@ -38,11 +38,13 @@ export const ChoiceMenu = <TKey extends string>({
   labels,
   value,
   onChange,
+  outlined = false,
 }: {
   name: string;
   labels: Partial<Record<TKey, string>>;
   value: TKey;
   onChange: (key: TKey) => void;
+  outlined?: boolean;
 }) => {
   const { onDropdownHide, dropdownRef } = useDropdownMenu();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -57,7 +59,12 @@ export const ChoiceMenu = <TKey extends string>({
           ref={triggerRef}
           type="button"
           aria-label={`${name}: ${labels[value]}`}
-          className="flex min-h-11 items-center gap-2 px-1 text-sm text-dark"
+          className={cn(
+            "flex min-h-11 items-center gap-2 text-sm text-dark",
+            outlined
+              ? "rounded-md border border-gray-border bg-white px-3"
+              : "px-1",
+          )}
         >
           {labels[value]}
           <ChevronDownIcon aria-hidden className="size-3" />

@@ -614,7 +614,15 @@ export const ImageryLocationDialog = ({
               </div>
               {/* Sticky, so it stays in view while the dialog scrolls; the negative margin cancels its height and the gap. */}
               {floatingActions(
-                "sticky bottom-0 -mt-20 h-16 shrink-0 items-end p-3 pb-9",
+                cn(
+                  "sticky bottom-0 -mt-20 h-16 shrink-0 items-end p-3 pb-9",
+                  // Clears MapLibre's attribution, which wraps to two lines on a phone-width map.
+                  isOAM &&
+                    !geoJSONTab &&
+                    !listOpen &&
+                    !showRecent &&
+                    "max-md:-mt-28 max-md:h-24 max-md:pb-16",
+                ),
               )}
             </div>
           </div>
