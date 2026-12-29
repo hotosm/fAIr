@@ -19,11 +19,11 @@ As of 30 October 2026, unless stated otherwise:
 
 ## At a glance
 
-| Goal                                                      | Target       | Status (3 December 2026)                                                                                                                 |
-| --------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Open geo-AI model library                                 | 20 models    | [5 base models](../overview/models.md) in the current version for buildings, trees, building damage and solid waste, more in development |
-| Open Mapping Gurus (manual training datasets)             | 12 locations | [9 complete, 3 ongoing](../datasets/index.md#open-mapping-gurus)                                                                         |
-| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [27 with agreements signed or sent](field-projects.md), 24 with results submitted; the datasets are not released yet                     |
+| Goal                                                      | Target       | Status (3 December 2026)                                                                                                                     |
+| --------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open geo-AI model library                                 | 20 models    | [5 base models](../overview/models.md) in the current version for buildings, trees, building damage and solid waste, more in development     |
+| Open Mapping Gurus (manual training datasets)             | 12 locations | [10 complete, 2 ongoing](../datasets/index.md#open-mapping-gurus) (29 December 2026)                                                         |
+| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [27 with agreements signed or sent](field-projects.md), 26 with results submitted, 19 approved; datasets not yet released (29 December 2026) |
 
 ## Open Mapping Gurus
 
