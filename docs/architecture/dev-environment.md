@@ -14,6 +14,7 @@ branch: CI builds the images on every push, and a redeploy pulls them.
 
 - App: https://dev.ai.hotosm.org (frontend + API, hanko login)
 - STAC: https://stac.dev.ai.hotosm.org
+- STAC Browser: https://stac.dev.ai.hotosm.org/browser/
 - Access: `ssh fair-dev`
 
 ## Layout on the box
@@ -22,7 +23,7 @@ Everything lives in `/opt/fAIr-app` (a `develop` checkout):
 
 | File                     | Purpose                                                                  |
 | ------------------------ | ------------------------------------------------------------------------ |
-| `docker-compose.yml`     | base stack (api, worker, dataset-worker, postgres, minio, stac, mlflow, zenml, frontend) |
+| `docker-compose.yml`     | base stack (api, worker, dataset-worker, postgres, minio, stac, stac-browser, mlflow, zenml, frontend) |
 | `docker-compose.dev.yml` | dev override: Caddy ingress, restart policies, the inline Caddyfile      |
 | `.env`                   | all runtime config and secrets (not in git)                              |
 
@@ -80,7 +81,7 @@ sudo systemctl status fAIr-app
 ## Logs
 
 Check container status and follow a service. Services: `api`, `worker`,
-`dataset-worker`, `caddy`, `stac`, `zenml`, `mlflow`, `postgres`, `minio`.
+`dataset-worker`, `caddy`, `stac`, `stac-browser`, `zenml`, `mlflow`, `postgres`, `minio`.
 
 ```bash
 cd /opt/fAIr-app

@@ -25,7 +25,7 @@ Open <http://localhost:8000>. The first boot pulls images and applies database
 migrations, so it takes a few minutes; later starts are quick.
 
 This runs the API, the frontend, two background workers, and the full dependency
-set: Postgres with PostGIS, MinIO, a STAC catalog, MLflow, and a ZenML server.
+set: Postgres with PostGIS, MinIO, a STAC catalog with STAC Browser, MLflow, and a ZenML server.
 To run from source instead, run `docker compose build` first.
 
 ## Test the whole flow
@@ -72,6 +72,7 @@ your account an admin.
 | Health probes         | <http://localhost:8000/api/v1/health/> |                             |
 | ZenML                 | <http://localhost:8080>                | `default`, empty password   |
 | STAC                  | <http://localhost:8082/collections>    |                             |
+| STAC Browser          | <http://localhost:8083/browser/>       |                             |
 | MLflow                | <http://localhost:5000>                |                             |
 | MinIO console         | <http://localhost:9001>                | `minioadmin` / `minioadmin` |
 | PostgreSQL            | `localhost:5434`                       | `admin` / `password`        |
