@@ -418,13 +418,15 @@ describe("advanced model picker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "View details of trees-1" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Bidur" }));
+    fireEvent.click(screen.getByRole("button", { name: "View sample" }));
     delete trees1["fair:preview"];
     expect(onViewSample).toHaveBeenCalledExactlyOnceWith(trees[0].stac);
     expect(onFeatureChange).toHaveBeenCalledExactlyOnceWith("trees");
     expect(onClose).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.queryByText("Sample area")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "View sample" }),
+    ).not.toBeInTheDocument();
   });
 
   it("marks the model already in use instead of offering it again", () => {
