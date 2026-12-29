@@ -309,7 +309,7 @@ export const useModelsTrainedOn = (datasetId: number, enabled: boolean) =>
     queryFn: async () => {
       const { data } = await apiClient.get<{ results: TrainedModel[] }>(
         "local-models/",
-        { params: { runs__dataset: datasetId, limit: 100 } },
+        { params: { runs__dataset: datasetId, published: "all", limit: 100 } },
       );
       return data.results;
     },
