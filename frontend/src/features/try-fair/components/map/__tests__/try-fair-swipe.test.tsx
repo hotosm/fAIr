@@ -100,6 +100,23 @@ describe("TryFairSwipe", () => {
     vi.unstubAllGlobals();
   });
 
+  it("draws the underlay on the before map once that has loaded", () => {
+    const underlay = vi.fn(() => null);
+    render(
+      <TryFairSwipe
+        map={mainMap}
+        preImageryUrl="https://tiles.example/{z}/{x}/{y}"
+        predictions={null}
+        predictionBBox={null}
+        outputType={TryFairMapOutputType.POLYGON}
+        underlay={underlay}
+      />,
+    );
+    expect(underlay).toHaveBeenLastCalledWith(null);
+    act(() => createdMaps[0].handlers.load());
+    expect(underlay).toHaveBeenLastCalledWith(createdMaps[0]);
+  });
+
   it("renders nothing and creates no map without pre imagery", () => {
     renderSwipe(null);
 

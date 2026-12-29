@@ -397,6 +397,7 @@ def _materialize_dataset_assets(
             imagery_format=imagery_format,
         )
 
+    (labels_prefix / StoragePaths.AOI_FILENAME).write_text(json.dumps(geometry))
     labels_file.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
 
     chips_hrefs = {name: str(prefix) for name, prefix in prefixes.items()}

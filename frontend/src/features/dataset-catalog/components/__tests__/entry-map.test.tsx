@@ -29,16 +29,20 @@ const map = vi.hoisted(() => ({
     unsubscribe: () => {},
   })),
 }));
+const resultMap = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-map-instance", () => ({
   useMapInstance: () => ({ map, mapContainerRef: { current: null } }),
 }));
 vi.mock("@/features/try-fair/components/map/result-map", () => ({
-  ResultMap: ({ children, controls }: Record<string, ReactNode>) => (
-    <>
-      {controls}
-      {children}
-    </>
-  ),
+  ResultMap: (props: Record<string, ReactNode>) => {
+    resultMap(props);
+    return (
+      <>
+        {props.controls}
+        {props.children}
+      </>
+    );
+  },
 }));
 
 const AREA: GeoJSON.Polygon = {
@@ -56,12 +60,12 @@ const renderMap = (
   geometry: GeoJSON.Geometry | null,
   beforeImageryUrl?: string,
   isLoading = false,
+  kind = "training",
+  area: GeoJSON.Polygon | null = AREA,
 ) =>
   render(
     <EntryMap
-      entry={
-        { kind: "training", beforeImageryUrl, geometry: AREA } as CatalogEntry
-      }
+      entry={{ kind, beforeImageryUrl, geometry: area } as CatalogEntry}
       features={{
         type: "FeatureCollection",
         features: geometry
@@ -197,4 +201,44 @@ it.each([
     bounds,
     expect.objectContaining({ maxZoom: 18 }),
   );
+});
+
+const outline = (side: "main" | "before") => {
+  const { imagery, swipe } = resultMap.mock.lastCall![0];
+  cleanup();
+  map.addSource.mockClear();
+  map.addLayer.mockClear();
+  render(side === "main" ? imagery : swipe.underlay(map));
+  return map.addSource.mock.calls;
+};
+
+it.each(["main", "before"] as const)(
+  "outlines the area of a dataset on the %s map",
+  (side) => {
+    renderMap(null);
+    expect(outline(side)).toEqual([
+      ["catalog-area", { type: "geojson", data: AREA }],
+    ]);
+    expect(map.addLayer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "line", source: "catalog-area" }),
+    );
+  },
+);
+
+it("names the area in the legend", () => {
+  renderMap(null);
+  expect(resultMap.mock.lastCall![0].legendItems).toEqual([
+    expect.objectContaining({ label: "Dataset area", fillOpacity: 0 }),
+  ]);
+});
+
+it("draws no outline on a prediction", () => {
+  renderMap(null, undefined, false, "predictions");
+  expect(outline("main")).toEqual([]);
+});
+
+it("shows no area on a dataset without one", () => {
+  renderMap(null, undefined, false, "training", null);
+  expect(resultMap.mock.lastCall![0].legendItems).toEqual([]);
+  expect(outline("main")).toEqual([]);
 });

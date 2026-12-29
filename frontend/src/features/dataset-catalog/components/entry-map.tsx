@@ -18,6 +18,7 @@ import { kindNoun } from "@/features/dataset-catalog/utils/entries";
 import { imagerySource } from "@/features/dataset-catalog/utils/overlay-style";
 import { ResultMap } from "@/features/try-fair/components/map/result-map";
 import { useIsDrawing } from "@/features/try-fair/hooks/use-is-drawing";
+import { AOI_OUTLINE_PAINT } from "@/features/try-fair/hooks/use-map-large-area";
 import { PREDICTION_LAYER_IDS } from "@/features/try-fair/utils/common";
 import { tileLegendItems } from "@/features/user-profile/components/map-requests/result-tiles";
 import type { PredictionClassStyle } from "@/features/try-fair/utils/prediction-classes";
@@ -26,6 +27,7 @@ import type { BBOX } from "@/types";
 
 const IMAGERY = "catalog-imagery";
 const CLUSTERS = "catalog-feature-clusters";
+const AREA = "catalog-area";
 /** Roads are long enough to see from further out than buildings or trees. */
 const VISIBLE_ZOOM = { lines: 14, others: 16 };
 const FRAME =
@@ -38,6 +40,26 @@ const ImageryLayer = ({ map, url }: { map: Map | null; url?: string }) => {
     if (!map || !url) return;
     map.addSource(IMAGERY, imagerySource(url));
     map.addLayer({ id: IMAGERY, type: "raster", source: IMAGERY });
+  }, [map]);
+  return null;
+};
+
+const AreaOutline = ({
+  map,
+  area,
+}: {
+  map: Map | null;
+  area: GeoJSON.Geometry | null;
+}) => {
+  useEffect(() => {
+    if (!map || !area) return;
+    map.addSource(AREA, { type: "geojson", data: area });
+    map.addLayer({
+      id: AREA,
+      type: "line",
+      source: AREA,
+      paint: AOI_OUTLINE_PAINT,
+    });
   }, [map]);
   return null;
 };
@@ -155,6 +177,10 @@ export const EntryMap = ({
     () => (tilesUrl ? { url: tilesUrl, filter: null } : null),
     [tilesUrl],
   );
+  const areaOutline = (shownMap: Map | null) =>
+    entry.kind === "training" && (
+      <AreaOutline map={shownMap} area={entry.geometry} />
+    );
   return (
     <figure className={FRAME}>
       <ResultMap
@@ -169,15 +195,27 @@ export const EntryMap = ({
           preImageryUrl: entry.beforeImageryUrl,
           labels: swipeLabels,
           labelInset: LABEL_INSET,
+          underlay: areaOutline,
         }}
         legendItems={
           entry.kind === "training"
-            ? shares.map(({ label, color, count }) => ({
-                label: `${label} (${count.toLocaleString()})`,
-                fillColor: color,
-                fillOpacity: isPoint ? 1 : 0.3,
-                shape: isPoint ? "circle" : "square",
-              }))
+            ? [
+                ...shares.map(({ label, color, count }) => ({
+                  label: `${label} (${count.toLocaleString()})`,
+                  fillColor: color,
+                  fillOpacity: isPoint ? 1 : 0.3,
+                  shape: isPoint ? ("circle" as const) : ("square" as const),
+                })),
+                ...(entry.geometry
+                  ? [
+                      {
+                        label: "Dataset area",
+                        fillColor: AOI_OUTLINE_PAINT["line-color"],
+                        fillOpacity: 0,
+                      },
+                    ]
+                  : []),
+              ]
             : tiles
               ? tileLegendItems(classStyle)
               : undefined
@@ -202,7 +240,12 @@ export const EntryMap = ({
             <FullScreenButton />
           </>
         }
-        imagery={<ImageryLayer map={map} url={entry.imageryUrl} />}
+        imagery={
+          <>
+            <ImageryLayer map={map} url={entry.imageryUrl} />
+            {areaOutline(map)}
+          </>
+        }
       >
         {!entry.beforeImageryUrl && (
           <FeatureClusters
