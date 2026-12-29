@@ -61,6 +61,14 @@ export type ModelInput = {
   "fair:optional"?: boolean;
 };
 
+export type StacProvider = {
+  name: string;
+  description?: string;
+  url?: string;
+  /** STAC provider roles: "producer", "licensor", "processor", "host". */
+  roles?: string[];
+};
+
 export type BaseModelStacItem = {
   id: string;
   bbox?: BBOX;
@@ -106,13 +114,7 @@ export type BaseModelStacItem = {
     "fair:training_duration_seconds"?: number;
     version?: string;
     keywords: string[];
-    providers: Array<{
-      name: string;
-      description?: string;
-      url?: string;
-      /** STAC provider roles: "producer", "licensor", "processor", "host". */
-      roles?: string[];
-    }>;
+    providers: StacProvider[];
   };
   assets: {
     model?: StacAsset;

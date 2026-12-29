@@ -38,7 +38,7 @@ it("heads the page with the number and title", () => {
     kind: "training",
     id: 42,
     title: "Kakuma solar panels",
-    username: "mapper",
+    madeBy: "mapper",
     createdAt: "2026-12-26T00:00:00Z",
     hashtags: [],
   } as unknown as CatalogEntry;
@@ -63,7 +63,7 @@ it("offers the QGIS file as a download link below the header actions", () => {
             kind: "training",
             id: 42,
             title: "Kakuma solar panels",
-            username: "mapper",
+            madeBy: "mapper",
             createdAt: "2026-12-26T00:00:00Z",
             hashtags: [],
           } as unknown as CatalogEntry

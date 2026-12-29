@@ -35,6 +35,7 @@ from fair.osm import Bounds, Engine, OSMFetchError, features_on_chips, fetch_osm
 from shapely.geometry import shape
 from upath import UPath
 
+from accounts.models import OsmUser
 from shared.chips import (
     chip_files,
     chips_every_input_has,
@@ -88,6 +89,17 @@ def _ensure_build_continues(dataset: Dataset) -> None:
         raise TimeoutError(f"Build ran longer than {limit}")
 
 
+def _item_providers(user: OsmUser, providers: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    account = user.stac_producer()
+    if not providers:
+        return [account]
+    # The item's citation names its first provider.
+    ordered = sorted(providers, key=lambda provider: "producer" not in provider["roles"])
+    if any(provider["name"] == account["name"] for provider in ordered):
+        return ordered
+    return [*ordered, {**account, "roles": ["processor"]}]
+
+
 @task(queue_name="datasets")
 def build_dataset(
     *,
@@ -103,6 +115,7 @@ def build_dataset(
     labels_url: str | None = None,
     labels_file_uri: str | None = None,
     labels_license: str | None = None,
+    providers: list[dict[str, Any]] | None = None,
     class_property: str = DEFAULT_CLASS_PROPERTY,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
     imagery_format: str = DEFAULT_IMAGERY_FORMAT,
@@ -148,7 +161,7 @@ def build_dataset(
                     description=description,
                     user_id=str(dataset.user.osm_id),
                     item_id=dataset.stac_id,
-                    providers=[dataset.user.stac_producer()],
+                    providers=_item_providers(dataset.user, providers),
                     source_imagery=dataset.primary_imagery,
                     imagery_hrefs=dict(dataset.imagery),
                     geometry=built.geometry,

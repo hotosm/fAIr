@@ -350,6 +350,13 @@ class DatasetViewSet(
                     "label_tasks": ["semantic-segmentation"],
                     "labels_url": "https://example.org/damage-survey.geojson",
                     "class_property": "damage",
+                    "providers": [
+                        {
+                            "name": "Example Mappers",
+                            "roles": ["producer"],
+                            "url": "https://example.org",
+                        }
+                    ],
                     "keywords": ["building", "polygon"],
                     "label_type": "vector",
                     "geometry_types": ["polygon"],
@@ -411,6 +418,7 @@ class DatasetViewSet(
                     labels_url=payload.get("labels_url"),
                     labels_file_uri=labels_file_uri,
                     labels_license=payload.get("labels_license"),
+                    providers=payload.get("providers"),
                     class_property=payload["class_property"],
                     imagery_quality=payload["imagery_quality"],
                     imagery_format=payload["imagery_format"],

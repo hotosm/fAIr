@@ -173,31 +173,6 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
     ...(isFromOsm ? ["Covers only shapes mapped in OpenStreetMap."] : []),
   ];
 
-  const about = [
-    classStyle && (
-      <Attributes key="attributes" style={classStyle} model={model} />
-    ),
-    <CiteBox
-      key="cite"
-      citation={citation(entry)}
-      credits={[
-        ...(isPublic && item ? [licenseCredit("Result", item.license)] : []),
-        ...(isFromOsm
-          ? ["Shapes: © OpenStreetMap contributors, ODbL 1.0"]
-          : []),
-        ...imagery.credits,
-        ...(model ? [modelCredit(model)] : []),
-      ]}
-      isLoading={
-        imagery.isLoading ||
-        itemLoading ||
-        modelLoading ||
-        isLoading ||
-        tileFieldsLoading
-      }
-    />,
-  ];
-
   return (
     <DetailLayout
       entry={entry}
@@ -318,10 +293,32 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
             ]}
           />
           <LimitationsBox limits={limits} />
+          <CiteBox
+            citation={citation(entry)}
+            credits={[
+              ...(isPublic && item
+                ? [licenseCredit("Result", item.license)]
+                : []),
+              ...(isFromOsm
+                ? ["Shapes: © OpenStreetMap contributors, ODbL 1.0"]
+                : []),
+              ...imagery.credits,
+              ...(model ? [modelCredit(model)] : []),
+            ]}
+            isLoading={
+              imagery.isLoading ||
+              itemLoading ||
+              modelLoading ||
+              isLoading ||
+              tileFieldsLoading
+            }
+          />
         </>
       }
       boxes={[
-        ...about,
+        classStyle && (
+          <Attributes key="attributes" style={classStyle} model={model} />
+        ),
         advanced && isPublic && (
           <LoadBox key="load" code={predictionSnippet(stacItemUrl(entry))} />
         ),

@@ -1,4 +1,5 @@
 import { taskName } from "@/components/shared/task-label";
+import { producerNames } from "@/features/try-fair/components/model-picker/model-usage";
 import { getModelUsed } from "@/features/user-profile/components/overview/map-request-fields";
 import type {
   CatalogEntry,
@@ -94,7 +95,7 @@ export const datasetEntry = (dataset: DatasetRow): CatalogEntry => {
     isPinned: dataset.is_pinned,
     isStarred: dataset.is_starred,
     starCount: dataset.star_count,
-    username: dataset.user.username,
+    madeBy: producerNames(properties) || dataset.user.username,
     createdAt: dataset.created_at,
     count: labelCount(dataset),
     geometry: dataset.stac.geometry,
@@ -133,7 +134,7 @@ export const predictionEntry = (prediction: PredictionRow): CatalogEntry => ({
   isPinned: prediction.is_pinned,
   isStarred: prediction.is_starred,
   starCount: prediction.star_count,
-  username: prediction.user.username,
+  madeBy: prediction.user.username,
   createdAt: prediction.submitted_at,
   count: prediction.feature_count,
   geometry: prediction.geometry,
@@ -172,9 +173,6 @@ export const stacItemUrl = ({
 
 export const kindNoun = (kind: CatalogKind, count: number): string =>
   `${kind === "training" ? "dataset" : "prediction"}${count === 1 ? "" : "s"}`;
-
-export const countNoun = (kind: CatalogKind, count: number): string =>
-  `${kind === "training" ? "label" : "feature"}${count === 1 ? "" : "s"}`;
 
 export const formatDay = (date: string): string =>
   new Date(date).toLocaleDateString("en-GB", {

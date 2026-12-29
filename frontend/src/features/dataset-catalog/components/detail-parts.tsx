@@ -90,11 +90,6 @@ export const DetailHeader = ({
           <span className="font-normal text-grey">#{entry.id}</span>{" "}
           {entry.title}
         </h1>
-        {entry.description && (
-          <p className="max-w-[720px] break-words text-sm text-dark md:text-base">
-            {entry.description}
-          </p>
-        )}
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
           {entry.category && <FeatureBadge label={entry.category} />}
           <ShapeTag shape={entry.shape} task={entry.task} />
@@ -107,7 +102,12 @@ export const DetailHeader = ({
           {entry.isPrivate && <PrivateBadge />}
           <HuggingFaceBadge url={entry.huggingFaceUrl} />
           <span className="flex w-full items-center text-sm text-grey md:w-auto">
-            {entry.username} · {formatDay(entry.createdAt)}
+            <span>
+              {entry.madeBy}{" "}
+              <span className="whitespace-nowrap">
+                · {formatDay(entry.createdAt)}
+              </span>
+            </span>
             {advanced && !entry.isPrivate && (
               <span className="ml-1.5">
                 <StarButton entry={entry} />
@@ -127,6 +127,11 @@ export const DetailHeader = ({
             </Link>
           ))}
         </div>
+        {entry.description && (
+          <p className="max-w-[720px] break-words text-sm text-dark md:text-base">
+            {entry.description}
+          </p>
+        )}
       </div>
       {(action || links) && (
         <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">

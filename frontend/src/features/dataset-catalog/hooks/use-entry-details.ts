@@ -16,8 +16,7 @@ export const useEntryDetails = (
 } => {
   const { data: model } = useStacModelItem(entry.modelStacId);
   const facts = [
-    entry.count !== null &&
-      entry.tileCount !== undefined &&
+    entry.tileCount !== undefined &&
       `${entry.tileCount.toLocaleString()} ${entry.tileCount === 1 ? "tile" : "tiles"}`,
     entry.tileShape && `${entry.tileShape[1]} px`,
     entry.gsd !== undefined && formatResolution(entry.gsd),
