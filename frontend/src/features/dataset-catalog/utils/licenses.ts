@@ -1,5 +1,8 @@
 import type { OAMImageryItem } from "@/features/try-fair/api/hot-imagery";
-import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
+import type {
+  BaseModelStacItem,
+  StacProvider,
+} from "@/features/try-fair/api/stac";
 
 export const PUBLISH_LICENSES = [
   "CC-BY-4.0",
@@ -159,8 +162,17 @@ const modelLicenses = (model?: BaseModelStacItem): License[] => {
   });
 };
 
-export const licenseCredit = (label: string, license?: string): string =>
-  `${label}: ${toLicense(license).name}`;
+export const licenseCredit = (
+  label: string,
+  license?: string,
+  providers: StacProvider[] = [],
+): string => {
+  const licensors = providers
+    .filter(({ roles }) => roles?.includes("licensor"))
+    .map(({ name }) => name);
+  const holder = licensors.length > 0 ? `© ${licensors.join(", ")}, ` : "";
+  return `${label}: ${holder}${toLicense(license).name}`;
+};
 
 export const modelCredit = (model: BaseModelStacItem): string =>
   `Model: ${[model.properties.title, ...modelLicenses(model).map(({ name }) => name)].join(", ")}`;

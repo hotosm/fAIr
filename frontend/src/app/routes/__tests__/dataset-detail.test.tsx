@@ -83,6 +83,18 @@ it.each([
   );
 });
 
+it("cites the licensor as the copyright holder of the labels", () => {
+  properties.license = "CC-BY-4.0";
+  properties.providers = [
+    { name: "UN Mappers", roles: ["producer", "licensor"] },
+    { name: "mapper", roles: ["processor"] },
+  ];
+  render(<DatasetDetailPage />, { wrapper: MemoryRouter });
+  expect(screen.getByText(/^UN Mappers \(2026\)/).textContent).toContain(
+    "\nLabels: © UN Mappers, CC BY 4.0\n",
+  );
+});
+
 it("offers the citation to copy once the imagery license is known", () => {
   imagery.isLoading = true;
   const { rerender } = render(<DatasetDetailPage />, { wrapper: MemoryRouter });

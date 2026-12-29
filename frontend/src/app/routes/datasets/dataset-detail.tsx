@@ -269,7 +269,11 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
             credits={[
               properties.license === OSM_LICENSE
                 ? "Labels: © OpenStreetMap contributors, ODbL 1.0"
-                : licenseCredit("Labels", properties.license),
+                : licenseCredit(
+                    "Labels",
+                    properties.license,
+                    properties.providers,
+                  ),
               ...imagery.credits,
             ]}
             isLoading={imagery.isLoading}

@@ -364,7 +364,7 @@ class DatasetViewSet(
                     "providers": [
                         {
                             "name": "Example Mappers",
-                            "roles": ["producer"],
+                            "roles": ["producer", "licensor"],
                             "url": "https://example.org",
                         }
                     ],
