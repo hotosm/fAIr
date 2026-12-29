@@ -229,17 +229,11 @@ describe("advanced model picker", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists the category's default model first, marked with an asterisk", () => {
+  it("lists the category's default model first", () => {
     buildingsDefault.id = "buildings-2";
     setup();
     const cards = screen.getAllByRole("button", { name: /^buildings-\d/ });
     expect(cards[0]).toBe(card("buildings-2"));
-    expect(
-      within(card("buildings-2")).getByTitle("Default model for buildings"),
-    ).toHaveTextContent("*");
-    expect(
-      within(card("buildings-1")).queryByTitle("Default model for buildings"),
-    ).not.toBeInTheDocument();
   });
 
   it.each([

@@ -6,7 +6,12 @@ import {
 } from "@/components/shared/state-badges";
 import { TaskLabel, taskName } from "@/components/shared/task-label";
 import { Dialog } from "@/components/ui/dialog";
-import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
+import {
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+} from "@/components/ui/icons";
+import { STAC_BROWSER_URL } from "@/config";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
@@ -138,6 +143,14 @@ const PretrainedSource = ({ value }: { value?: string | null }) => {
   );
 };
 
+/** The model's item page in STAC Browser, which mirrors the catalog's API paths. */
+export const stacBrowserItemUrl = (
+  browserUrl: string,
+  source: "base" | "local",
+  itemId: string,
+) =>
+  `${browserUrl.replace(/\/?$/, "/")}collections/${source}-models/items/${encodeURIComponent(itemId)}`;
+
 /**
  * Everything worth knowing about a model before choosing it: description,
  * specs, keywords and its default prediction settings. "Use this model"
@@ -201,9 +214,26 @@ export const ModelDetailsDialog = ({
       {model && properties && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <h3 className="text-lg font-semibold text-dark">
-              {properties.title || model.name}
-            </h3>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-lg font-semibold text-dark">
+                {properties.title || model.name}
+              </h3>
+              {STAC_BROWSER_URL && (
+                <a
+                  href={stacBrowserItemUrl(
+                    STAC_BROWSER_URL,
+                    source,
+                    model.stac.id,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  View in STAC Browser
+                  <ExternalLinkIcon aria-hidden className="size-3.5" />
+                </a>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {category && (
                 <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">

@@ -7,6 +7,7 @@ services:
       VITE_FAIR_DEV_TOKEN: ""
       VITE_HANKO_URL: ${VITE_HANKO_URL}
       VITE_FAIR_STAC_CATALOG_BASE_URL: ${VITE_FAIR_STAC_CATALOG_BASE_URL}
+      VITE_FAIR_STAC_BROWSER_URL: https://stac.${PUBLIC_DOMAIN:-dev.ai.hotosm.org}/browser/
       VITE_NODE_ENV: ${VITE_NODE_ENV}
       VITE_FAIR_PROD_URL: ${VITE_FAIR_PROD_URL}
 
@@ -34,6 +35,9 @@ services:
     restart: unless-stopped
 
   stac:
+    restart: unless-stopped
+
+  stac-browser:
     restart: unless-stopped
 
   mlflow:
@@ -116,6 +120,9 @@ configs:
         reverse_proxy api:8000
       }
       stac.${PUBLIC_DOMAIN:-dev.ai.hotosm.org} {
+        handle /browser* {
+          reverse_proxy stac-browser:8080
+        }
         reverse_proxy stac:8080
       }
       # Per-model knative predict endpoints. Kourier is HTTP-only (NodePort), so

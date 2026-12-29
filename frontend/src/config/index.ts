@@ -78,6 +78,14 @@ export const STAC_CATALOG_API_URL: string = parseStringEnv(
 );
 
 /**
+ * The STAC Browser for that catalog. Empty hides the "View in STAC Browser" link.
+ */
+export const STAC_BROWSER_URL: string = parseStringEnv(
+  ENVS.FAIR_STAC_BROWSER_URL,
+  "",
+);
+
+/**
  * The Base URL for OAM's Titiler.
  */
 export const OAM_TITILER_ENDPOINT: string = parseStringEnv(
