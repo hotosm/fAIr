@@ -1,17 +1,15 @@
 import { useRef, useState } from "react";
 import { DropDown } from "@/components/ui/dropdown";
-import {
-  ChevronDownIcon,
-  LayerStackIcon,
-  SearchIcon,
-} from "@/components/ui/icons";
+import { ChevronDownIcon, LayerStackIcon } from "@/components/ui/icons";
 import { FeatureCheckIcon } from "@/components/ui/icons/feature-check-icon";
 import type {
   CatalogOwner,
   CatalogSort,
   CatalogVisibility,
+  OwnerFilter,
 } from "@/features/dataset-catalog/api/catalog";
 import { Switch } from "@/components/ui/form";
+import { CatalogSearch } from "@/features/dataset-catalog/components/catalog-search";
 import type { CatalogKind, MapPoints } from "@/features/dataset-catalog/types";
 import { kindNoun } from "@/features/dataset-catalog/utils/entries";
 import { featureCounts } from "@/features/dataset-catalog/utils/feature-counts";
@@ -127,6 +125,7 @@ type CatalogToolbarProps = {
   count: number | undefined;
   feature: string | null;
   search: string;
+  ownerFilter: OwnerFilter;
   sort: CatalogSort;
   owner: CatalogOwner;
   visibility: CatalogVisibility;
@@ -150,6 +149,7 @@ export const CatalogToolbar = ({
   count,
   feature,
   search,
+  ownerFilter,
   sort,
   owner,
   visibility,
@@ -158,19 +158,14 @@ export const CatalogToolbar = ({
   onChange,
 }: CatalogToolbarProps) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-3.5 md:gap-y-3">
-    <label className="flex h-11 w-full cursor-text items-center gap-2 rounded-lg border border-gray-border bg-white px-3 focus-within:border-grey md:w-auto md:flex-1 lg:w-[280px] lg:flex-none">
-      <SearchIcon aria-hidden className="size-4 shrink-0 text-grey" />
-      <span className="sr-only">Search {kindNoun(kind, 2)}</span>
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => onChange({ search: event.target.value })}
-        placeholder={
-          kind === "training" ? "Name, #hashtag or STAC ID" : "Name or #hashtag"
-        }
-        className="h-full min-w-0 flex-1 bg-transparent text-sm text-dark outline-none placeholder:text-grey"
-      />
-    </label>
+    <CatalogSearch
+      key={kind}
+      kind={kind}
+      search={search}
+      feature={feature}
+      ownerFilter={ownerFilter}
+      onChange={(next) => onChange({ search: next })}
+    />
     <FeatureFilter
       points={points}
       value={feature}

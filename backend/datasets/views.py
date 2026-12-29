@@ -43,18 +43,19 @@ from shared.exceptions import (
     RunAlreadyFinishedException,
     ValidationException,
 )
-from shared.hashtags import DatasetSearchFilter, hashtags
+from shared.hashtags import DatasetSearchFilter, count_hashtags, hashtags
 from shared.imagery_license import ImageryLicenseSerializer, require_imagery_license
 from shared.integrations.stac import (
     DATASETS_COLLECTION,
     FAIR_PINNED_PROPERTY,
     get_dataset,
+    item_keywords,
     publish_item,
     set_item_property,
 )
 from shared.ownership import ListedFilter
 from shared.qgis import layer_definition, qlr_response
-from shared.serializers import MapPointsSerializer
+from shared.serializers import HashtagSerializer, MapPointsSerializer
 from shared.stac_expand import StacExpandMixin
 from shared.storage import StoragePaths, presigned_get_url
 
@@ -243,6 +244,16 @@ class DatasetViewSet(
             for row in rows
         ]
         return Response({"type": "FeatureCollection", "features": points})
+
+    @extend_schema(
+        responses=HashtagSerializer(many=True),
+        description="Hashtags of the listed datasets and how many carry each, most used first.",
+    )
+    @action(detail=False, methods=["get"], url_path="hashtags", pagination_class=None)
+    def hashtag_counts(self, request) -> Response:
+        listed = self.filter_queryset(self.get_queryset()).values_list("stac_id", flat=True)
+        keywords = item_keywords(DATASETS_COLLECTION)
+        return Response(count_hashtags(keywords.get(stac_id, []) for stac_id in listed))
 
     @extend_schema(responses={302: None, 404: None, 409: None})
     def labels_geojson(self, request, pk: int | None = None) -> HttpResponseRedirect:

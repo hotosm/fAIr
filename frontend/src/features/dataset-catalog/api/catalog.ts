@@ -28,7 +28,7 @@ export type CatalogSort = "stars" | "newest" | "models";
 export type CatalogOwner = "all" | "pinned" | "mine";
 export type CatalogVisibility = "all" | "public" | "private";
 
-type OwnerFilter = {
+export type OwnerFilter = {
   user?: number;
   visibility?: "public" | "private";
   listed?: false;
@@ -116,6 +116,33 @@ export const useCatalogPage = (kind: CatalogKind, query: CatalogQuery) =>
       previousQuery?.queryKey[1] === kind
         ? keepPreviousData(previous)
         : undefined,
+  });
+
+/** The hashtags of the entries a search finds, most used first. */
+export const useHashtags = (
+  kind: CatalogKind,
+  search: string,
+  category: string | null,
+  ownerFilter: OwnerFilter,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ["catalog", kind, "hashtags", search, category, ownerFilter],
+    queryFn: async () => {
+      const { data } = await apiClient.get<{ tag: string; count: number }[]>(
+        `${LIST_ENDPOINTS[kind]}hashtags/`,
+        {
+          params: {
+            ...LIST_FILTERS[kind],
+            ...ownerFilter,
+            category: category ?? undefined,
+            search: search || undefined,
+          },
+        },
+      );
+      return data;
+    },
+    enabled,
   });
 
 /** One point per listed row; also the source of the counts per feature. */

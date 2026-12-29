@@ -281,6 +281,19 @@ def test_map_points_are_the_centres_of_the_visible_predictions(
     ]
 
 
+def test_hashtags_are_counted_over_the_visible_predictions(
+    anon_client: APIClient, user: OsmUser
+) -> None:
+    _prediction(user, description="#hidden")
+    _prediction(user, description="Roofs #Nepal #flood", visibility=Visibility.PUBLIC)
+    _prediction(user, description="Roads #nepal", visibility=Visibility.PUBLIC)
+
+    assert anon_client.get("/api/v1/predictions/hashtags/").json() == [
+        {"tag": "#nepal", "count": 2},
+        {"tag": "#flood", "count": 1},
+    ]
+
+
 def test_a_map_point_without_a_description_has_a_title_without_its_number(
     anon_client: APIClient, user: OsmUser
 ) -> None:

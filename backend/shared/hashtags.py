@@ -1,4 +1,6 @@
 import re
+from collections import Counter
+from collections.abc import Iterable
 
 from django.db.models import QuerySet
 from rest_framework.filters import SearchFilter
@@ -11,6 +13,12 @@ HASHTAG = re.compile(r"(?<!\S)#\w+")
 def hashtags(text: str) -> list[str]:
     """The `#tags` in `text`, lower-cased, each once."""
     return list(dict.fromkeys(tag.lower() for tag in HASHTAG.findall(text)))
+
+
+def count_hashtags(tags_of_each: Iterable[Iterable[str]]) -> list[dict[str, str | int]]:
+    """How many entries carry each hashtag, most used first."""
+    counts = Counter(tag for tags in tags_of_each for tag in set(tags) if tag.startswith("#"))
+    return [{"tag": tag, "count": count} for tag, count in counts.most_common()]
 
 
 def without_hashtags(text: str) -> str:

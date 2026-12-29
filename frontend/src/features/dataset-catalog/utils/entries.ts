@@ -41,13 +41,13 @@ export const labelsGeojsonUrl = (dataset: DatasetRow): string =>
 
 const HASHTAG = /(^|\s)#[\p{L}\p{N}_]+/gu;
 
-const hashtagsIn = (text = ""): string[] => [
+export const hashtagsIn = (text = ""): string[] => [
   ...new Set(
     (text.match(HASHTAG) ?? []).map((tag) => tag.trim().toLowerCase()),
   ),
 ];
 
-const withoutHashtags = (text = ""): string =>
+export const withoutHashtags = (text = ""): string =>
   text.replace(HASHTAG, "").replace(/\s+/g, " ").trim();
 
 /** `pre` is the input name of the image from before an event. */

@@ -41,7 +41,7 @@ from modelregistry.serializers import PinSerializer
 from modelregistry.usage import model_titles, registered_model_name
 from shared.enums import Visibility
 from shared.exceptions import ResourceInUseException
-from shared.hashtags import without_hashtags
+from shared.hashtags import count_hashtags, hashtags, without_hashtags
 from shared.integrations.stac import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
@@ -57,7 +57,7 @@ from shared.ownership import ListedFilter
 from shared.public_urls import require_public_url
 from shared.qgis import layer_definition, qlr_response
 from shared.run_endpoints import mark_cancelled, stop_pipeline_run
-from shared.serializers import MapPointsSerializer
+from shared.serializers import HashtagSerializer, MapPointsSerializer
 from shared.stars import annotate_stars
 from shared.throttles import FileRateThrottle
 
@@ -380,6 +380,15 @@ class PredictionViewSet(viewsets.ReadOnlyModelViewSet):
             for row in self.filter_queryset(self.get_queryset())
         ]
         return Response({"type": "FeatureCollection", "features": points})
+
+    @extend_schema(
+        responses=HashtagSerializer(many=True),
+        description="Hashtags of the listed predictions and how many carry each, most used first.",
+    )
+    @action(detail=False, methods=["get"], url_path="hashtags", pagination_class=None)
+    def hashtag_counts(self, request) -> Response:
+        listed = self.filter_queryset(self.get_queryset()).values_list("description", flat=True)
+        return Response(count_hashtags(hashtags(description) for description in listed))
 
     @extend_schema(responses={302: None, 404: None, 409: None})
     def result_file(self, request, pk: int, key_builder) -> HttpResponseRedirect:

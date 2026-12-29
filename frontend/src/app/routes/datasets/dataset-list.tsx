@@ -176,6 +176,7 @@ export const DatasetCatalogPage = ({ kind }: { kind: CatalogKind }) => {
           count={count}
           feature={feature}
           search={search}
+          ownerFilter={filter}
           sort={sort}
           owner={owner}
           visibility={visibility}

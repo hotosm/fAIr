@@ -99,6 +99,11 @@ class MapPointsSerializer(serializers.Serializer):
     features = serializers.ListField(child=serializers.DictField())
 
 
+class HashtagSerializer(serializers.Serializer):
+    tag = serializers.CharField()
+    count = serializers.IntegerField()
+
+
 class StacFacetSerializer(serializers.Serializer):
     """The slice of a STAC item the API merges into list/detail responses.
 
