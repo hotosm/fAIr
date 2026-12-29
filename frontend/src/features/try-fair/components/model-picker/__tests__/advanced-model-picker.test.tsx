@@ -216,13 +216,17 @@ describe("advanced model picker", () => {
     setup();
     const pinnedCard = card("buildings-1");
     const unpinnedCard = card("buildings-2");
-    expect(within(pinnedCard).getByText("Pinned")).toBeInTheDocument();
+    expect(
+      within(pinnedCard).getByRole("img", { name: "Pinned" }),
+    ).toBeInTheDocument();
     expect(
       within(pinnedCard).getByText(
         "This is a recommended model for mapping buildings.",
       ),
     ).toBeInTheDocument();
-    expect(within(unpinnedCard).queryByText("Pinned")).not.toBeInTheDocument();
+    expect(
+      within(unpinnedCard).queryByRole("img", { name: "Pinned" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists the category's default model first, marked with an asterisk", () => {
@@ -290,19 +294,22 @@ describe("advanced model picker", () => {
     expect(within(privateCard).getByText("Private")).toBeInTheDocument();
     expect(within(privateCard).getByText("Private")).toHaveAttribute(
       "title",
-      "Only you can see this model.",
+      "Only the owner and admins can see this.",
     );
     expect(
       within(card("buildings-1")).queryByText("Private"),
     ).not.toBeInTheDocument();
   });
 
-  it("marks only archived models as archived", () => {
+  it("marks an archived private model only as archived", () => {
     buildings[1].status = "archived";
     setup();
     expect(
       within(card("buildings-2")).getByText("Archived"),
     ).toBeInTheDocument();
+    expect(
+      within(card("buildings-2")).queryByText("Private"),
+    ).not.toBeInTheDocument();
     expect(
       within(card("buildings-1")).queryByText("Archived"),
     ).not.toBeInTheDocument();

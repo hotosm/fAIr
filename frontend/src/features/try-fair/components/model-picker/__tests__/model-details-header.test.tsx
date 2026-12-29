@@ -80,16 +80,23 @@ describe("model details header", () => {
     expect(emptyLists).toHaveLength(0);
   });
 
-  it("marks an archived model as archived", () => {
+  it("marks a pinned, private and archived model", () => {
     render(
       <ModelDetailsDialog
-        model={{ ...model, status: "archived" }}
+        model={{
+          ...model,
+          is_pinned: true,
+          visibility: "private",
+          status: "archived",
+        }}
         source="base"
         isSelected={false}
         onClose={vi.fn()}
         onUseModel={vi.fn()}
       />,
     );
+    expect(screen.getByRole("img", { name: "Pinned" })).toBeInTheDocument();
+    expect(screen.getByText("Private")).toBeInTheDocument();
     expect(screen.getByText("Archived")).toBeInTheDocument();
   });
 

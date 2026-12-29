@@ -72,6 +72,7 @@ it("shows the zoom and model of a prediction, and no stars while private", () =>
   });
   expect(screen.getByText("Zoom 18 · Detect trees")).toBeInTheDocument();
   expect(screen.queryByText("7")).toBeNull();
+  expect(screen.getByText("Private")).toBeInTheDocument();
 });
 
 it("adds the tile size in pixels in Advanced mode", () => {
@@ -79,4 +80,12 @@ it("adds the tile size in pixels in Advanced mode", () => {
   expect(
     screen.getByText("2,630 tiles · 256 px · 30 cm/px"),
   ).toBeInTheDocument();
+});
+
+it.each([
+  [true, 1],
+  [false, 0],
+])("draws a pin only on a pinned card (%s)", (isPinned, pins) => {
+  renderCard({ isPinned });
+  expect(screen.queryAllByRole("img", { name: "Pinned" })).toHaveLength(pins);
 });

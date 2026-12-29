@@ -8,13 +8,12 @@ import {
   ChevronDownIcon,
   StarIcon,
 } from "@/components/ui/icons";
+import { PinnedMark, PrivateBadge } from "@/components/shared/state-badges";
 import { SkeletonWrapper } from "@/components/ui/skeleton";
 import { ExternalLinkIcon } from "@/components/ui/icons/external-link-icon";
 import { useToggleStar } from "@/features/dataset-catalog/api/catalog";
 import {
   HuggingFaceBadge,
-  PinnedBadge,
-  PrivateBadge,
   ShapeTag,
 } from "@/features/dataset-catalog/components/catalog-badges";
 import type { ClassShare } from "@/features/dataset-catalog/utils/classes";
@@ -98,7 +97,7 @@ export const DetailHeader = ({
               Before and after imagery
             </span>
           )}
-          {entry.isPinned && <PinnedBadge />}
+          {entry.isPinned && <PinnedMark title="Pinned" />}
           {entry.isPrivate && <PrivateBadge />}
           <HuggingFaceBadge url={entry.huggingFaceUrl} />
           <span className="flex w-full items-center text-sm text-grey md:w-auto">

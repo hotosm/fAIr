@@ -1,4 +1,9 @@
 import { type ReactNode, useState } from "react";
+import {
+  ArchivedBadge,
+  PinnedMark,
+  PrivateBadge,
+} from "@/components/shared/state-badges";
 import { TaskLabel, taskName } from "@/components/shared/task-label";
 import { Dialog } from "@/components/ui/dialog";
 import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
@@ -12,9 +17,7 @@ import {
   type InferenceParam,
 } from "@/features/try-fair/api/stac";
 import {
-  ArchivedModelBadge,
   ExperimentalModelBadge,
-  PrivateModelBadge,
   getFeatureIcon,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
@@ -208,19 +211,9 @@ export const ModelDetailsDialog = ({
                   {featureDisplayName(category)}
                 </span>
               )}
-              {model.is_pinned && (
-                <span className="rounded border border-primary bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  Pinned
-                </span>
-              )}
-              <PrivateModelBadge
-                visibility={model.visibility}
-                className="text-[11px]"
-              />
-              <ArchivedModelBadge
-                status={model.status}
-                className="text-[11px]"
-              />
+              {model.is_pinned && <PinnedMark title="Pinned" />}
+              {model.visibility === "private" && <PrivateBadge />}
+              {model.status === "archived" && <ArchivedBadge />}
               <ExperimentalModelBadge category={category} focusable />
               <span className="flex items-center gap-1 text-xs text-grey">
                 <StarredIcon />({model.star_count})

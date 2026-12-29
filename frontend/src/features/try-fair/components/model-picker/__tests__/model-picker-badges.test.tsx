@@ -9,12 +9,7 @@ import { WaterTankIcon } from "@/components/ui/icons/water-tank-icon";
 import { RoadsIcon } from "@/components/ui/icons/roads-icon";
 import { SolarPanelIcon } from "@/components/ui/icons/solar-panel-icon";
 import { TreesIcon } from "@/components/ui/icons/trees-icon";
-import {
-  ArchivedModelBadge,
-  ExperimentalModelBadge,
-  getFeatureIcon,
-  PrivateModelBadge,
-} from "../model-picker-badges";
+import { ExperimentalModelBadge, getFeatureIcon } from "../model-picker-badges";
 
 describe("getFeatureIcon", () => {
   it("normalizes category casing and separators", () => {
@@ -40,44 +35,6 @@ describe("getFeatureIcon", () => {
 });
 
 afterEach(cleanup);
-
-describe("PrivateModelBadge", () => {
-  it("labels a private model", () => {
-    render(<PrivateModelBadge visibility="private" />);
-    expect(screen.getByText("Private")).toBeInTheDocument();
-  });
-
-  it("shows nothing for a public model", () => {
-    render(<PrivateModelBadge visibility="public" />);
-    expect(screen.queryByText("Private")).not.toBeInTheDocument();
-  });
-});
-
-describe("ArchivedModelBadge", () => {
-  it("labels an archived model and says who can see it", () => {
-    render(<ArchivedModelBadge status="archived" />);
-    expect(screen.getByText("Archived")).toHaveAttribute(
-      "title",
-      "This model is archived. Only its owner and admins can see it.",
-    );
-  });
-
-  it("looks different from the Private badge", () => {
-    render(
-      <>
-        <ArchivedModelBadge status="archived" />
-        <PrivateModelBadge visibility="private" />
-      </>,
-    );
-    expect(screen.getByText("Archived")).toHaveClass("bg-light-gray");
-    expect(screen.getByText("Private")).not.toHaveClass("bg-light-gray");
-  });
-
-  it("shows nothing for an active model", () => {
-    render(<ArchivedModelBadge status="active" />);
-    expect(screen.queryByText("Archived")).not.toBeInTheDocument();
-  });
-});
 
 describe("ExperimentalModelBadge", () => {
   afterEach(cleanup);
