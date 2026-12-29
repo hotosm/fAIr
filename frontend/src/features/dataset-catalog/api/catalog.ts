@@ -364,6 +364,15 @@ export const usePublishPrediction = (id: number) =>
     ),
   );
 
+/** Publishes with the imagery license, when it is needed; null unpublishes. */
+export const usePublishDataset = (id: number) =>
+  useCatalogMutation<ImageryTerms | null>("training", (terms) =>
+    apiClient.post(
+      `${LIST_ENDPOINTS.training}${id}/${terms ? "publish" : "unpublish"}/`,
+      terms ?? undefined,
+    ),
+  );
+
 export const usePublishToHuggingFace = (id: number) =>
   useCatalogMutation<ImageryTerms>("training", (terms) =>
     apiClient.post(`${LIST_ENDPOINTS.training}${id}/publish-hf/`, terms),

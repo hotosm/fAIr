@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { UploadIcon } from "@/components/ui/icons";
+import { GlobeIcon } from "@/components/ui/icons/globe-icon";
 import {
   usePin,
   usePublishToHuggingFace,
@@ -7,8 +8,12 @@ import {
 import { Switch } from "@/components/ui/form";
 import { HeaderMenu } from "@/features/dataset-catalog/components/detail-parts";
 import { LicenseSelect } from "@/features/dataset-catalog/components/license-select";
+import { PublishDatasetDialog } from "@/features/dataset-catalog/components/publish-box";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
 import { showSuccessToast } from "@/utils";
+
+const ACTION =
+  "flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium text-dark hover:bg-off-white disabled:opacity-50";
 
 const HuggingFaceForm = ({
   datasetId,
@@ -54,7 +59,7 @@ const HuggingFaceForm = ({
             },
           )
         }
-        className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium text-dark hover:bg-off-white disabled:opacity-50"
+        className={ACTION}
       >
         <UploadIcon aria-hidden className="size-4" />
         Publish to Hugging Face
@@ -75,38 +80,64 @@ export const AdminMenu = ({
   isLoadingLicense = false,
 }: AdminMenuProps) => {
   const pin = usePin(entry.kind, entry.id);
+  const [isPublishOpen, setPublishOpen] = useState(false);
   return (
-    <HeaderMenu
-      label="Admin"
-      className="border-dark text-dark hover:bg-off-white"
-    >
-      {(close) => (
-        <div className="flex flex-col">
-          <div className="flex min-h-11 items-center px-3">
-            <Switch
-              checked={entry.isPinned}
-              disabled={pin.isPending}
-              handleSwitchChange={({ target }) =>
-                pin.mutate(!entry.isPinned, {
-                  onError: () => (target.checked = entry.isPinned),
-                })
-              }
-            >
-              <span className="text-sm font-medium">
-                Pin this {entry.kind === "training" ? "dataset" : "prediction"}
-              </span>
-            </Switch>
+    <>
+      <HeaderMenu
+        label="Admin"
+        className="border-dark text-dark hover:bg-off-white"
+      >
+        {(close) => (
+          <div className="flex flex-col">
+            <div className="flex min-h-11 items-center px-3">
+              <Switch
+                checked={entry.isPinned}
+                disabled={pin.isPending}
+                handleSwitchChange={({ target }) =>
+                  pin.mutate(!entry.isPinned, {
+                    onError: () => (target.checked = entry.isPinned),
+                  })
+                }
+              >
+                <span className="text-sm font-medium">
+                  Pin this{" "}
+                  {entry.kind === "training" ? "dataset" : "prediction"}
+                </span>
+              </Switch>
+            </div>
+            {entry.kind === "training" && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  setPublishOpen(true);
+                }}
+                className={ACTION}
+              >
+                <GlobeIcon aria-hidden className="size-4" />
+                {entry.isPrivate ? "Publish to Datasets" : "Unpublish"}
+              </button>
+            )}
+            {entry.kind === "training" && !entry.beforeImageryUrl && (
+              <HuggingFaceForm
+                datasetId={entry.id}
+                needsImageryLicense={needsImageryLicense}
+                isLoadingLicense={isLoadingLicense}
+                onStarted={close}
+              />
+            )}
           </div>
-          {entry.kind === "training" && !entry.beforeImageryUrl && (
-            <HuggingFaceForm
-              datasetId={entry.id}
-              needsImageryLicense={needsImageryLicense}
-              isLoadingLicense={isLoadingLicense}
-              onStarted={close}
-            />
-          )}
-        </div>
+        )}
+      </HeaderMenu>
+      {entry.kind === "training" && (
+        <PublishDatasetDialog
+          isOpened={isPublishOpen}
+          onClose={() => setPublishOpen(false)}
+          dataset={entry}
+          needsImageryLicense={needsImageryLicense}
+          isLoadingLicense={isLoadingLicense}
+        />
       )}
-    </HeaderMenu>
+    </>
   );
 };

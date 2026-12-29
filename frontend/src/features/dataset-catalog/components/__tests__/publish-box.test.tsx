@@ -9,7 +9,10 @@ import {
 import axios from "axios";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PublishDialog } from "@/features/dataset-catalog/components/publish-box";
+import {
+  PublishDatasetDialog,
+  PublishDialog,
+} from "@/features/dataset-catalog/components/publish-box";
 import type { PredictionRow } from "@/features/dataset-catalog/types";
 import { apiClient, stacClient } from "@/services";
 
@@ -255,6 +258,73 @@ describe("PublishDialog", () => {
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("predictions/16/unpublish/", undefined),
+    );
+  });
+});
+
+describe("PublishDatasetDialog", () => {
+  const renderDataset = (
+    isPrivate: boolean,
+    needsImageryLicense = false,
+    isLoadingLicense = false,
+  ) =>
+    render(
+      <QueryClientProvider client={client}>
+        <PublishDatasetDialog
+          isOpened
+          onClose={() => {}}
+          dataset={{ id: 42, isPrivate }}
+          needsImageryLicense={needsImageryLicense}
+          isLoadingLicense={isLoadingLicense}
+        />
+      </QueryClientProvider>,
+    );
+  const publishButton = () =>
+    screen.getByRole("button", { name: "Publish dataset" });
+
+  it("publishes a private dataset and refreshes the datasets", async () => {
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    invalidate.mockClear();
+    renderDataset(true);
+    expect(screen.queryByLabelText("Imagery license")).toBeNull();
+    fireEvent.click(publishButton());
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("datasets/42/publish/", {}),
+    );
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["catalog", "training"],
+      }),
+    );
+  });
+
+  it("asks for the imagery license when it is unknown", async () => {
+    renderDataset(true, true);
+    expect(publishButton()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Imagery license"), {
+      target: { value: "CC-BY-4.0" },
+    });
+    fireEvent.click(publishButton());
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("datasets/42/publish/", {
+        imagery_license: "CC-BY-4.0",
+      }),
+    );
+  });
+
+  it("waits for the imagery license to load", () => {
+    renderDataset(true, false, true);
+    expect(publishButton()).toBeDisabled();
+  });
+
+  it("unpublishes a public dataset", async () => {
+    renderDataset(false);
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("datasets/42/unpublish/", undefined),
     );
   });
 });

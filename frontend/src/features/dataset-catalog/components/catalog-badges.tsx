@@ -47,7 +47,7 @@ export const PinnedBadge = () => (
 export const PrivateBadge = () => (
   <span
     title="Visible to the owner and admins"
-    className={cn(chip, "border-grey text-dark")}
+    className={cn(chip, "border-primary bg-primary text-white")}
   >
     Private
   </span>
