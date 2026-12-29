@@ -132,9 +132,7 @@ export const AdvancedModelPickerContent = ({
 
   // Feature list from API
   const { data: featuresData } = useGetFeaturesToMap();
-  const featureList = (featuresData?.results ?? []).filter(
-    (f) => f.slug !== "other",
-  );
+  const featureList = featuresData?.results ?? [];
   const [stagedFeature, setStagedFeature] = useState<string | null>(null);
 
   const effectiveFeatureSlug = stagedFeature ?? feature;

@@ -297,9 +297,7 @@ export const ModelPickerContent = ({
 
   // Feature list from API
   const { data: featuresResponse } = useGetFeaturesToMap();
-  const featureOptions = (featuresResponse?.results ?? []).filter(
-    (featureOption) => featureOption.slug !== "other",
-  );
+  const featureOptions = featuresResponse?.results ?? [];
   const activeFeatureSlug = stagedFeatureSlug ?? feature;
   const activeFeature =
     featureOptions.find(

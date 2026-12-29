@@ -4,6 +4,7 @@ import {
   getAPILocalModels,
   getAllAPIBaseModels,
   getAllAPILocalModels,
+  getFeaturesToMap,
 } from "../features-to-map";
 import { getSelectedModel } from "../../utils/models";
 
@@ -82,6 +83,25 @@ describe.each([
     const response = await fetchModels("buildings");
     expect(response.results.map((model) => model.stac_item_id)).toEqual([
       "listed",
+    ]);
+  });
+});
+
+describe("features to map", () => {
+  it("lists Other last and keeps the API order of the rest", async () => {
+    get.mockResolvedValue({
+      data: {
+        results: ["buildings", "other", "roads", "trees"].map((slug) => ({
+          slug,
+        })),
+      },
+    });
+    const { results } = await getFeaturesToMap();
+    expect(results.map((f) => f.slug)).toEqual([
+      "buildings",
+      "roads",
+      "trees",
+      "other",
     ]);
   });
 });
