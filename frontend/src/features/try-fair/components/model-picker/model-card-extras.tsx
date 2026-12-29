@@ -1,7 +1,10 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
+import { FitToBounds } from "@/components/map/controls";
+import { ZoomButton } from "@/components/map/controls/zoom-control";
+import { MapZoomInIcon, MapZoomOutIcon } from "@/components/ui/icons/map-zoom";
 import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
 import { API_ENDPOINTS, apiClient } from "@/services";
 import type { BBOX } from "@/types";
@@ -205,6 +208,25 @@ export const TrainingAreaMap = ({
     retry: false,
   });
   const heldOut = heldOutArea(splitAreas);
+  const hasSplitAreas = !!splitAreas?.features.some(
+    (feature) => feature.geometry,
+  );
+  const areaBounds = useMemo(
+    () =>
+      hasSplitAreas && splitAreas ? bbox(splitAreas) : trainingAreaBounds(item),
+    [hasSplitAreas, splitAreas, item],
+  );
+  const fitToArea = useCallback(() => {
+    if (!map || !areaBounds) return;
+    const [west, south, east, north] = areaBounds;
+    map.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding: 24, duration: 0 },
+    );
+  }, [map, areaBounds]);
   const datasetHref = datasetLink(item)?.href;
   const { data: imageryUrl } = useQuery({
     queryKey: ["model-dataset-imagery", datasetHref],
@@ -215,10 +237,15 @@ export const TrainingAreaMap = ({
   });
 
   useEffect(() => {
+    map?.scrollZoom.disable();
+    map?.dragRotate.disable();
+    map?.cooperativeGestures.enable();
+  }, [map]);
+
+  useEffect(() => {
     const bounds = trainingAreaBounds(item);
     if (!map || !item.geometry || !bounds) return;
     if (splitsHref && !splitAreas && !splitAreasFailed) return;
-    const [west, south, east, north] = bounds;
     if (!map.getSource(AREA_SOURCE_ID)) {
       const splitColor: ExpressionSpecification = [
         "match",
@@ -234,6 +261,8 @@ export const TrainingAreaMap = ({
       const color = splitAreas ? splitColor : AREA_COLOR;
       map.addSource(AREA_SOURCE_ID, {
         type: "geojson",
+        // Keeps sub-pixel split chips from being simplified away when the whole split extent is framed.
+        tolerance: 0,
         data: splitAreas ?? {
           type: "Feature",
           geometry: item.geometry,
@@ -286,14 +315,8 @@ export const TrainingAreaMap = ({
       }
     }
     map.resize();
-    map.fitBounds(
-      [
-        [west, south],
-        [east, north],
-      ],
-      { padding: 24, duration: 0 },
-    );
-  }, [map, item, splitsHref, splitAreas, splitAreasFailed]);
+    fitToArea();
+  }, [map, item, splitsHref, splitAreas, splitAreasFailed, fitToArea]);
 
   const bounds = trainingAreaBounds(item);
   if (splitAreasFailed && bounds && bounds[2] - bounds[0] >= 180) return null;
@@ -320,8 +343,38 @@ export const TrainingAreaMap = ({
         )}
       </div>
       <figure className="flex flex-col gap-1">
-        <div className="pointer-events-none h-48 w-full overflow-hidden rounded-lg border border-gray-border">
+        <div className="relative h-48 w-full overflow-hidden rounded-lg border border-gray-border">
           <div ref={mapContainerRef} className="h-full w-full" />
+          {map && (
+            <div className="absolute right-2 top-2 flex flex-col rounded-[4px] border border-gray-border bg-white shadow-sm md:border-0">
+              <ZoomButton
+                label="Zoom In"
+                onClick={() => map.zoomIn()}
+                disabled={false}
+                icon={<MapZoomInIcon className="size-4" />}
+                buttonClassName="size-8 p-1.5 flex items-center justify-center rounded-t-[4px] border-b border-gray-border"
+              />
+              <ZoomButton
+                label="Zoom Out"
+                onClick={() => map.zoomOut()}
+                disabled={false}
+                icon={<MapZoomOutIcon className="size-4" />}
+                buttonClassName="size-8 p-1.5 flex items-center justify-center border-b border-gray-border"
+              />
+              <FitToBounds
+                map={map}
+                bounds={null}
+                onClick={fitToArea}
+                tooltipContent={
+                  hasSplitAreas
+                    ? "Show the data splits"
+                    : "Show the dataset extent"
+                }
+                rounded={false}
+                buttonClassName="size-8 p-1.5 bg-white border-0 flex items-center justify-center text-dark rounded-b-[4px]"
+              />
+            </div>
+          )}
         </div>
         <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-grey">
           {splitAreas ? (
