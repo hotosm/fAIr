@@ -41,6 +41,7 @@ OSM_FETCH_TIMEOUT = settings.osm_fetch_timeout
 AUTH_PROVIDER = settings.auth_provider.value
 
 FAIR_DEV_TOKEN = _secret(settings.fair_dev_token)
+FAIR_ADMIN_OSM_IDS = settings.fair_admin_osm_ids
 
 if settings.auth_provider is AuthProvider.HANKO:
     LOGIN_URL = str(settings.login_url).rstrip("/")

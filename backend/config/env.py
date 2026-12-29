@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     # Authentication
     auth_provider: AuthProvider = AuthProvider.HANKO
     fair_dev_token: SecretStr | None = None
+    fair_admin_osm_ids: Annotated[list[int], NoDecode] = Field(default_factory=list)
     # Read from the environment by hotosm_auth; declared so a malformed value fails at startup.
     osm_redirect_uri: AnyHttpUrl | None = None
     hanko_api_url: AnyHttpUrl | None = None
@@ -162,6 +163,7 @@ class Settings(BaseSettings):
         "allowed_hosts",
         "csrf_trusted_origins",
         "cors_allowed_origins",
+        "fair_admin_osm_ids",
         mode="before",
     )
     @classmethod
