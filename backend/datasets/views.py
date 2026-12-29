@@ -436,6 +436,7 @@ class DatasetViewSet(
                     tile_size=payload.get("tile_size"),
                     neighbour_rings=payload["neighbour_rings"],
                     negative_sample_percent=payload["negative_sample_percent"],
+                    drop_edge_tiles=payload["drop_edge_tiles"],
                 )
         except Exception:
             if labels_file_uri:

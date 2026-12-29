@@ -209,7 +209,14 @@ class DatasetCreateSerializer(serializers.Serializer):
         help_text=(
             "Tiles without labels picked at random from the rest of the AOIs, as a percent of the "
             "number of tiles with labels and their neighbour_rings tiles, rounded up "
-            f"(default {DEFAULT_NEGATIVE_SAMPLE_PERCENT}); 100 downloads every AOI tile."
+            f"(default {DEFAULT_NEGATIVE_SAMPLE_PERCENT}); 100 downloads all of them."
+        ),
+    )
+    drop_edge_tiles = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "Leave out tiles that cross the edge of the AOIs. Use it when labels were mapped "
+            "only inside the AOIs."
         ),
     )
     keywords = JSONFormListField(child=serializers.CharField(max_length=80), min_length=1)

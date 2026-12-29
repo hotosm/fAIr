@@ -63,6 +63,7 @@ from .tile_selection import (
     footprints,
     select_tiles,
     tiles_area,
+    tiles_inside,
 )
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ def build_dataset(
     tile_size: int | None = None,
     neighbour_rings: int = DEFAULT_NEIGHBOUR_RINGS,
     negative_sample_percent: int = DEFAULT_NEGATIVE_SAMPLE_PERCENT,
+    drop_edge_tiles: bool = False,
 ) -> None:
     """Materialize chips + labels for the AOIs attached to `dataset_id`,
     upload to S3, and register the result as a STAC dataset item.
@@ -148,6 +150,7 @@ def build_dataset(
                     tile_size=tile_size,
                     neighbour_rings=neighbour_rings,
                     negative_sample_percent=negative_sample_percent,
+                    drop_edge_tiles=drop_edge_tiles,
                 )
                 params = DatasetItemParams(
                     label_type=cast(Literal["vector", "raster"], label_type),
@@ -259,6 +262,7 @@ def _materialize_dataset_assets(
     osm_source: Engine = "raw-data",
     neighbour_rings: int = DEFAULT_NEIGHBOUR_RINGS,
     negative_sample_percent: int = DEFAULT_NEGATIVE_SAMPLE_PERCENT,
+    drop_edge_tiles: bool = False,
 ) -> tuple[MaterializedDataset, dict[str, Path]]:
     from django.contrib.gis.db.models import Union as GeomUnion
 
@@ -282,6 +286,13 @@ def _materialize_dataset_assets(
         raise ValueError(f"Dataset {dataset.id} needs osm_tags, labels_url or labels_file_uri")
     tags = osm_tags or {}
     candidates = area_tiles(shape(geometry), zoom)
+    if drop_edge_tiles:
+        candidates = tiles_inside(candidates, shape(geometry))
+        if not candidates:
+            raise ValueError(
+                f"Dataset {dataset.id}: every zoom {zoom} tile crosses the edge of the AOIs; "
+                "build it without drop_edge_tiles"
+            )
     tile_bounds: list[Bounds] = [tuple(mercantile.bounds(t)) for t in candidates]
     area = tiles_area(candidates)
     with tempfile.TemporaryDirectory(prefix=f"fair-build-{dataset.id}-") as tmp:
