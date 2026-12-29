@@ -54,7 +54,7 @@ describe("LocationSearch", () => {
     );
 
     expect(
-      screen.getByPlaceholderText("Search for a place or imagery name"),
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
     ).toBeInTheDocument();
   });
 
@@ -79,7 +79,7 @@ describe("LocationSearch", () => {
     );
 
     const input = screen.getByPlaceholderText(
-      "Search for a place or imagery name",
+      "Search for a place, imagery name or id",
     );
     fireEvent.change(input, { target: { value: "Nairobi" } });
 
@@ -135,7 +135,7 @@ describe("LocationSearch", () => {
       />,
     );
     fireEvent.change(
-      screen.getByPlaceholderText("Search for a place or imagery name"),
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
       { target: { value: "Nairobi" } },
     );
     await act(async () => {
@@ -171,7 +171,7 @@ describe("LocationSearch", () => {
     );
 
     const input = screen.getByPlaceholderText(
-      "Search for a place or imagery name",
+      "Search for a place, imagery name or id",
     );
     fireEvent.change(input, { target: { value: "Nairobi" } });
 
@@ -199,7 +199,7 @@ describe("LocationSearch", () => {
     );
 
     const input = screen.getByPlaceholderText(
-      "Search for a place or imagery name",
+      "Search for a place, imagery name or id",
     );
     fireEvent.change(input, { target: { value: "Nairobi" } });
 
@@ -234,7 +234,7 @@ describe("LocationSearch", () => {
       </>,
     );
     fireEvent.change(
-      screen.getByPlaceholderText("Search for a place or imagery name"),
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
       { target: { value: "Melamchi" } },
     );
     await act(async () => {
@@ -274,7 +274,7 @@ describe("LocationSearch", () => {
       />,
     );
     fireEvent.change(
-      screen.getByPlaceholderText("Search for a place or imagery name"),
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
       { target: { value: "nepal flooding" } },
     );
     await act(async () => {
@@ -283,16 +283,70 @@ describe("LocationSearch", () => {
 
     expect(searchImageryByTitle).toHaveBeenCalledWith(
       "nepal flooding",
-      5,
+      20,
       expect.any(AbortSignal),
     );
     expect(screen.getByText("Vantor")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-18 · 36 cm")).toBeInTheDocument();
     fireEvent.click(screen.getByText(vantorItem.title));
     expect(mockOnPickImagery).toHaveBeenCalledWith(vantorItem);
     expect(mockOnPick).not.toHaveBeenCalled();
     expect(
-      screen.getByPlaceholderText("Search for a place or imagery name"),
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
     ).toHaveValue("");
     expect(mockOnQueryChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("shows a scene's time and catalog id, leaving out a catalog id the title already holds", async () => {
+    const maxarItem: OAMImageryItem = {
+      id: "18-033113202322-10400100AF9F8800",
+      collection: "maxar-opendata",
+      title: "Hurricane Melissa October 2025 - MXRA-Z18-033113202322",
+      bbox: [-78, 18, -77, 19],
+      geometry: { type: "Polygon", coordinates: [] },
+      provider: "Maxar",
+      gsd: 0.32,
+      acquiredAt: "2025-11-02T15:46:40Z",
+      license: null,
+      platform: "satellite",
+      thumbnailUrl: null,
+      assetName: "visual",
+      catalogId: "10400100AF9F8800",
+    };
+    const vantorItem: OAMImageryItem = {
+      ...maxarItem,
+      id: "B110001101732410",
+      collection: "vantor-opendata",
+      title:
+        "Tibet-Earthquake-Oct-2026 - [POST] Vantor LG01 Image B110001101732410",
+      acquiredAt: "2026-11-05T04:56:19Z",
+      gsd: 0.41,
+      catalogId: "B110001101732410",
+    };
+    vi.mocked(geocodeSuggestions).mockResolvedValue([]);
+    vi.mocked(searchImageryByTitle).mockResolvedValue([maxarItem, vantorItem]);
+
+    render(
+      <LocationSearch
+        onPick={mockOnPick}
+        onPickImagery={mockOnPickImagery}
+        onClear={mockOnClear}
+        onQueryChange={mockOnQueryChange}
+      />,
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("Search for a place, imagery name or id"),
+      { target: { value: "10400100AF9F8800" } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(
+      screen.getByText("2025-11-02 15:46:40 UTC · 32 cm · 10400100AF9F8800"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("2026-11-05 04:56:19 UTC · 41 cm"),
+    ).toBeInTheDocument();
   });
 });

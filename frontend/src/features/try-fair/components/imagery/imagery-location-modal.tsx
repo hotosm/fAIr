@@ -320,7 +320,7 @@ export const ImageryLocationDialog = ({
     });
   };
   const { onDropdownHide, dropdownRef } = useDropdownMenu();
-  const eventOptions = [{ title: "All imagery", url: "" }, ...events];
+  const eventOptions = [{ title: "All events", url: "" }, ...events];
   const eventSelect = isEventFilterEnabled && (
     <DropDown
       ref={dropdownRef}
@@ -331,11 +331,11 @@ export const ImageryLocationDialog = ({
         <button
           type="button"
           aria-haspopup="menu"
-          aria-label={`Event: ${event?.title ?? "All imagery"}`}
+          aria-label={`Event: ${event?.title ?? "All events"}`}
           className="flex h-10 w-full items-center justify-between gap-2 rounded-[55px] bg-white px-4 shadow-md transition-colors hover:bg-light-gray"
         >
           <span className="truncate text-sm text-dark">
-            {event?.title ?? "All imagery"}
+            {event?.title ?? "All events"}
           </span>
           <ChevronDownIcon className="h-2 w-4 shrink-0 text-dark" />
         </button>

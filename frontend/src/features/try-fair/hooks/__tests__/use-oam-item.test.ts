@@ -87,6 +87,7 @@ describe("useOAMItem", () => {
   it("should handle fallbacks for missing properties", async () => {
     const mockRawStacItem = {
       id: "oam-456",
+      collection: "openaerialmap",
       bbox: [0, 0, 10, 10],
       geometry: { type: "Polygon", coordinates: [] },
       assets: {
@@ -108,7 +109,9 @@ describe("useOAMItem", () => {
     expect(result.current.item?.provider).toBe("Provider Name");
     expect(result.current.item?.acquiredAt).toBe("2023-01-01T00:00:00Z");
     expect(result.current.item?.assetName).toBe("rgb");
-    expect(result.current.item?.thumbnailUrl).toBeNull();
+    expect(result.current.item?.thumbnailUrl).toContain(
+      "/collections/openaerialmap/items/oam-456/preview.webp?assets=rgb",
+    );
   });
 
   it("should handle API errors", async () => {

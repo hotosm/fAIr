@@ -459,7 +459,7 @@ describe.each([false, true])(
       expect(screen.queryAllByText("Picked Vantor Image")).toHaveLength(0);
     });
 
-    it("lists an event's images from the world view and frames them, and All imagery closes the list", async () => {
+    it("lists an event's images from the world view and frames them, and All events closes the list", async () => {
       const eventImage = {
         ...pickedImage,
         id: "B030001100EF5210",
@@ -497,7 +497,7 @@ describe.each([false, true])(
         padding: 40,
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "All imagery" }));
+      fireEvent.click(screen.getByRole("button", { name: "All events" }));
       await waitFor(() =>
         expect(
           screen.queryByRole("complementary", { name: "Imagery results" }),
