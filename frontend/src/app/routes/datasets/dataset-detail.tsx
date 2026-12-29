@@ -101,14 +101,22 @@ const TrainedModels = ({ datasetId }: { datasetId: number }) => {
   );
 };
 
-const labelFacts = (dataset: DatasetRow, advanced: boolean): Fact[] => {
+const labelFacts = (
+  dataset: DatasetRow,
+  madeBy: string,
+  advanced: boolean,
+): Fact[] => {
   const { properties } = dataset.stac;
+  const { username } = dataset.user;
   const attributes = properties["label:properties"] ?? [];
   return [
     ...(attributes.length
       ? [{ label: "Attributes", value: attributes.join(", ") }]
       : []),
     { label: "Version", value: properties.version },
+    ...(username === madeBy
+      ? []
+      : [{ label: "Registered by", value: username }]),
     ...(advanced
       ? [
           {
@@ -197,20 +205,12 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
         )
       }
       factRows={[
+        trainingFacts(dataset, entry),
         [
-          ...trainingFacts(dataset, entry),
-          ...(download.isLoading
-            ? [{ label: "ZIP download", ...LOADING }]
-            : download.data
-              ? [
-                  {
-                    label: "ZIP download",
-                    value: formatFileSize(download.data),
-                  },
-                ]
-              : []),
-        ],
-        [
+          {
+            label: "Coverage",
+            value: formatArea(area(dataset.stac.geometry) / 1e6),
+          },
           imagery.isLoading
             ? LOADING_LICENSE
             : {
@@ -223,10 +223,16 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
               ? LOADING
               : validationAnswer(validation)),
           },
-          {
-            label: "Coverage",
-            value: formatArea(area(dataset.stac.geometry) / 1e6),
-          },
+          ...(download.isLoading
+            ? [{ label: "ZIP download", ...LOADING }]
+            : download.data
+              ? [
+                  {
+                    label: "ZIP download",
+                    value: formatFileSize(download.data),
+                  },
+                ]
+              : []),
         ],
       ]}
       map={
@@ -253,22 +259,28 @@ const DatasetDetail = ({ dataset }: { dataset: DatasetRow }) => {
             }
           />
           <FactList title="Imagery" facts={imagery.facts} />
-          <FactList title="Labels" facts={labelFacts(dataset, advanced)} />
+          <FactList
+            title="Labels"
+            facts={labelFacts(dataset, entry.madeBy, advanced)}
+          />
           {limits.length > 0 && <LimitationsBox limits={limits} />}
+          <CiteBox
+            citation={citation(entry, properties.version)}
+            credits={[
+              properties.license === OSM_LICENSE
+                ? "Labels: © OpenStreetMap contributors, ODbL 1.0"
+                : licenseCredit(
+                    "Labels",
+                    properties.license,
+                    properties.providers,
+                  ),
+              ...imagery.credits,
+            ]}
+            isLoading={imagery.isLoading}
+          />
         </>
       }
       boxes={[
-        <CiteBox
-          key="cite"
-          citation={citation(entry, properties.version)}
-          credits={[
-            properties.license === OSM_LICENSE
-              ? "Labels: © OpenStreetMap contributors, ODbL 1.0"
-              : licenseCredit("Labels", properties.license),
-            ...imagery.credits,
-          ]}
-          isLoading={imagery.isLoading}
-        />,
         advanced && !entry.isPrivate && (
           <LoadBox
             key="load"

@@ -21,7 +21,7 @@ from accounts.models import OsmUser
 from datasets import label_sources
 from datasets.label_sources import LabelsSourceError, download_labels
 from datasets.models import AOI, Dataset
-from datasets.tasks import _materialize_dataset_assets
+from datasets.tasks import _item_providers, _materialize_dataset_assets
 from shared import public_urls
 
 AOI_POLYGON = Polygon(
@@ -185,6 +185,57 @@ def test_build_passes_the_labels_license_to_the_task(mock_task, client, aoi):
     response = client.post("/api/v1/datasets/build/", data=payload, format="json")
     assert response.status_code == 202, response.content
     assert mock_task.enqueue.call_args.kwargs["labels_license"] == "CC0-1.0"
+
+
+@pytest.mark.parametrize("request_format", ["json", "multipart"])
+@patch("datasets.views.build_dataset")
+def test_build_passes_the_providers_to_the_task(mock_task, client, aoi, request_format):
+    providers = [{"name": "UN Mappers", "roles": ["producer"], "url": "https://unmappers.org"}]
+    payload = {**_build_payload(aoi), "providers": providers}
+    if request_format == "multipart":
+        payload = {
+            key: json.dumps(value) if isinstance(value, (list, dict)) else value
+            for key, value in payload.items()
+        }
+    response = client.post("/api/v1/datasets/build/", data=payload, format=request_format)
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["providers"] == providers
+
+
+def test_item_providers_list_the_producers_first_and_the_account_once():
+    mapper = OsmUser(osm_id=5, username="mapper")
+    owner = {"name": "Imagery Co", "roles": ["licensor"]}
+    team = {"name": "UN Mappers", "roles": ["producer"]}
+    account = {"name": "mapper", "roles": ["producer"]}
+
+    assert _item_providers(mapper, None) == [account]
+    assert _item_providers(mapper, [owner, team]) == [
+        team,
+        owner,
+        {"name": "mapper", "roles": ["processor"]},
+    ]
+    assert _item_providers(mapper, [owner, account]) == [account, owner]
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [
+        [],
+        [{"name": "UN Mappers", "roles": ["processor"]}],
+        [{"name": "UN Mappers", "roles": ["host", "producer"]}],
+        [{"name": "UN Mappers", "roles": ["producer"], "url": "javascript:alert(1)"}],
+        [{"name": "UN Mappers", "roles": ["producer"], "url": "ftp://example.org"}],
+        [{"roles": ["producer"]}],
+    ],
+    ids=["empty", "no-producer", "host", "script-url", "ftp-url", "no-name"],
+)
+@patch("datasets.views.build_dataset")
+def test_build_rejects_unusable_providers(mock_task, client, aoi, providers):
+    payload = {**_build_payload(aoi), "providers": providers}
+    response = client.post("/api/v1/datasets/build/", data=payload, format="json")
+    assert response.status_code == 400
+    assert "providers" in response.json()["error"]["details"]
+    mock_task.enqueue.assert_not_called()
 
 
 @patch("datasets.views.build_dataset")

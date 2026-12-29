@@ -43,18 +43,19 @@ from shared.exceptions import (
     RunAlreadyFinishedException,
     ValidationException,
 )
-from shared.hashtags import DatasetSearchFilter, hashtags
+from shared.hashtags import DatasetSearchFilter, count_hashtags, hashtags
 from shared.imagery_license import ImageryLicenseSerializer, require_imagery_license
 from shared.integrations.stac import (
     DATASETS_COLLECTION,
     FAIR_PINNED_PROPERTY,
     get_dataset,
+    item_keywords,
     publish_item,
     set_item_property,
 )
 from shared.ownership import ListedFilter
 from shared.qgis import layer_definition, qlr_response
-from shared.serializers import MapPointsSerializer
+from shared.serializers import HashtagSerializer, MapPointsSerializer
 from shared.stac_expand import StacExpandMixin
 from shared.storage import StoragePaths, presigned_get_url
 
@@ -244,6 +245,16 @@ class DatasetViewSet(
         ]
         return Response({"type": "FeatureCollection", "features": points})
 
+    @extend_schema(
+        responses=HashtagSerializer(many=True),
+        description="Hashtags of the listed datasets and how many carry each, most used first.",
+    )
+    @action(detail=False, methods=["get"], url_path="hashtags", pagination_class=None)
+    def hashtag_counts(self, request) -> Response:
+        listed = self.filter_queryset(self.get_queryset()).values_list("stac_id", flat=True)
+        keywords = item_keywords(DATASETS_COLLECTION)
+        return Response(count_hashtags(keywords.get(stac_id, []) for stac_id in listed))
+
     @extend_schema(responses={302: None, 404: None, 409: None})
     def labels_geojson(self, request, pk: int | None = None) -> HttpResponseRedirect:
         """Redirect to a presigned download of the labels as GeoJSON."""
@@ -350,6 +361,13 @@ class DatasetViewSet(
                     "label_tasks": ["semantic-segmentation"],
                     "labels_url": "https://example.org/damage-survey.geojson",
                     "class_property": "damage",
+                    "providers": [
+                        {
+                            "name": "Example Mappers",
+                            "roles": ["producer", "licensor"],
+                            "url": "https://example.org",
+                        }
+                    ],
                     "keywords": ["building", "polygon"],
                     "label_type": "vector",
                     "geometry_types": ["polygon"],
@@ -411,12 +429,14 @@ class DatasetViewSet(
                     labels_url=payload.get("labels_url"),
                     labels_file_uri=labels_file_uri,
                     labels_license=payload.get("labels_license"),
+                    providers=payload.get("providers"),
                     class_property=payload["class_property"],
                     imagery_quality=payload["imagery_quality"],
                     imagery_format=payload["imagery_format"],
                     tile_size=payload.get("tile_size"),
                     neighbour_rings=payload["neighbour_rings"],
                     negative_sample_percent=payload["negative_sample_percent"],
+                    drop_edge_tiles=payload["drop_edge_tiles"],
                 )
         except Exception:
             if labels_file_uri:

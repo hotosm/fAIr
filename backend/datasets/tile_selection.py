@@ -9,6 +9,8 @@ from shapely.geometry.base import BaseGeometry
 
 DEFAULT_NEIGHBOUR_RINGS = 1
 DEFAULT_NEGATIVE_SAMPLE_PERCENT = 10
+# Degrees, about 11 cm: rounding to 6 decimals moves an area drawn along tile edges by less.
+EDGE_TOLERANCE = 1e-6
 
 
 def area_tiles(area: BaseGeometry, zoom: int) -> set[mercantile.Tile]:
@@ -21,6 +23,15 @@ def area_tiles(area: BaseGeometry, zoom: int) -> set[mercantile.Tile]:
         inside = shapely.intersects(boxes, part) & ~shapely.touches(boxes, part)
         found |= {t for t, hit in zip(tiles, inside, strict=True) if hit}
     return found
+
+
+def tiles_inside(tiles: set[mercantile.Tile], area: BaseGeometry) -> set[mercantile.Tile]:
+    """The `tiles` that lie fully inside `area`."""
+    ordered = sorted(tiles)
+    shapely.prepare(area)
+    boxes = shapely.buffer(_boxes(ordered), -EDGE_TOLERANCE, join_style="mitre")
+    inside = shapely.covers(area, boxes)
+    return {t for t, hit in zip(ordered, inside, strict=True) if hit}
 
 
 def tiles_area(tiles: set[mercantile.Tile]) -> dict[str, Any]:

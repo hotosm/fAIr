@@ -1,4 +1,5 @@
 import type { TaskName } from "@/components/shared/task-label";
+import type { StacProvider } from "@/features/try-fair/api/stac";
 import type { BBOX, TOfflinePrediction } from "@/types";
 
 export type CatalogKind = "training" | "predictions";
@@ -24,6 +25,7 @@ export type DatasetStacItem = {
   properties: {
     version: string;
     license?: string;
+    providers?: StacProvider[];
     gsd?: number;
     "label:tasks"?: string[];
     "label:classes"?: { name: string | null; classes: string[] }[];
@@ -71,7 +73,8 @@ export type CatalogEntry = {
   isPinned: boolean;
   isStarred: boolean;
   starCount: number;
-  username: string;
+  /** The dataset's producers, or the account that added it. */
+  madeBy: string;
   createdAt: string;
   /** Labels or detected features; null when the item doesn't record it. */
   count: number | null;

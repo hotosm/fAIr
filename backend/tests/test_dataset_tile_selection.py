@@ -16,7 +16,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, box, mapping, shap
 from accounts.models import OsmUser
 from datasets.models import AOI, Dataset
 from datasets.tasks import _download_chips, _materialize_dataset_assets, _outside_imagery
-from datasets.tile_selection import area_tiles, chip_name, footprints, select_tiles
+from datasets.tile_selection import area_tiles, chip_name, footprints, select_tiles, tiles_inside
 
 Z = 19
 # The middle of a 5 by 5 block of tiles.
@@ -49,6 +49,27 @@ def test_the_area_tiles_leave_out_tiles_that_only_share_its_edge():
     area = _block_area().difference(unary_union([box(*mercantile.bounds(t)) for t in corner]))
 
     assert area_tiles(area, Z) == BLOCK - corner
+
+
+def test_the_tiles_inside_an_area_leave_out_those_its_edge_crosses():
+    hole = box(*mercantile.bounds(MIDDLE)).buffer(-1e-5)
+    area = _area_cutting_the_west_tiles().difference(hole)
+
+    west_column = {t for t in BLOCK if t.x == MIDDLE.x - 2}
+    assert tiles_inside(area_tiles(area, Z), area) == BLOCK - west_column - {MIDDLE}
+
+
+@pytest.mark.parametrize("decimals", [6, 7, 15])
+def test_an_area_drawn_along_tile_edges_keeps_its_tiles_when_rounded(decimals):
+    first = mercantile.tile(114.7742, 7.9042, Z)
+    for shift in range(20):
+        x, y = first.x + shift, first.y + shift
+        tiles = {mercantile.Tile(x + dx, y + dy, Z) for dx in range(3) for dy in range(3)}
+        west, _, _, north = mercantile.bounds(x, y, Z)
+        _, south, east, _ = mercantile.bounds(x + 2, y + 2, Z)
+        area = box(*(round(side, decimals) for side in (west, south, east, north)))
+
+        assert tiles_inside(area_tiles(area, Z), area) == tiles
 
 
 @pytest.mark.parametrize(("rings", "count"), [(0, 1), (1, 9), (2, 25)])
@@ -198,6 +219,7 @@ def _materialize(
     outside=frozenset(),
     blank=frozenset(),
     sleep=lambda _s: None,
+    **options,
 ):
     with (
         patch("datasets.tasks._fetch_osm_features", return_value=labels or [_label_inside(MIDDLE)]),
@@ -228,8 +250,46 @@ def _materialize(
             tile_size=None,
             neighbour_rings=1,
             negative_sample_percent=44,
+            **options,
         )
     return write, materialized
+
+
+def _area_cutting_the_west_tiles():
+    west, south, east, north = _block_area().bounds
+    return box(west + (east - west) / 10, south, east, north)
+
+
+@pytest.mark.django_db
+def test_a_build_without_edge_tiles_keeps_the_area_and_drops_their_labels(dataset):
+    cut = _area_cutting_the_west_tiles()
+    dataset.aois.update(geom=Polygon.from_bbox(cut.bounds))
+    west_tile = mercantile.Tile(MIDDLE.x - 2, MIDDLE.y, Z)
+    labels = [_label_inside(MIDDLE), _label_inside(west_tile)]
+    requested: list[set] = []
+
+    def download(_tms, _zoom, _tile_size, tiles, _local_dir):
+        requested.append(tiles)
+        return _chip_files(tiles)
+
+    _, whole = _materialize(dataset, download, labels, drop_edge_tiles=True)
+    _, every = _materialize(dataset, download, labels)
+
+    assert west_tile not in requested[0]
+    assert {t.x for t in requested[0]} <= {MIDDLE.x + dx for dx in range(-1, 3)}
+    assert west_tile in requested[1]
+    assert (whole.label_count, every.label_count) == (1, 2)
+    assert shape(whole.geometry).equals(cut)
+
+
+@pytest.mark.django_db
+def test_a_build_without_edge_tiles_fails_when_no_tile_is_left(dataset):
+    west, south, east, north = mercantile.bounds(MIDDLE)
+    inset = (east - west) / 10
+    dataset.aois.update(geom=Polygon.from_bbox((west + inset, south, east, north)))
+
+    with pytest.raises(ValueError, match="every zoom 19 tile crosses the edge of the AOIs"):
+        _materialize(dataset, lambda *_: {}, drop_edge_tiles=True)
 
 
 @pytest.mark.django_db
@@ -662,6 +722,15 @@ def test_build_queues_the_tile_selection(mock_task, client, aoi, sent, rings, pe
     assert response.status_code == 202, response.content
     queued = mock_task.enqueue.call_args.kwargs
     assert (queued["neighbour_rings"], queued["negative_sample_percent"]) == (rings, percent)
+
+
+@pytest.mark.parametrize(("sent", "dropped"), [({}, False), ({"drop_edge_tiles": True}, True)])
+@patch("datasets.views.build_dataset")
+def test_build_queues_whether_to_drop_edge_tiles(mock_task, client, aoi, sent, dropped):
+    response = _build(client, aoi, **sent)
+
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["drop_edge_tiles"] is dropped
 
 
 @pytest.mark.parametrize(

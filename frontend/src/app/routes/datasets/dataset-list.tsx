@@ -34,7 +34,7 @@ const KindTabs = ({ active }: { active: CatalogKind }) => {
     <div
       role="navigation"
       aria-label="Kind of dataset"
-      className="mt-4 flex border-b border-gray-border md:mt-7"
+      className="mt-4 flex md:mt-7"
     >
       {tabs.map(({ kind, label }) => (
         <Link
@@ -42,7 +42,7 @@ const KindTabs = ({ active }: { active: CatalogKind }) => {
           to={listPath(kind)}
           aria-current={kind === active ? "page" : undefined}
           className={cn(
-            "-mb-px flex min-h-11 flex-1 items-center justify-center border-b-2 px-4 text-sm font-medium md:flex-none",
+            "flex min-h-11 flex-1 items-center justify-center border-b-2 px-4 text-sm font-medium md:flex-none",
             kind === active
               ? "border-primary text-dark"
               : "border-transparent text-grey",
@@ -176,6 +176,7 @@ export const DatasetCatalogPage = ({ kind }: { kind: CatalogKind }) => {
           count={count}
           feature={feature}
           search={search}
+          ownerFilter={filter}
           sort={sort}
           owner={owner}
           visibility={visibility}

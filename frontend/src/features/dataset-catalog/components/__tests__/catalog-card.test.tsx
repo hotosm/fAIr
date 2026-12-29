@@ -17,7 +17,7 @@ const DATASET = {
   kind: "training",
   id: 42,
   title: "Kakuma solar panels",
-  username: "mapper",
+  madeBy: "mapper",
   count: 1471,
   tileCount: 2630,
   gsd: 0.3,
@@ -43,18 +43,22 @@ it("adds the figures and stars only in Advanced mode", () => {
   expect(screen.getByText("7")).toBeInTheDocument();
 });
 
-it("names a dataset by its title and shows its number as an ID badge in Basic mode too", () => {
+it("names a dataset by its title and shows its number in Basic mode too", () => {
   renderCard({}, false);
   expect(
     screen.getByRole("heading", { name: "Kakuma solar panels" }),
   ).toBeInTheDocument();
-  expect(screen.getByText("ID: 42")).toBeInTheDocument();
+  expect(screen.getByText("#42")).toBeInTheDocument();
 });
 
-it("does not repeat the tiles that stand in for a missing label count", () => {
+it("says who made the dataset", () => {
+  renderCard({ madeBy: "UN Mappers" });
+  expect(screen.getByText("By:")).toHaveTextContent("By: UN Mappers");
+});
+
+it("states the tiles of a dataset without a label count", () => {
   renderCard({ count: null });
-  expect(screen.getByText("2,630")).toBeInTheDocument();
-  expect(screen.getByText("30 cm/px")).toBeInTheDocument();
+  expect(screen.getByText("2,630 tiles · 30 cm/px")).toBeInTheDocument();
 });
 
 it("shows the zoom and model of a prediction, and no stars while private", () => {

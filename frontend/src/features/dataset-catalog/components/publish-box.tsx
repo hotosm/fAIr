@@ -1,14 +1,20 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import Dialog from "@/components/ui/dialog/dialog";
 import { CheckIcon, CloseIcon } from "@/components/ui/icons";
 import { GlobeIcon } from "@/components/ui/icons/globe-icon";
 import { SHOELACE_SIZES } from "@/enums";
-import { usePublishPrediction } from "@/features/dataset-catalog/api/catalog";
+import {
+  usePublishDataset,
+  usePublishPrediction,
+} from "@/features/dataset-catalog/api/catalog";
 import { useImageryItems } from "@/features/dataset-catalog/api/imagery-items";
 import { LicenseSelect } from "@/features/dataset-catalog/components/license-select";
-import type { PredictionRow } from "@/features/dataset-catalog/types";
+import type {
+  CatalogEntry,
+  PredictionRow,
+} from "@/features/dataset-catalog/types";
 import {
   entryPath,
   hasOsmShapes,
@@ -154,72 +160,160 @@ const PublishForm = ({ prediction }: PublishBoxProps) => {
   );
 };
 
-const Published = ({ prediction, showLink = false }: PublishBoxProps) => {
-  const publish = usePublishPrediction(prediction.id);
-  return (
-    <>
-      <p className="leading-normal">
-        Listed in Datasets for anyone to download.
-      </p>
-      {showLink && (
-        <Link
-          to={entryPath({ kind: "predictions", id: prediction.id })}
-          className="flex min-h-11 items-center justify-center rounded-lg bg-dark px-4 font-medium text-white"
-        >
-          View in Datasets
-        </Link>
-      )}
-      <button
-        type="button"
-        disabled={publish.isPending}
-        onClick={() =>
-          publish.mutate(null, {
-            onSuccess: () => showSuccessToast("Prediction unpublished"),
-          })
-        }
-        className={`${BUTTON} border border-dark bg-white`}
-      >
-        Unpublish
-      </button>
-    </>
-  );
+type PublishedProps = {
+  isPending: boolean;
+  onUnpublish: () => void;
+  children?: ReactNode;
 };
+
+const Published = ({ isPending, onUnpublish, children }: PublishedProps) => (
+  <>
+    <p className="leading-normal">Listed in Datasets for anyone to download.</p>
+    {children}
+    <button
+      type="button"
+      disabled={isPending}
+      onClick={onUnpublish}
+      className={`${BUTTON} border border-dark bg-white`}
+    >
+      Unpublish
+    </button>
+  </>
+);
+
+type DialogProps = { isOpened: boolean; onClose: () => void };
+
+const PublishFrame = ({
+  isOpened,
+  onClose,
+  isPrivate,
+  children,
+}: DialogProps & { isPrivate: boolean; children: ReactNode }) => (
+  <Dialog
+    isOpened={isOpened}
+    closeDialog={onClose}
+    noHeader
+    borderRadius="rounded"
+    size={SHOELACE_SIZES.SMALL}
+  >
+    <div className="flex flex-col gap-4 p-1 text-sm text-dark sm:p-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <GlobeIcon className="size-4" />
+          <h3 className="text-xs font-semibold">
+            {isPrivate ? "Publish" : "Published"}
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close dialog"
+          className="rounded-lg p-1 text-dark transition-colors hover:text-gray-600"
+        >
+          <CloseIcon className="size-5" />
+        </button>
+      </div>
+      {children}
+    </div>
+  </Dialog>
+);
 
 /** The publish form for a private prediction, or Unpublish for a published one, in a dialog. */
 export const PublishDialog = ({
   isOpened,
   onClose,
-  ...props
-}: PublishBoxProps & { isOpened: boolean; onClose: () => void }) => {
-  const isPrivate = props.prediction.visibility === "private";
+  prediction,
+  showLink = false,
+}: PublishBoxProps & DialogProps) => {
+  const publish = usePublishPrediction(prediction.id);
+  const isPrivate = prediction.visibility === "private";
   return (
-    <Dialog
-      isOpened={isOpened}
-      closeDialog={onClose}
-      noHeader
-      borderRadius="rounded"
-      size={SHOELACE_SIZES.SMALL}
-    >
-      <div className="flex flex-col gap-4 p-1 text-sm text-dark sm:p-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <GlobeIcon className="size-4" />
-            <h3 className="text-xs font-semibold">
-              {isPrivate ? "Publish" : "Published"}
-            </h3>
-          </div>
+    <PublishFrame isOpened={isOpened} onClose={onClose} isPrivate={isPrivate}>
+      {isPrivate ? (
+        <PublishForm prediction={prediction} />
+      ) : (
+        <Published
+          isPending={publish.isPending}
+          onUnpublish={() =>
+            publish.mutate(null, {
+              onSuccess: () => showSuccessToast("Prediction unpublished"),
+            })
+          }
+        >
+          {showLink && (
+            <Link
+              to={entryPath({ kind: "predictions", id: prediction.id })}
+              className="flex min-h-11 items-center justify-center rounded-lg bg-dark px-4 font-medium text-white"
+            >
+              View in Datasets
+            </Link>
+          )}
+        </Published>
+      )}
+    </PublishFrame>
+  );
+};
+
+type PublishDatasetDialogProps = DialogProps & {
+  dataset: Pick<CatalogEntry, "id" | "isPrivate">;
+  needsImageryLicense: boolean;
+  isLoadingLicense: boolean;
+};
+
+/** Publish or Unpublish for a training dataset; asks only for an imagery license the catalog lacks. */
+export const PublishDatasetDialog = ({
+  isOpened,
+  onClose,
+  dataset,
+  needsImageryLicense,
+  isLoadingLicense,
+}: PublishDatasetDialogProps) => {
+  const publish = usePublishDataset(dataset.id);
+  const [imageryLicense, setImageryLicense] = useState("");
+  const { isPrivate } = dataset;
+  return (
+    <PublishFrame isOpened={isOpened} onClose={onClose} isPrivate={isPrivate}>
+      {isPrivate ? (
+        <>
+          <p className="leading-normal">
+            Publishing lists this dataset in Datasets for anyone to download.
+          </p>
+          {needsImageryLicense && (
+            <LicenseSelect
+              label="Imagery license"
+              value={imageryLicense}
+              onChange={setImageryLicense}
+            />
+          )}
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="rounded-lg p-1 text-dark transition-colors hover:text-gray-600"
+            disabled={
+              isLoadingLicense ||
+              publish.isPending ||
+              (needsImageryLicense && !imageryLicense)
+            }
+            onClick={() =>
+              publish.mutate(
+                needsImageryLicense ? { imagery_license: imageryLicense } : {},
+                { onSuccess: () => showSuccessToast("Dataset published") },
+              )
+            }
+            className={`${BUTTON} bg-dark text-white`}
           >
-            <CloseIcon className="size-5" />
+            Publish dataset
           </button>
-        </div>
-        {isPrivate ? <PublishForm {...props} /> : <Published {...props} />}
-      </div>
-    </Dialog>
+        </>
+      ) : (
+        <Published
+          isPending={publish.isPending}
+          onUnpublish={() =>
+            publish.mutate(null, {
+              onSuccess: () => showSuccessToast("Dataset unpublished"),
+            })
+          }
+        />
+      )}
+    </PublishFrame>
   );
 };
 

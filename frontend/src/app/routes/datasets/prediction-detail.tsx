@@ -1,8 +1,7 @@
 import area from "@turf/area";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { taskName } from "@/components/shared/task-label";
-import { ToolTip } from "@/components/ui/tooltip";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APPLICATION_ROUTES } from "@/constants/routes";
 import {
@@ -27,10 +26,6 @@ import {
   LoadBox,
 } from "@/features/dataset-catalog/components/detail-parts";
 import { EntryMap } from "@/features/dataset-catalog/components/entry-map";
-import {
-  PublishDialog,
-  PublishIcon,
-} from "@/features/dataset-catalog/components/publish-box";
 import {
   LOADING_LICENSE,
   useEntryImagery,
@@ -156,8 +151,6 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const isStaff = isAuthenticated && user.is_staff;
   const canManage =
     isStaff || (isAuthenticated && user.osm_id === prediction.user.osm_id);
-  const canPublish = prediction.results_ready && canManage && advanced;
-  const [isPublishOpen, setPublishOpen] = useState(false);
   const isFromOsm = tilesUrl
     ? !!tileFields?.includes("osm_id")
     : hasOsmShapes(result);
@@ -171,31 +164,6 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
   const limits = [
     "Some features may be wrong or missing.",
     ...(isFromOsm ? ["Covers only shapes mapped in OpenStreetMap."] : []),
-  ];
-
-  const about = [
-    classStyle && (
-      <Attributes key="attributes" style={classStyle} model={model} />
-    ),
-    <CiteBox
-      key="cite"
-      citation={citation(entry)}
-      credits={[
-        ...(isPublic && item ? [licenseCredit("Result", item.license)] : []),
-        ...(isFromOsm
-          ? ["Shapes: © OpenStreetMap contributors, ODbL 1.0"]
-          : []),
-        ...imagery.credits,
-        ...(model ? [modelCredit(model)] : []),
-      ]}
-      isLoading={
-        imagery.isLoading ||
-        itemLoading ||
-        modelLoading ||
-        isLoading ||
-        tileFieldsLoading
-      }
-    />,
   ];
 
   return (
@@ -215,29 +183,9 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
               View map request
             </Link>
           )}
-          {canPublish && (
-            <ToolTip content={isPublic ? "Published" : "Publish to Datasets"}>
-              <button
-                type="button"
-                aria-label={isPublic ? "Published" : "Publish"}
-                onClick={() => setPublishOpen(true)}
-                className={cn(HEADER_LINK, "w-full sm:w-11 sm:px-0")}
-              >
-                <PublishIcon published={isPublic} />
-                <span className="sm:hidden">
-                  {isPublic ? "Published" : "Publish"}
-                </span>
-              </button>
-            </ToolTip>
+          {isStaff && prediction.results_ready && (
+            <AdminMenu entry={entry} prediction={prediction} />
           )}
-          {canPublish && (
-            <PublishDialog
-              isOpened={isPublishOpen}
-              onClose={() => setPublishOpen(false)}
-              prediction={prediction}
-            />
-          )}
-          {isPublic && isStaff && <AdminMenu entry={entry} />}
           <DownloadMenu files={predictionFiles(prediction, advanced)} />
         </>
       }
@@ -318,10 +266,32 @@ const PredictionDetail = ({ prediction }: { prediction: PredictionRow }) => {
             ]}
           />
           <LimitationsBox limits={limits} />
+          <CiteBox
+            citation={citation(entry)}
+            credits={[
+              ...(isPublic && item
+                ? [licenseCredit("Result", item.license)]
+                : []),
+              ...(isFromOsm
+                ? ["Shapes: © OpenStreetMap contributors, ODbL 1.0"]
+                : []),
+              ...imagery.credits,
+              ...(model ? [modelCredit(model)] : []),
+            ]}
+            isLoading={
+              imagery.isLoading ||
+              itemLoading ||
+              modelLoading ||
+              isLoading ||
+              tileFieldsLoading
+            }
+          />
         </>
       }
       boxes={[
-        ...about,
+        classStyle && (
+          <Attributes key="attributes" style={classStyle} model={model} />
+        ),
         advanced && isPublic && (
           <LoadBox key="load" code={predictionSnippet(stacItemUrl(entry))} />
         ),

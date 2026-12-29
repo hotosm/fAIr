@@ -257,3 +257,27 @@ def test_searching_a_hashtag_finds_datasets_by_their_stac_keywords(
     assert _titles(anon_client, search="#NepalFlood roads") == ["flood-roads"]
     search = mock_post.call_args.kwargs["json"]
     assert search["filter"]["args"] == [{"property": "keywords"}, ["#nepalflood"]]
+
+
+@patch("shared.integrations.stac.httpx.post")
+def test_hashtags_are_counted_over_the_datasets_the_caller_can_list(
+    mock_post, anon_client: APIClient, user: OsmUser
+) -> None:
+    for stac_id in ("flood", "roads"):
+        _dataset(user, stac_id)
+    _dataset(user, "secret", visibility=Visibility.PRIVATE)
+    mock_post.return_value.json.return_value = {
+        "features": [
+            {"id": "flood", "properties": {"keywords": ["building", "#nepal", "#flood"]}},
+            {"id": "roads", "properties": {"keywords": ["#nepal"]}},
+            {"id": "secret", "properties": {"keywords": ["#hidden"]}},
+        ]
+    }
+
+    assert anon_client.get(f"{DATASETS}hashtags/").json() == [
+        {"tag": "#nepal", "count": 2},
+        {"tag": "#flood", "count": 1},
+    ]
+    assert anon_client.get(f"{DATASETS}hashtags/", {"search": "roads"}).json() == [
+        {"tag": "#nepal", "count": 1}
+    ]

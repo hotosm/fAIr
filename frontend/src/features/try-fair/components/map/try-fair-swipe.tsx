@@ -3,6 +3,7 @@ import {
   ComponentProps,
   KeyboardEvent,
   PointerEvent,
+  ReactNode,
   useEffect,
   useRef,
   useState,
@@ -50,6 +51,8 @@ type TryFairSwipeProps = {
   feedback?: FeatureFeedbackState | null;
   canMark?: boolean;
   tiles?: ComponentProps<typeof TryFairPredictionsLayer>["tiles"];
+  /** Draws under the predictions on this side's own map. */
+  underlay?: (preMap: Map | null) => ReactNode;
 };
 
 // OpenAerialMap tile URLs redirect without CORS headers, so they load through their TileJSON as on the main map.
@@ -87,6 +90,7 @@ export const TryFairSwipe = ({
   feedback,
   canMark = false,
   tiles,
+  underlay,
 }: TryFairSwipeProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [preMap, setPreMap] = useState<Map | null>(null);
@@ -216,6 +220,7 @@ export const TryFairSwipe = ({
         className="absolute inset-0 pointer-events-none"
         style={{ clipPath: `inset(0 ${100 - shownPercent}% 0 0)` }}
       />
+      {underlay?.(preMap)}
       <TryFairPredictionsLayer
         map={preMap}
         predictions={predictions}

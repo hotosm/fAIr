@@ -275,6 +275,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
         label_type="vector",
         zoom=19,
         geometry_types=["polygon"],
+        providers=[{"name": "UN Mappers", "roles": ["producer"]}],
     )
 
     params = mock_for_user.return_value.register_dataset.call_args.args[0]
@@ -283,6 +284,10 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
     assert params.label_properties == ["building"]
     assert params.label_classes == [{"name": "building", "classes": ["yes"]}]
     assert params.license_id == "ODbL-1.0"
+    assert params.providers == [
+        {"name": "UN Mappers", "roles": ["producer"]},
+        {"name": user.username, "roles": ["processor"]},
+    ]
     assert params.bundle_hrefs == {"labels_parquet": "/tmp/b/labels.parquet"}
     assert (params.neighbour_rings, params.negative_sample_percent) == (1, 10)
     assert params.labels_outside_imagery == 2

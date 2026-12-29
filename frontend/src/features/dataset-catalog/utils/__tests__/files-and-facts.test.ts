@@ -142,8 +142,8 @@ describe("labelsGeojsonUrl()", () => {
 
 describe("trainingFacts()", () => {
   const facts = (row: DatasetRow) =>
-    trainingFacts(row, datasetEntry(row)).map(
-      ({ label, value }) => `${label} ${value}`,
+    trainingFacts(row, datasetEntry(row)).map(({ label, value, note }) =>
+      [label, value, note].filter(Boolean).join(" "),
     );
 
   it("states the place, tiles, their size, resolution, labels and classes", () => {
@@ -160,8 +160,7 @@ describe("trainingFacts()", () => {
 
     expect(facts(row)).toEqual([
       "Location Dodoma, Tanzania",
-      "Tiles 2,639",
-      "Tile size 256 × 512 px",
+      "Tiles 2,639 256 × 512 px",
       "Resolution 7.4 cm/px",
       "Labels 220 in 2 classes",
     ]);
@@ -279,6 +278,20 @@ describe("entries", () => {
     });
     expect(citation(entry)).toBe(
       `mapper (2026). Trishuli damage. fAIr. ${window.location.origin}/datasets/predictions/16`,
+    );
+  });
+
+  it("credits the producers of a dataset, or the account that added it", () => {
+    const row = dataset([]);
+    expect(datasetEntry(row).madeBy).toBe("mapper");
+    row.stac.properties.providers = [
+      { name: "UN Mappers", roles: ["producer"] },
+      { name: "mapper", roles: ["processor"] },
+    ];
+    const entry = datasetEntry(row);
+    expect(entry.madeBy).toBe("UN Mappers");
+    expect(citation(entry, "1")).toBe(
+      `UN Mappers (2026). Trees, version 1. fAIr. ${window.location.origin}/datasets/7`,
     );
   });
 

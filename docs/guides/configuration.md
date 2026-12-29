@@ -54,6 +54,7 @@ With `AUTH_PROVIDER=hanko`, the `hotosm_auth` library reads the cookie, JWT and 
 | `OSM_SCOPES`             | no                         | `read_prefs`                         | Space-separated OSM OAuth scopes.                                                                       |
 | `OSM_API_URL`            | no                         | `https://www.openstreetmap.org`      | OSM API root.                                                                                           |
 | `ADMIN_EMAILS`           | no                         | `""`                                 | Comma-separated Hanko emails allowed to use the `/api/admin/` user-mapping routes.                      |
+| `FAIR_ADMIN_OSM_IDS`     | no                         | `""`                                 | Comma-separated OSM user ids. `manage.py ensure_admins` makes each one an admin (Django staff and superuser) and creates the account if it doesn't exist. |
 
 ### fair-py-ops (ZenML + STAC)
 

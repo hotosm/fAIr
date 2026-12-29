@@ -55,6 +55,8 @@ class StoragePaths:
     STAC_DOWNLOADS_ROOT = "downloads"
 
     LABELS_GEOJSON_FILENAME = "labels.geojson"
+    # Training needs exactly one *.geojson in the labels folder, so the area has another suffix.
+    AOI_FILENAME = "aoi.json"
     PREDICTION_GEOJSON_FILENAME = "predictions.geojson"
     PREDICTION_GEOPARQUET_FILENAME = "predictions.parquet"
     PREDICTION_PMTILES_FILENAME = "predictions.pmtiles"

@@ -29,10 +29,16 @@ spec:
           image: {{ include "fair.backend.image" . }}
           imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
           command:
+            {{- if .Values.backend.env.FAIR_ADMIN_OSM_IDS }}
+            - sh
+            - -c
+            - python manage.py migrate --noinput && python manage.py ensure_admins
+            {{- else }}
             - python
             - manage.py
             - migrate
             - --noinput
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "fair.backend.fullname" . }}

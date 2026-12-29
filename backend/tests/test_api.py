@@ -141,6 +141,22 @@ def test_root_home_describes_api(anon_client):
     assert body["docs"] == "/api/docs/"
 
 
+def test_root_home_lists_the_loaded_fair_models_commits(anon_client, tmp_path, monkeypatch):
+    revision = tmp_path / "REVISION"
+    revision.write_text("1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222\n")
+    monkeypatch.setattr("config.urls.FAIR_MODELS_REVISION", revision)
+
+    body = anon_client.get("/api/").json()
+
+    assert body["fair_models_revisions"] == ["1" * 40, "2" * 40]
+
+
+def test_root_home_lists_no_commits_outside_the_backend_image(anon_client, tmp_path, monkeypatch):
+    monkeypatch.setattr("config.urls.FAIR_MODELS_REVISION", tmp_path / "REVISION")
+
+    assert anon_client.get("/api/").json()["fair_models_revisions"] == []
+
+
 @pytest.mark.django_db
 def test_openapi_schema_is_served(anon_client):
     response = anon_client.get("/api/schema/")

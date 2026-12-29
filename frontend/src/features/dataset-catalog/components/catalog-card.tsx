@@ -9,32 +9,9 @@ import {
 import { EntryPreview } from "@/features/dataset-catalog/components/entry-preview";
 import { useEntryDetails } from "@/features/dataset-catalog/hooks/use-entry-details";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
-import { countNoun, entryPath } from "@/features/dataset-catalog/utils/entries";
+import { entryPath } from "@/features/dataset-catalog/utils/entries";
 import { FeatureBadge } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { cn } from "@/utils";
-
-/** Datasets built before label counts were recorded show their tiles instead. */
-const CountAndOwner = ({ entry }: { entry: CatalogEntry }) => {
-  const count = entry.count ?? entry.tileCount;
-  return (
-    <div className="mt-auto flex items-center gap-3 text-sm text-grey">
-      <span className="shrink-0 rounded bg-primary px-1.5 text-xs font-medium leading-5 text-white">
-        ID: {entry.id}
-      </span>
-      {count !== undefined && (
-        <p className="shrink-0">
-          <b className="font-semibold text-dark">{count.toLocaleString()}</b>{" "}
-          {entry.count === null
-            ? `tile${count === 1 ? "" : "s"}`
-            : countNoun(entry.kind, count)}
-        </p>
-      )}
-      <p title={entry.username} className="ml-auto min-w-0 truncate">
-        By: <span className="text-dark">{entry.username}</span>
-      </p>
-    </div>
-  );
-};
 
 export const CatalogCard = ({
   entry,
@@ -61,19 +38,31 @@ export const CatalogCard = ({
     >
       <EntryPreview entry={entry} className="aspect-[7/4] w-full" />
       <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4 pt-3.5">
-        <h2 className="break-words text-base font-medium leading-[22px]">
+        <h2
+          title={entry.title}
+          className="line-clamp-2 break-words text-base font-medium leading-[22px] md:min-h-11"
+        >
           {entry.title}
         </h2>
-        <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1.5">
-          {entry.category && <FeatureBadge label={entry.category} />}
-          <ShapeTag shape={shape} task={task} />
-          {entry.isPinned && <PinnedBadge />}
-          {entry.isPrivate && <PrivateBadge />}
-          <HuggingFaceBadge url={entry.huggingFaceUrl} />
+        <div className="flex min-h-5 items-start gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+            {entry.category && <FeatureBadge label={entry.category} />}
+            {entry.isPinned && <PinnedBadge />}
+            {entry.isPrivate && <PrivateBadge />}
+            <HuggingFaceBadge url={entry.huggingFaceUrl} />
+          </div>
+          <span className="ml-auto text-sm leading-5 text-grey">
+            #{entry.id}
+          </span>
         </div>
-        <CountAndOwner entry={entry} />
+        <div className="flex min-h-3">
+          <ShapeTag shape={shape} task={task} />
+        </div>
+        <p title={entry.madeBy} className="line-clamp-2 text-sm text-grey">
+          By: <span className="text-dark">{entry.madeBy}</span>
+        </p>
         {advanced && (
-          <div className="flex items-center gap-2 text-xs text-grey">
+          <div className="mt-auto flex items-center gap-2 text-xs text-grey">
             <p title={advancedLine} className="min-w-0 truncate">
               {advancedLine}
             </p>

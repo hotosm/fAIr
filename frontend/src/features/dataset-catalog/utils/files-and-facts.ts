@@ -179,13 +179,11 @@ export const trainingFacts = (
         ]
       : []),
     ...(tileCount !== undefined
-      ? [{ label: "Tiles", value: tileCount.toLocaleString() }]
-      : []),
-    ...(tileShape
       ? [
           {
-            label: "Tile size",
-            value: `${tileShape[1]} × ${tileShape[0]} px`,
+            label: "Tiles",
+            value: tileCount.toLocaleString(),
+            note: tileShape && `${tileShape[1]} × ${tileShape[0]} px`,
           },
         ]
       : []),
@@ -250,12 +248,12 @@ export const modelAccuracy = (model?: BaseModelStacItem): Answer => {
 };
 
 export const citation = (
-  { username, createdAt, title, ...entry }: CatalogEntry,
+  { madeBy, createdAt, title, ...entry }: CatalogEntry,
   version?: string,
 ): string => {
   const name = version ? `${title}, version ${version}` : title;
   const url = window.location.origin + entryPath(entry);
-  return `${username} (${new Date(createdAt).getFullYear()}). ${name}. fAIr. ${url}`;
+  return `${madeBy} (${new Date(createdAt).getFullYear()}). ${name}. fAIr. ${url}`;
 };
 
 export const settingFacts = (params: Record<string, unknown>): Fact[] =>

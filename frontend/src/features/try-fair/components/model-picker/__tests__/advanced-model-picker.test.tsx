@@ -61,6 +61,7 @@ vi.mock("@/features/try-fair/api/features-to-map", () => ({
           default_model: buildingsDefault.id,
         },
         { slug: "trees", label: "Trees" },
+        { slug: "other", label: "Other" },
       ],
     },
   }),
@@ -178,6 +179,11 @@ describe("advanced model picker", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(card("buildings-1")).toHaveAttribute("aria-pressed", "false");
     expect(card("buildings-2")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("lists the Other feature", () => {
+    setup();
+    expect(screen.getByRole("button", { name: "Other" })).toBeInTheDocument();
   });
 
   it("keeps a feature change inside the picker with no model selected", () => {

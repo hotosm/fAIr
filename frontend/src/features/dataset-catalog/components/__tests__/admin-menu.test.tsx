@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AdminMenu } from "@/features/dataset-catalog/components/admin-menu";
-import type { CatalogEntry } from "@/features/dataset-catalog/types";
+import type {
+  CatalogEntry,
+  PredictionRow,
+} from "@/features/dataset-catalog/types";
 
 const pin = vi.hoisted(() => vi.fn());
 const publish = vi.hoisted(() => vi.fn());
@@ -30,6 +33,22 @@ vi.mock("@/features/dataset-catalog/components/license-select", () => ({
   LicenseSelect: ({ onChange }: { onChange: (license: string) => void }) => (
     <button onClick={() => onChange("CC-BY-4.0")}>Choose CC BY 4.0</button>
   ),
+}));
+const FakeDialog = vi.hoisted(
+  () =>
+    ({
+      isOpened,
+      onClose: _,
+      ...props
+    }: {
+      isOpened: boolean;
+      onClose: () => void;
+    }) =>
+      isOpened && <div role="dialog">{JSON.stringify(props)}</div>,
+);
+vi.mock("@/features/dataset-catalog/components/publish-box", () => ({
+  PublishDatasetDialog: FakeDialog,
+  PublishDialog: FakeDialog,
 }));
 vi.mock("@/features/dataset-catalog/components/detail-parts", () => ({
   HeaderMenu: ({ children }: { children: (close: () => void) => ReactNode }) =>
@@ -67,12 +86,52 @@ it("waits for the imagery license to load", () => {
 });
 
 it.each([
-  { ...DATASET, kind: "predictions" as const },
-  { ...DATASET, beforeImageryUrl: "https://tiles.example/{z}/{x}/{y}" },
-])("offers only the pin for %o", (entry) => {
+  ["Publish to Datasets", true],
+  ["Unpublish", false],
+])("opens the publish dialog from %s", (name, isPrivate) => {
+  const entry = { ...DATASET, isPrivate };
+  render(<AdminMenu entry={entry} needsImageryLicense />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    JSON.stringify({
+      dataset: entry,
+      needsImageryLicense: true,
+      isLoadingLicense: false,
+    }),
+  );
+});
+
+it("does not offer Hugging Face for a before and after dataset", () => {
+  const entry = { ...DATASET, beforeImageryUrl: "https://tiles.example/{z}" };
   render(<AdminMenu entry={entry} />);
   expect(publishButton()).toBeNull();
-  expect(screen.getByRole("checkbox")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Unpublish" })).toBeInTheDocument();
+});
+
+it.each([
+  ["Publish to Datasets", true, 0],
+  ["Unpublish", false, 1],
+])(
+  "offers %s for a prediction, and the pin once it is public",
+  (name, isPrivate, pins) => {
+    const entry = { ...DATASET, kind: "predictions" as const, isPrivate };
+    const prediction = { id: 21 } as PredictionRow;
+    render(<AdminMenu entry={entry} prediction={prediction} />);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(pins);
+    expect(publishButton()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      JSON.stringify({ prediction }),
+    );
+  },
+);
+
+it("never opens the dataset dialog for a prediction entry", () => {
+  render(<AdminMenu entry={{ ...DATASET, kind: "predictions" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("shows the saved state again when pinning fails", () => {

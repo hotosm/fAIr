@@ -1,3 +1,48 @@
+## v3.9.0 (2026-12-29)
+
+### Feat
+
+- delete saved user states 30 days after their last save
+- keep the last model pod for 10 minutes before scaling to zero
+- build datasets with several label geometry types
+- limit map requests by tile count instead of area
+- support zoom up to 24
+- map again, phone legend, shared filters and swipe layer toggles
+- add the mode switch to the map request map menu on phones
+- follow Start Mapping layout on map request results and add publish dialog
+- add licenses to citations and show Python in Advanced only
+- add local mode with a build command
+- show the saved imagery on dataset pages
+- add lower zooms to dataset imagery and labels
+- show one license category for datasets and predictions
+- show the dataset number and training facts
+- show the saved picture on dataset cards
+- run dataset builds in a separate worker
+- add Datasets pages for training data and published predictions
+
+### Fix
+
+- keep Apply clear of the last card in the phone imagery list
+- align fAIr panels with the design and use HOT's basemap on every map
+- let Log in send a new user to onboarding again after backing out
+- send first-time Hanko users to onboarding when they have no fAIr account
+- legend font, scroll hint, swipe handle and phone first frame
+- share the phone legend card between the legend and the compare legend
+- wrap legend names on phones and size the compare legend like the legend
+- keep the desktop legend and results one width and wrap long class names
+- show the citation copy button once licenses have loaded
+- zoom dataset maps by scrolling on desktop
+- keep the before image above the main map
+- let writing map request results outlast the database idle-in-transaction timeout
+- name the license choices in the API schema
+- show the nothing to map note as a Map tooltip, drop the mode descriptions and the Start Mapping nav link
+- **chart**: bump chart to 3.8.1
+
+### Perf
+
+- draw large map request results from their PMTiles
+- skip blank tiles in the map request download step
+
 ## v3.8.1 (2026-12-25)
 
 ### Fix

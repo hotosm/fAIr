@@ -14,6 +14,7 @@ vi.mock("@/features/try-fair/hooks/use-try-fair-params", () => ({
 const properties = vi.hoisted(() => ({
   version: "1",
   license: undefined as string | undefined,
+  providers: undefined as { name: string; roles: string[] }[] | undefined,
 }));
 vi.mock("@/features/dataset-catalog/api/catalog", () => ({
   useDataset: () => ({
@@ -53,7 +54,12 @@ vi.mock(
   () => ({ useResultFeatures: () => ({}) }),
 );
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
-  DetailLayout: ({ boxes }: { boxes: ReactNode[] }) => boxes,
+  DetailLayout: ({ side, boxes }: { side: ReactNode; boxes: ReactNode[] }) => (
+    <>
+      {side}
+      {boxes}
+    </>
+  ),
   DetailMessage: () => null,
 }));
 
@@ -61,6 +67,7 @@ afterEach(() => {
   cleanup();
   params.mappingMode = "basic";
   imagery.isLoading = false;
+  properties.providers = undefined;
 });
 
 it.each([
@@ -76,6 +83,18 @@ it.each([
   );
 });
 
+it("cites the licensor as the copyright holder of the labels", () => {
+  properties.license = "CC-BY-4.0";
+  properties.providers = [
+    { name: "UN Mappers", roles: ["producer", "licensor"] },
+    { name: "mapper", roles: ["processor"] },
+  ];
+  render(<DatasetDetailPage />, { wrapper: MemoryRouter });
+  expect(screen.getByText(/^UN Mappers \(2026\)/).textContent).toContain(
+    "\nLabels: © UN Mappers, CC BY 4.0\n",
+  );
+});
+
 it("offers the citation to copy once the imagery license is known", () => {
   imagery.isLoading = true;
   const { rerender } = render(<DatasetDetailPage />, { wrapper: MemoryRouter });
@@ -85,6 +104,16 @@ it("offers the citation to copy once the imagery license is known", () => {
   expect(
     screen.getByRole("button", { name: "Copy citation" }),
   ).toBeInTheDocument();
+});
+
+it("names the account that registered a dataset made by someone else", () => {
+  const { rerender } = render(<DatasetDetailPage />, { wrapper: MemoryRouter });
+  expect(screen.queryByText("Registered by")).toBeNull();
+  properties.providers = [{ name: "UN Mappers", roles: ["producer"] }];
+  rerender(<DatasetDetailPage />);
+  expect(screen.getByText("Registered by").nextSibling).toHaveTextContent(
+    "mapper",
+  );
 });
 
 it("shows Python in Advanced only", () => {

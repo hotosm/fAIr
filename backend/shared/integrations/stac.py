@@ -45,6 +45,7 @@ __all__ = [
     "item_exists",
     "item_href",
     "item_ids_with_keywords",
+    "item_keywords",
     "list_base_models",
     "list_datasets",
     "list_local_models",
@@ -112,21 +113,41 @@ def item_exists(collection_id: str, item_id: str) -> bool:
     return _backend().item_exists(collection_id, item_id)
 
 
-def item_ids_with_keywords(collection_id: str, keywords: list[str]) -> list[str]:
-    """Ids of the collection's items that carry every keyword."""
+def _search_items(collection_id: str, body: dict) -> list[dict]:
     response = httpx.post(
         f"{settings.FAIR_STAC_API_URL.rstrip('/')}/search",
-        json={
-            "collections": [collection_id],
-            "limit": _KEYWORD_SEARCH_LIMIT,
+        json={"collections": [collection_id], "limit": _KEYWORD_SEARCH_LIMIT, **body},
+        timeout=_KEYWORD_SEARCH_TIMEOUT_S,
+    )
+    response.raise_for_status()
+    return response.json()["features"]
+
+
+def item_ids_with_keywords(collection_id: str, keywords: list[str]) -> list[str]:
+    """Ids of the collection's items that carry every keyword."""
+    features = _search_items(
+        collection_id,
+        {
             "filter-lang": "cql2-json",
             "filter": {"op": "a_contains", "args": [{"property": "keywords"}, keywords]},
             "fields": {"include": ["id"], "exclude": ["geometry", "assets", "links", "properties"]},
         },
-        timeout=_KEYWORD_SEARCH_TIMEOUT_S,
     )
-    response.raise_for_status()
-    return [feature["id"] for feature in response.json()["features"]]
+    return [feature["id"] for feature in features]
+
+
+def item_keywords(collection_id: str) -> dict[str, list[str]]:
+    """The keywords of the collection's items, by item id."""
+    features = _search_items(
+        collection_id,
+        {
+            "fields": {
+                "include": ["id", "properties.keywords"],
+                "exclude": ["geometry", "assets", "links"],
+            }
+        },
+    )
+    return {feature["id"]: feature["properties"].get("keywords") or [] for feature in features}
 
 
 def item_href(collection_id: str, item_id: str) -> str:

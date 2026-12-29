@@ -105,6 +105,9 @@ backend:
   podSecurityContext: {}
   securityContext: {}
 
+  # -- fAIr-models pull requests whose models/<name> the API and workers load from that commit, for previews (`{pr, sha, name}`)
+  previewModels: []
+
   # -- Run Django migrations during install and upgrade
   migrate:
     enabled: true
