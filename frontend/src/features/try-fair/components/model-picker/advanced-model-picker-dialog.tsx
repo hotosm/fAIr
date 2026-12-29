@@ -472,14 +472,6 @@ export const AdvancedModelPickerContent = ({
                             <span className="truncate">
                               {model.stac.properties.title}
                             </span>
-                            {model.stac_item_id === defaultModelId && (
-                              <span
-                                className="shrink-0 whitespace-pre text-primary"
-                                title={`Default model for ${featureLabel.toLowerCase()}`}
-                              >
-                                {" *"}
-                              </span>
-                            )}
                             {model.is_pinned && (
                               <ToolTip
                                 content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
