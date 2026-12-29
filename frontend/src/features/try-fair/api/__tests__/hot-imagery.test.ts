@@ -138,6 +138,19 @@ describe("toImageryItem", () => {
     expect(item.acquiredAt).toBe("2020-03-11T00:00:00Z");
   });
 
+  it("dates an OpenAerialMap range by its start", () => {
+    const item = toImageryItem({
+      ...vantorFeature,
+      collection: "openaerialmap",
+      properties: {
+        title: "Kroo Bay",
+        start_datetime: "2026-11-14T00:00:00Z",
+        end_datetime: "2026-11-15T00:00:00Z",
+      },
+    });
+    expect(item.acquiredAt).toBe("2026-11-14T00:00:00Z");
+  });
+
   it("keeps a Vantor phase and drops an unknown one", () => {
     const phase = (value: string) =>
       toImageryItem({
@@ -157,6 +170,31 @@ describe("toImageryItem", () => {
     ).toContain("/collections/vantor-opendata/items/B030001100EF5210/tiles/");
   });
 
+  it("keeps the catalog id and previews an item without a thumbnail through the raster API", () => {
+    const item = toImageryItem({
+      ...vantorFeature,
+      id: "18-033113202322-10400100AF9F8800",
+      collection: "maxar-opendata",
+      properties: {
+        title: "Hurricane Melissa",
+        catalog_id: "10400100AF9F8800",
+      },
+    });
+    expect(item.catalogId).toBe("10400100AF9F8800");
+    expect(item.thumbnailUrl).toBe(
+      "https://tiles.imagery.hotosm.org/raster/collections/maxar-opendata/items/18-033113202322-10400100AF9F8800/preview.webp?assets=visual&max_size=512&nodata=0",
+    );
+    expect(
+      toImageryItem({
+        ...vantorFeature,
+        assets: {
+          ...vantorFeature.assets,
+          thumbnail: { href: "https://example.org/t.png" },
+        },
+      }).thumbnailUrl,
+    ).toBe("https://example.org/t.png");
+  });
+
   it("renders NOAA imagery from its cog asset, as it has no visual one", () => {
     const item = toImageryItem({
       ...vantorFeature,
@@ -170,7 +208,7 @@ describe("toImageryItem", () => {
 describe("searchImageryByTitle", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("searches titles case-insensitively in every imagery collection but the elevation model", async () => {
+  it("searches titles and ids case-insensitively in every imagery collection but the elevation model", async () => {
     (axios.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { type: "FeatureCollection", features: [vantorFeature] },
     });
@@ -182,13 +220,21 @@ describe("searchImageryByTitle", () => {
       expect.arrayContaining(["openaerialmap", "vantor-opendata"]),
     );
     expect(body.collections).not.toContain("cop-dem-glo-30");
+    const pattern = { op: "casei", args: ["%Kroo\\_Bay 100\\%%"] };
     expect(body.filter).toEqual({
-      op: "like",
+      op: "or",
       args: [
-        { op: "casei", args: [{ property: "title" }] },
-        { op: "casei", args: ["%Kroo\\_Bay 100\\%%"] },
+        {
+          op: "like",
+          args: [{ op: "casei", args: [{ property: "title" }] }, pattern],
+        },
+        {
+          op: "like",
+          args: [{ op: "casei", args: [{ property: "id" }] }, pattern],
+        },
       ],
     });
+    expect(body.limit).toBe(20);
     expect(items[0].collection).toBe("vantor-opendata");
   });
 });

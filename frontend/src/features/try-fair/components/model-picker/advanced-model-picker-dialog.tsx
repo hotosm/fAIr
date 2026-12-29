@@ -7,10 +7,13 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import {
   RadioDot,
-  ArchivedModelBadge,
   ExperimentalModelBadge,
-  PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
+import {
+  ArchivedBadge,
+  PinnedMark,
+  PrivateBadge,
+} from "@/components/shared/state-badges";
 import useScreenSize from "@/hooks/use-screen-size";
 import { useAuth } from "@/app/providers/auth-provider";
 import {
@@ -441,7 +444,7 @@ export const AdvancedModelPickerContent = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(224px,1fr))] xl:grid-cols-3 gap-3">
               {pageModels.map((model, index) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
                 const madeBy = formatMadeBy(model);
@@ -477,6 +480,18 @@ export const AdvancedModelPickerContent = ({
                                 {" *"}
                               </span>
                             )}
+                            {model.is_pinned && (
+                              <ToolTip
+                                content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
+                                placement={
+                                  isSmallViewport
+                                    ? ToolTipPlacement.BOTTOM
+                                    : ToolTipPlacement.TOP
+                                }
+                              >
+                                <PinnedMark className="ml-1.5" />
+                              </ToolTip>
+                            )}
                           </p>
                           <p className="text-grey text-xs mt-0.5 break-words">
                             ID: {model.id} ·{" "}
@@ -499,28 +514,11 @@ export const AdvancedModelPickerContent = ({
                           <StarredIcon />
                           <span>({model.star_count})</span>
                         </div>
-                        {model.is_pinned && (
-                          <ToolTip
-                            content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
-                            placement={
-                              isSmallViewport
-                                ? ToolTipPlacement.BOTTOM
-                                : ToolTipPlacement.TOP
-                            }
-                          >
-                            <span className="inline-flex items-center rounded border border-primary bg-secondary px-2 py-0.5 text-[10px] font-semibold leading-tight text-primary">
-                              Pinned
-                            </span>
-                          </ToolTip>
+                        {model.status === "archived" ? (
+                          <ArchivedBadge />
+                        ) : (
+                          model.visibility === "private" && <PrivateBadge />
                         )}
-                        <PrivateModelBadge
-                          visibility={model.visibility}
-                          className="text-[10px]"
-                        />
-                        <ArchivedModelBadge
-                          status={model.status}
-                          className="text-[10px]"
-                        />
                       </div>
                     </button>
                     <button

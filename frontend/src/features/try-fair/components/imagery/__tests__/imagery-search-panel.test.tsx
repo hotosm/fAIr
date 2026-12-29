@@ -27,8 +27,25 @@ vi.mock("framer-motion", () => {
 });
 // Shoelace inputs don't fire their events in jsdom; plain ones stand in.
 vi.mock("@/components/ui/form", () => ({
-  Select: ({ placeholder }: { placeholder?: string }) => (
-    <select aria-label={placeholder} />
+  Select: ({
+    placeholder,
+    options = [],
+    handleChange,
+  }: {
+    placeholder?: string;
+    options?: { name: string; value: string }[];
+    handleChange?: (value: string) => void;
+  }) => (
+    <select
+      aria-label={placeholder}
+      onChange={(event) => handleChange?.(event.target.value)}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.name}
+        </option>
+      ))}
+    </select>
   ),
   Switch: ({
     checked,
@@ -121,7 +138,9 @@ describe("OAMImageryPanel", () => {
     expect(screen.getByText("2 images in this area")).toBeInTheDocument();
     expect(screen.getByText("Nairobi High Res")).toBeInTheDocument();
     expect(screen.getByText("Mombasa Survey")).toBeInTheDocument();
-    expect(screen.getByText("HOT Kenya · OpenAerialMap")).toBeInTheDocument();
+    expect(
+      screen.getByText("25 cm · HOT Kenya · OpenAerialMap"),
+    ).toBeInTheDocument();
 
     // GSD formatting: 0.25m -> 25 cm, 1.5m -> 1.5 m
     expect(screen.getByText(/25 cm/)).toBeInTheDocument();
@@ -242,6 +261,49 @@ describe("OAMImageryPanel", () => {
       ).toHaveTextContent(
         "postNepal-Flooding-Aug-2026 - Vantor WV02 Image B030",
       );
+    });
+
+    it("finds images by their id", () => {
+      render(<OAMImageryPanel {...defaultProps} nameFilter="IMG-2" />);
+      expect(screen.getByText("1 image in this area")).toBeInTheDocument();
+      expect(screen.getByText("Mombasa Survey")).toBeInTheDocument();
+    });
+
+    it("tells Maxar scenes apart by time and catalog id", () => {
+      const maxar = {
+        ...mockImages[0],
+        id: "18-033113202322-10400100AF9F8800",
+        collection: "maxar-opendata",
+        title: "Hurricane Melissa October 2025 - MXRA-Z18-033113202322",
+        acquiredAt: "2025-11-02T15:46:40Z",
+        catalogId: "10400100AF9F8800",
+      };
+      render(<OAMImageryPanel {...defaultProps} images={[maxar]} />);
+      expect(screen.getByText("2025-11-02 15:46:40 UTC")).toBeInTheDocument();
+      expect(screen.getByText("25 cm · HOT Kenya · Maxar")).toBeInTheDocument();
+      expect(screen.getByText("10400100AF9F8800")).toBeInTheDocument();
+      expect(screen.getByTitle(maxar.title)).toBeInTheDocument();
+    });
+
+    it("shows No preview, without the expand button, when the preview fails to load", () => {
+      render(<OAMImageryPanel {...defaultProps} images={[mockImages[0]]} />);
+      fireEvent.error(screen.getByAltText("Nairobi High Res"));
+      expect(screen.getByText("No preview")).toBeInTheDocument();
+      expect(screen.queryByAltText("Nairobi High Res")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Expand image Nairobi High Res" }),
+      ).toBeNull();
+    });
+
+    it("filters the list by provider", () => {
+      render(
+        <OAMImageryPanel {...defaultProps} images={[post, ...mockImages]} />,
+      );
+      fireEvent.change(screen.getByLabelText("Filter by provider"), {
+        target: { value: "vantor-opendata" },
+      });
+      expect(screen.getByText("1 image in this area")).toBeInTheDocument();
+      expect(screen.queryByText("Mombasa Survey")).toBeNull();
     });
 
     it("finds NOAA images by their event name", () => {

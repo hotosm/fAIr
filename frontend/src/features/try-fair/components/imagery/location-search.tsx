@@ -9,6 +9,7 @@ import {
   searchImageryByTitle,
 } from "@/features/try-fair/api/hot-imagery";
 import { showErrorToast } from "@/utils";
+import { formatAcquiredAt, formatGsd } from "@/features/try-fair/utils/common";
 
 const DEBOUNCE_MS = 350;
 
@@ -64,7 +65,7 @@ export const LocationSearch = ({
       Promise.allSettled([
         geocodeSuggestions(query.trim(), 5, controller.signal),
         searchesImagery
-          ? searchImageryByTitle(query.trim(), 5, controller.signal)
+          ? searchImageryByTitle(query.trim(), 20, controller.signal)
           : Promise.resolve([]),
       ])
         .then(([places, imagery]) => {
@@ -136,7 +137,7 @@ export const LocationSearch = ({
           }
           placeholder={
             onPickImagery
-              ? "Search for a place or imagery name"
+              ? "Search for a place, imagery name or id"
               : "Search for a place or drop your area file"
           }
           className="flex-1 px-3 py-2.5 text-sm text-dark outline-none min-w-0"
@@ -159,7 +160,7 @@ export const LocationSearch = ({
       </div>
 
       {open && results.length + imageryResults.length > 0 && (
-        <ul className="absolute z-10 top-full mt-1 left-0 right-0 bg-white rounded-lg shadow-lg border border-gray-border overflow-hidden max-h-60 overflow-y-auto scrollable">
+        <ul className="absolute z-10 top-full mt-1 left-0 right-0 bg-white rounded-lg shadow-lg border border-gray-border overflow-hidden max-h-80 overflow-y-auto scrollable">
           {results.map((r, i) => (
             <li key={`${r.displayName}-${i}`}>
               <button
@@ -177,12 +178,25 @@ export const LocationSearch = ({
               <button
                 type="button"
                 onClick={() => handlePickImagery(item)}
-                className="w-full flex items-center gap-2 text-left px-3 py-2 text-xs text-dark hover:bg-off-white"
+                className="w-full flex flex-col text-left px-3 py-2 text-xs text-dark hover:bg-off-white"
                 title={item.title}
               >
-                <span className="truncate">{item.title}</span>
-                <span className="ml-auto shrink-0 text-grey text-xs">
-                  {IMAGERY_COLLECTIONS[item.collection] ?? item.collection}
+                <span className="w-full flex gap-2">
+                  <span className="line-clamp-2 break-words">{item.title}</span>
+                  <span className="ml-auto shrink-0 text-grey text-xs">
+                    {IMAGERY_COLLECTIONS[item.collection] ?? item.collection}
+                  </span>
+                </span>
+                <span className="text-grey break-words">
+                  {[
+                    formatAcquiredAt(item),
+                    formatGsd(item.gsd),
+                    item.catalogId && !item.title.includes(item.catalogId)
+                      ? item.catalogId
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </button>
             </li>

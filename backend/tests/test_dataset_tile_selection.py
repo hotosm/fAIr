@@ -651,9 +651,11 @@ def test_a_blank_tile_that_then_fails_counts_as_failed(tmp_path):
 def test_large_downloads_go_in_batches(tmp_path):
     tiles = {MIDDLE, mercantile.Tile(MIDDLE.x + 1, MIDDLE.y, Z)}
     calls: list[int] = []
+    limits: list[int] = []
 
-    async def download_tiles(*, geojson, out, **kwargs):
+    async def download_tiles(*, geojson, out, max_concurrency, **kwargs):
         calls.append(len(geojson["features"]))
+        limits.append(max_concurrency)
         chips = Path(out) / "chips"
         chips.mkdir(exist_ok=True)
         for feature in geojson["features"]:
@@ -669,6 +671,7 @@ def test_large_downloads_go_in_batches(tmp_path):
         files, _ = _download_chips("https://t.example/{z}/{x}/{y}", Z, None, tiles, tmp_path)
 
     assert calls == [1, 1]
+    assert limits == [20, 20]
     assert set(files) == {f"OAM-{t.x}-{t.y}-{t.z}.tif" for t in tiles}
 
 

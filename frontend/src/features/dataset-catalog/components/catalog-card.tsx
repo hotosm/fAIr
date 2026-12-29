@@ -1,9 +1,8 @@
 import { Link } from "react-router-dom";
+import { PinnedMark, PrivateBadge } from "@/components/shared/state-badges";
 import { StarIcon } from "@/components/ui/icons";
 import {
   HuggingFaceBadge,
-  PinnedBadge,
-  PrivateBadge,
   ShapeTag,
 } from "@/features/dataset-catalog/components/catalog-badges";
 import { EntryPreview } from "@/features/dataset-catalog/components/entry-preview";
@@ -36,7 +35,15 @@ export const CatalogCard = ({
         selected && "ring-1 ring-primary",
       )}
     >
-      <EntryPreview entry={entry} className="aspect-[7/4] w-full" />
+      <div className="relative">
+        <EntryPreview entry={entry} className="aspect-[7/4] w-full" />
+        {entry.isPinned && (
+          <PinnedMark
+            title="Pinned"
+            className="absolute right-3 top-3 rounded-full bg-white p-1.5 ring-1 ring-gray-border"
+          />
+        )}
+      </div>
       <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4 pt-3.5">
         <h2
           title={entry.title}
@@ -47,7 +54,6 @@ export const CatalogCard = ({
         <div className="flex min-h-5 items-start gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
             {entry.category && <FeatureBadge label={entry.category} />}
-            {entry.isPinned && <PinnedBadge />}
             {entry.isPrivate && <PrivateBadge />}
             <HuggingFaceBadge url={entry.huggingFaceUrl} />
           </div>

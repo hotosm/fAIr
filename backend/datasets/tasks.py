@@ -74,6 +74,8 @@ HF_LINK_TITLE = "Hugging Face"
 HF_BUNDLE_ASSETS = ("labels_parquet", "tiles_parquet", "imagery_pmtiles")
 # geomltoolkits starts every tile of a call at once; large calls time out waiting for a connection
 TILE_DOWNLOAD_BATCH = 2000
+# geomltoolkits defaults to 100 requests at a time; fewer keep the load on the imagery server low
+TILE_DOWNLOAD_CONCURRENCY = 20
 # HOT's imagery server can answer black for a while where it has imagery.
 BLANK_LABEL_RETRIES, BLANK_LABEL_RETRY_WAIT_S = 3, 30
 
@@ -501,6 +503,7 @@ def _download_chips(
                     out=str(local_dir),
                     geojson=footprints(list(batch)),
                     georeference=True,
+                    max_concurrency=TILE_DOWNLOAD_CONCURRENCY,
                 )
             )
             new = {n: path for n, path in chip_files(Path(chips_dir)).items() if n not in files}

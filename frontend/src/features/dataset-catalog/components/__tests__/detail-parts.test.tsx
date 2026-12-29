@@ -33,7 +33,7 @@ it.each([
   expect(screen.getByText("CC BY 4.0")).toBeInTheDocument();
 });
 
-it("heads the page with the number and title", () => {
+it("heads the page with the number, title and pin", () => {
   const entry = {
     kind: "training",
     id: 42,
@@ -41,6 +41,7 @@ it("heads the page with the number and title", () => {
     madeBy: "mapper",
     createdAt: "2026-12-26T00:00:00Z",
     hashtags: [],
+    isPinned: true,
   } as unknown as CatalogEntry;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -52,6 +53,7 @@ it("heads the page with the number and title", () => {
   expect(
     screen.getByRole("heading", { name: "#42 Kakuma solar panels" }),
   ).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Pinned" })).toBeInTheDocument();
 });
 
 it("offers the QGIS file as a download link below the header actions", () => {

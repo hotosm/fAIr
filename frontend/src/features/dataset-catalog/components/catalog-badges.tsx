@@ -1,4 +1,5 @@
 import { useAuth } from "@/app/providers/auth-provider";
+import { chip } from "@/components/shared/state-badges";
 import { TaskLabel, type TaskName } from "@/components/shared/task-label";
 import { LineIcon } from "@/components/ui/icons/line-icon";
 import { PointsIcon } from "@/components/ui/icons/points-icons";
@@ -34,24 +35,6 @@ export const ShapeTag = ({
     </span>
   );
 };
-
-const chip =
-  "inline-flex shrink-0 items-center rounded border px-2 py-0.5 text-[11px] font-semibold leading-tight";
-
-export const PinnedBadge = () => (
-  <span className={cn(chip, "border-primary bg-secondary text-primary")}>
-    Pinned
-  </span>
-);
-
-export const PrivateBadge = () => (
-  <span
-    title="Visible to the owner and admins"
-    className={cn(chip, "border-primary bg-primary text-white")}
-  >
-    Private
-  </span>
-);
 
 export const HuggingFaceBadge = ({ url }: { url: string | undefined }) => {
   const { isAuthenticated, user } = useAuth();
