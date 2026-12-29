@@ -13,7 +13,6 @@ fAIrSwipe connects [MapSwipe](https://mapswipe.org/) to fAIr through Locate Obje
 
 Both are organized through the open [fAIrSwipe community call](https://hotosm.github.io/fAIrswipe-call-2026/). The table lists the projects with a signed agreement or one sent for signature. Status as of 29 December 2026. The statuses are:
 
-- Ongoing: the project is still collecting data.
 - Results submitted: the project has delivered training data, and HOT is reviewing it or has asked for changes.
 - Results approved: HOT has accepted the training data. The location and feature are those of the delivered data.
 
@@ -44,7 +43,6 @@ Both are organized through the open [fAIrSwipe community call](https://hotosm.gi
 | 21  | NAXA                                          | Jajarkot, Nepal                                         | Earthquake building damage, temporary settlements, roof material | Results submitted               |
 | 22  | Togglecorp Solutions                          | Kirtipur, Nepal                                         | Rooftop water tanks                                              | Results approved                |
 | 23  | Pokhara Road Surface Mapping Team             | Pokhara, Nepal                                          | Potholes and road-surface damage                                 | Results approved                |
-| 24  | Open Knowledge South Sudan                    | Juba, South Sudan                                       | Bins, benches and streetlights                                   | Ongoing                         |
-| 25  | Geospatial Technology and Environment (GeoTE) | Morogoro, Tanzania                                      | Waste dumpsites                                                  | Results approved                |
-| 26  | OpenMap Development Tanzania (OMDTZ)          | Mwembesongo and Mji Mpya, Morogoro, Tanzania            | Solid waste                                                      | Results approved                |
-| 27  | SMCoSE YouthMapper                            | Morogoro, Tanzania                                      | Water tanks                                                      | Results approved                |
+| 24  | Geospatial Technology and Environment (GeoTE) | Morogoro, Tanzania                                      | Waste dumpsites                                                  | Results approved                |
+| 25  | OpenMap Development Tanzania (OMDTZ)          | Mwembesongo and Mji Mpya, Morogoro, Tanzania            | Solid waste                                                      | Results approved                |
+| 26  | SMCoSE YouthMapper                            | Morogoro, Tanzania                                      | Water tanks                                                      | Results approved                |

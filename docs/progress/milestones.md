@@ -11,7 +11,7 @@ A summary of what fAIr is working toward and where each effort stands. It is mea
 
 As of 30 October 2026, unless stated otherwise:
 
-- **23 countries** have fAIr work recorded on these pages as of 5 November 2026, through Open Mapping Gurus deployments, fAIrSwipe field projects and activations: Argentina, Bangladesh, Bolivia, Colombia, Ecuador, Eswatini, Ghana, Honduras, India, Indonesia, Kenya, Liberia, Malawi, Mexico, Nepal, Philippines, Sierra Leone, South Africa, South Sudan, Tanzania, Timor-Leste, Venezuela and Zimbabwe.
+- **22 countries** have fAIr work recorded on these pages as of 29 December 2026, through Open Mapping Gurus deployments, fAIrSwipe field projects and activations: Argentina, Bangladesh, Bolivia, Colombia, Ecuador, Eswatini, Ghana, Honduras, India, Indonesia, Kenya, Liberia, Malawi, Mexico, Nepal, Philippines, Sierra Leone, South Africa, Tanzania, Timor-Leste, Venezuela and Zimbabwe.
 - **3 [activations](activations.md)** supported, for flood and earthquake response.
 - **12 open training datasets** on Hugging Face, downloaded **26,521** times; datasets with fAIr outputs downloaded **2,027** times on HDX.
 - **9,944** MapSwipe contributors, each counted once per project, validated fAIr predictions in **47** projects with **897,986** results.
@@ -19,11 +19,11 @@ As of 30 October 2026, unless stated otherwise:
 
 ## At a glance
 
-| Goal                                                      | Target       | Status (3 December 2026)                                                                                                                     |
-| --------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open geo-AI model library                                 | 20 models    | [5 base models](../overview/models.md) in the current version for buildings, trees, building damage and solid waste, more in development     |
-| Open Mapping Gurus (manual training datasets)             | 12 locations | [10 complete, 2 ongoing](../datasets/index.md#open-mapping-gurus) (29 December 2026)                                                         |
-| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [27 with agreements signed or sent](field-projects.md), 26 with results submitted, 19 approved; datasets not yet released (29 December 2026) |
+| Goal                                                      | Target       | Status (3 December 2026)                                                                                                                      |
+| --------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open geo-AI model library                                 | 20 models    | [5 base models](../overview/models.md) in the current version for buildings, trees, building damage and solid waste, more in development      |
+| Open Mapping Gurus (manual training datasets)             | 12 locations | [10 complete, 2 ongoing](../datasets/index.md#open-mapping-gurus) (29 December 2026)                                                          |
+| fAIrSwipe community projects (MapSwipe training datasets) | 12 projects  | [26 with agreements signed or sent](field-projects.md), all with results submitted, 19 approved; datasets not yet released (29 December 2026) |
 
 ## Open Mapping Gurus
 
