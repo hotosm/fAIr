@@ -9,7 +9,10 @@ const auth = vi.hoisted(() => ({
   user: { osm_id: 1, is_staff: false },
 }));
 vi.mock("@/app/providers/auth-provider", () => ({ useAuth: () => auth }));
-const prediction = vi.hoisted(() => ({ visibility: "public" }));
+const prediction = vi.hoisted(() => ({
+  visibility: "public",
+  results_ready: true,
+}));
 const result = vi.hoisted(() => ({
   current: {} as { isLoading?: boolean; data?: object },
 }));
@@ -43,8 +46,7 @@ vi.mock("@/features/dataset-catalog/api/catalog", () => ({
     data: {
       id: 21,
       stac_id: "prediction-21",
-      visibility: prediction.visibility,
-      results_ready: true,
+      ...prediction,
       user: { osm_id: 1, username: "mapper" },
       submitted_at: "2026-12-01T00:00:00Z",
       hashtags: [],
@@ -83,7 +85,7 @@ vi.mock(
 vi.mock("@/features/dataset-catalog/components/publish-box", () => ({
   PublishDialog: ({ isOpened }: { isOpened: boolean }) =>
     isOpened ? <div role="dialog">publish form</div> : null,
-  PublishIcon: () => null,
+  PublishDatasetDialog: () => null,
 }));
 vi.mock("@/features/dataset-catalog/components/detail-layout", () => ({
   DetailLayout: ({
@@ -120,7 +122,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  prediction.visibility = "public";
+  Object.assign(prediction, { visibility: "public", results_ready: true });
   params.mappingMode = "basic";
   result.current = {};
 });
@@ -146,10 +148,19 @@ it.each([
   },
 );
 
-it("has no Admin menu while the prediction is private", () => {
+it("lets an admin publish a private prediction from the Admin menu", () => {
   auth.isAuthenticated = true;
   auth.user = { osm_id: 2, is_staff: true };
   prediction.visibility = "private";
+  render(<PredictionDatasetPage />, { wrapper: MemoryRouter });
+  fireEvent.click(screen.getByText("Publish to Datasets"));
+  expect(screen.getByRole("dialog")).toHaveTextContent("publish form");
+});
+
+it("has no Admin menu before the results are ready", () => {
+  auth.isAuthenticated = true;
+  auth.user = { osm_id: 2, is_staff: true };
+  prediction.results_ready = false;
   render(<PredictionDatasetPage />, { wrapper: MemoryRouter });
   expect(screen.getByText("Download")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
@@ -228,18 +239,4 @@ it("shows Python in Advanced only", () => {
   params.mappingMode = "advanced";
   rerender(<PredictionDatasetPage />);
   expect(screen.getByText("Python")).toBeInTheDocument();
-});
-
-it("offers Publish to the owner in Advanced only", () => {
-  auth.isAuthenticated = true;
-  auth.user = { osm_id: 1, is_staff: false };
-  prediction.visibility = "private";
-  const { rerender } = render(<PredictionDatasetPage />, {
-    wrapper: MemoryRouter,
-  });
-  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
-  params.mappingMode = "advanced";
-  rerender(<PredictionDatasetPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-  expect(screen.getByRole("dialog")).toHaveTextContent("publish form");
 });

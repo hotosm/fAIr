@@ -8,8 +8,14 @@ import {
 import { Switch } from "@/components/ui/form";
 import { HeaderMenu } from "@/features/dataset-catalog/components/detail-parts";
 import { LicenseSelect } from "@/features/dataset-catalog/components/license-select";
-import { PublishDatasetDialog } from "@/features/dataset-catalog/components/publish-box";
-import type { CatalogEntry } from "@/features/dataset-catalog/types";
+import {
+  PublishDatasetDialog,
+  PublishDialog,
+} from "@/features/dataset-catalog/components/publish-box";
+import type {
+  CatalogEntry,
+  PredictionRow,
+} from "@/features/dataset-catalog/types";
 import { showSuccessToast } from "@/utils";
 
 const ACTION =
@@ -70,17 +76,26 @@ const HuggingFaceForm = ({
 
 type AdminMenuProps = {
   entry: CatalogEntry;
+  /** The row behind a prediction entry; its publish form needs more than the entry holds. */
+  prediction?: PredictionRow;
   needsImageryLicense?: boolean;
   isLoadingLicense?: boolean;
 };
 
 export const AdminMenu = ({
   entry,
+  prediction,
   needsImageryLicense = false,
   isLoadingLicense = false,
 }: AdminMenuProps) => {
   const pin = usePin(entry.kind, entry.id);
   const [isPublishOpen, setPublishOpen] = useState(false);
+  const dialog = {
+    isOpened: isPublishOpen,
+    onClose: () => setPublishOpen(false),
+  };
+  // The API answers 409 when a private prediction is pinned.
+  const canPin = entry.kind === "training" || !entry.isPrivate;
   return (
     <>
       <HeaderMenu
@@ -89,35 +104,35 @@ export const AdminMenu = ({
       >
         {(close) => (
           <div className="flex flex-col">
-            <div className="flex min-h-11 items-center px-3">
-              <Switch
-                checked={entry.isPinned}
-                disabled={pin.isPending}
-                handleSwitchChange={({ target }) =>
-                  pin.mutate(!entry.isPinned, {
-                    onError: () => (target.checked = entry.isPinned),
-                  })
-                }
-              >
-                <span className="text-sm font-medium">
-                  Pin this{" "}
-                  {entry.kind === "training" ? "dataset" : "prediction"}
-                </span>
-              </Switch>
-            </div>
-            {entry.kind === "training" && (
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  setPublishOpen(true);
-                }}
-                className={ACTION}
-              >
-                <GlobeIcon aria-hidden className="size-4" />
-                {entry.isPrivate ? "Publish to Datasets" : "Unpublish"}
-              </button>
+            {canPin && (
+              <div className="flex min-h-11 items-center px-3">
+                <Switch
+                  checked={entry.isPinned}
+                  disabled={pin.isPending}
+                  handleSwitchChange={({ target }) =>
+                    pin.mutate(!entry.isPinned, {
+                      onError: () => (target.checked = entry.isPinned),
+                    })
+                  }
+                >
+                  <span className="text-sm font-medium">
+                    Pin this{" "}
+                    {entry.kind === "training" ? "dataset" : "prediction"}
+                  </span>
+                </Switch>
+              </div>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setPublishOpen(true);
+              }}
+              className={ACTION}
+            >
+              <GlobeIcon aria-hidden className="size-4" />
+              {entry.isPrivate ? "Publish to Datasets" : "Unpublish"}
+            </button>
             {entry.kind === "training" && !entry.beforeImageryUrl && (
               <HuggingFaceForm
                 datasetId={entry.id}
@@ -129,10 +144,10 @@ export const AdminMenu = ({
           </div>
         )}
       </HeaderMenu>
+      {prediction && <PublishDialog {...dialog} prediction={prediction} />}
       {entry.kind === "training" && (
         <PublishDatasetDialog
-          isOpened={isPublishOpen}
-          onClose={() => setPublishOpen(false)}
+          {...dialog}
           dataset={entry}
           needsImageryLicense={needsImageryLicense}
           isLoadingLicense={isLoadingLicense}
