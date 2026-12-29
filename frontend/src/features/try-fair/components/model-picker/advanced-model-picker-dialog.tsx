@@ -444,7 +444,7 @@ export const AdvancedModelPickerContent = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(224px,1fr))] xl:grid-cols-3 gap-3">
               {pageModels.map((model, index) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
                 const madeBy = formatMadeBy(model);
