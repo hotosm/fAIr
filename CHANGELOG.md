@@ -1,3 +1,34 @@
+## v3.10.0 (2026-12-30)
+
+### Feat
+
+- link the training dataset from the model details
+- add full screen and split-coloured clusters to the data splits map
+- add STAC Browser service and model details link
+- remove the default model asterisk from the model picker
+- mark pinned items with a pin and share state badges
+- find imagery by id and tell look-alike scenes apart in the imagery picker
+- preview fAIr-models pull requests and bootstrap admins on staging
+- list the Other category in try-now
+- add drop_edge_tiles to dataset builds
+- let admins publish a prediction from the Admin menu
+- let admins publish and unpublish a dataset from its page
+- show the dataset area on the map and add it to the ZIP
+- credit the copyright holder of dataset labels
+- show searched hashtags as pills and suggest known ones
+- credit dataset makers and tidy the Datasets pages
+
+### Fix
+
+- bump pyarrow to 26.0.1 for GHSA-9v8h-qqgm-4m35
+- report the failed step error for failed trainings and predictions
+- preview the picked imagery and edit long tags in the model input dialog
+- show the owner's unpublished models on the dataset page
+- move view sample next to the STAC Browser link in model details
+- frame data splits map on split areas and add map controls
+- keep model cards readable on tablets
+- limit dataset tile downloads to 20 at a time
+
 ## v3.9.0 (2026-12-29)
 
 ### Feat
