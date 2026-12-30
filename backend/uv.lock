@@ -1020,7 +1020,7 @@ requires-dist = [
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-gis", specifier = ">=1.1" },
     { name = "drf-spectacular", specifier = ">=0.29" },
-    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.10.1" },
+    { name = "fair-py-ops", extras = ["bundle", "hf", "k8s"], specifier = "==0.11.0" },
     { name = "fsspec", specifier = ">=2026.4.0" },
     { name = "geomltoolkits", specifier = ">=2.1.5" },
     { name = "geopandas", specifier = ">=1.2" },
@@ -1056,7 +1056,7 @@ test = [{ name = "pytest-django", specifier = ">=4.5" }]
 
 [[package]]
 name = "fair-py-ops"
-version = "0.10.1"
+version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1069,9 +1069,9 @@ dependencies = [
     { name = "typer" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/82/80/26997837ad503a6755e9ea7bcc74dae1765a6df98d650b7b090fc9186bc4/fair_py_ops-0.10.1.tar.gz", hash = "sha256:25b912ccabe8fb3bb1416d0453abf832e260dd893587a8bf516995d8c4804a7e", size = 14398520, upload-time = "2026-12-28T17:10:41.354Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/5b/fca2698715bae763fe38b5e2debe9e7e36cc505eb0aecb4e45cb8550af7a/fair_py_ops-0.11.0.tar.gz", hash = "sha256:c0c4eceb5c01982178f5612ced17a8f0d02a4b271b1c5d8b1d4cae844bbe3b3e", size = 14403633, upload-time = "2026-12-30T17:13:52.602Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0c/f4/32458a4f3814526381ff784735939b161e4abb50f2ede5493a9c13cbc43a/fair_py_ops-0.10.1-py3-none-any.whl", hash = "sha256:127c39a967d3fa45f200b478997e6da428062ed3d5ad4d6966f5d508281c423e", size = 137733, upload-time = "2026-12-28T17:10:40.096Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/dd/e767b58104a45c78add61c2990b6f1f1ceaf7a6f3a2b9908347bfa878391/fair_py_ops-0.11.0-py3-none-any.whl", hash = "sha256:b3b80b8dd87b7b3ba9cabe377b56edbf8e3ef327f71e3c71fe1b5622c0ac24cf", size = 143109, upload-time = "2026-12-30T17:13:51.368Z" },
 ]
 
 [package.optional-dependencies]
@@ -1100,6 +1100,7 @@ k8s = [
     { name = "opentelemetry-proto" },
     { name = "pypgstac", extra = ["psycopg"] },
     { name = "pystac-client" },
+    { name = "scipy" },
     { name = "shapely" },
     { name = "zenml", extra = ["connectors-aws", "connectors-kubernetes", "s3fs", "server"] },
 ]
