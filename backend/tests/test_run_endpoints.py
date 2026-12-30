@@ -3,11 +3,13 @@ from unittest.mock import patch
 
 import pytest
 from rest_framework.test import APIClient
-from zenml.exceptions import IllegalOperationError
+from fair.zenml.runs import LogEntry
+from zenml.exceptions import DoesNotExistException, IllegalOperationError
 
 from accounts.models import OsmUser
 from modelregistry.models import BaseModel, LocalModel
 from predictions.models import Prediction
+from shared.run_endpoints import run_failure_reason
 from trainings.models import TrainingRunRef
 
 _RUN_ID = "run-7"
@@ -96,3 +98,35 @@ def test_cancel_of_a_finished_run_is_a_conflict(
     assert response.status_code == 409
     prediction.refresh_from_db()
     assert prediction.status != "cancelled"
+
+
+_RUN_LOGS = [
+    LogEntry(level="20", message="Node `train_model` started (status: running)"),
+    LogEntry(level="40", message="Job for step `train_model` failed: Job has reached the specified backoff limit"),
+]
+
+
+@pytest.mark.parametrize(
+    ("step_logs", "expected"),
+    [
+        (
+            [
+                LogEntry(level="40", message="WARNING mlflow: Failed to import Git"),
+                LogEntry(level="40", message="Failed to run step `train_model`: out of memory"),
+                LogEntry(level="40", message="Failed to run step `train_model` after 2 retries."),
+            ],
+            "Failed to run step `train_model`: out of memory",
+        ),
+        ([LogEntry(level="40", message="Killed")], _RUN_LOGS[1].message),
+        (KeyError("step 'train_model' not found in run 'run-1'"), _RUN_LOGS[1].message),
+        (DoesNotExistException("Folder 'logs' is empty"), _RUN_LOGS[1].message),
+        (RuntimeError("Error connecting to URL"), _RUN_LOGS[1].message),
+    ],
+)
+def test_failure_reason_prefers_the_failed_steps_error_and_falls_back_to_the_runs(step_logs, expected) -> None:
+    with (
+        patch("shared.run_endpoints.fetch_run_logs", return_value=_RUN_LOGS),
+        patch("shared.run_endpoints.fetch_step_logs", side_effect=[step_logs]) as fetch_step,
+    ):
+        assert run_failure_reason("run-1") == expected
+    fetch_step.assert_called_once_with("run-1", "train_model")

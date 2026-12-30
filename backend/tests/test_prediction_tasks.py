@@ -295,6 +295,7 @@ def test_an_area_with_only_blank_tiles_fails_before_staging(prediction: Predicti
 
 
 @patch("predictions.tasks.delete_input_tiles")
+@patch("shared.run_endpoints.fetch_step_logs", return_value=[])
 @patch(
     "shared.run_endpoints.fetch_run_logs",
     return_value=[
@@ -305,7 +306,7 @@ def test_an_area_with_only_blank_tiles_fails_before_staging(prediction: Predicti
 )
 @patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.FAILED)
 def test_a_failed_run_records_the_first_error_zenml_logged(
-    _status, _logs, _delete, prediction: Prediction
+    _status, _logs, _step_logs, _delete, prediction: Prediction
 ) -> None:
     Prediction.objects.filter(pk=prediction.pk).update(zenml_run_id="run-1", status="running")
 
