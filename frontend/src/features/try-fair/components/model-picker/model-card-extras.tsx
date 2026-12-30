@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { FitToBounds } from "@/components/map/controls";
 import { ZoomButton } from "@/components/map/controls/zoom-control";
 import { MapZoomInIcon, MapZoomOutIcon } from "@/components/ui/icons/map-zoom";
+import { FullScreenButton } from "@/features/dataset-catalog/components/full-screen-button";
+import { Legend } from "@/features/start-mapping/components";
+import {
+  clusterLayers,
+  zoomToCluster,
+} from "@/features/dataset-catalog/utils/clusters";
 import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
 import { API_ENDPOINTS, apiClient } from "@/services";
 import type { BBOX } from "@/types";
@@ -140,8 +146,6 @@ export const hasTrainingArea = (item: BaseModelStacItem) => {
   return !!bounds && (bounds[2] - bounds[0] < 180 || !!item.assets?.splits);
 };
 
-const MARKER_RADIUS = { train: 8, validate: 5, test: 2 } as const;
-
 /** One point per split area at its bounding-box centre, flagged 1 for its split, so clusters can keep the splits they hold. */
 export const splitMarkers = (
   areas: GeoJSON.FeatureCollection,
@@ -155,7 +159,7 @@ export const splitMarkers = (
       return {
         type: "Feature",
         properties: Object.fromEntries(
-          Object.keys(MARKER_RADIUS).map((key) => [key, key === split ? 1 : 0]),
+          Object.keys(SPLIT_COLORS).map((key) => [key, key === split ? 1 : 0]),
         ),
         geometry: {
           type: "Point",
@@ -199,6 +203,7 @@ export const TrainingAreaMap = ({
   onGoToArea?: (area: EvaluationArea) => void;
 }) => {
   const { mapContainerRef, map } = useModalMap();
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const splitsHref = item.assets.splits?.href;
   const { data: splitAreas, isError: splitAreasFailed } = useQuery({
     queryKey: ["model-split-areas", splitsHref],
@@ -237,9 +242,24 @@ export const TrainingAreaMap = ({
   });
 
   useEffect(() => {
-    map?.scrollZoom.disable();
-    map?.dragRotate.disable();
-    map?.cooperativeGestures.enable();
+    if (!map) return;
+    map.dragRotate.disable();
+    const update = () => {
+      const fullScreen = !!document.fullscreenElement?.contains(
+        map.getContainer(),
+      );
+      setIsFullScreen(fullScreen);
+      if (fullScreen) {
+        map.scrollZoom.enable();
+        map.cooperativeGestures.disable();
+      } else {
+        map.scrollZoom.disable();
+        map.cooperativeGestures.enable();
+      }
+    };
+    update();
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
   }, [map]);
 
   useEffect(() => {
@@ -282,6 +302,10 @@ export const TrainingAreaMap = ({
         paint: { "line-color": color, "line-width": 2 },
       });
       if (splitAreas) {
+        const count = (split: string): ExpressionSpecification => [
+          "get",
+          split,
+        ];
         map.addSource(MARKER_SOURCE_ID, {
           type: "geojson",
           data: splitMarkers(splitAreas),
@@ -289,29 +313,29 @@ export const TrainingAreaMap = ({
           clusterRadius: 20,
           clusterMaxZoom: MARKER_MAX_ZOOM - 1,
           clusterProperties: Object.fromEntries(
-            Object.keys(MARKER_RADIUS).map((split) => [
+            Object.keys(SPLIT_COLORS).map((split) => [
               split,
-              ["max", ["get", split]],
+              ["+", count(split)],
             ]),
           ),
         });
-        (Object.keys(MARKER_RADIUS) as (keyof typeof MARKER_RADIUS)[]).forEach(
-          (split) =>
-            map.addLayer({
-              id: `${MARKER_SOURCE_ID}-${split}`,
-              type: "circle",
-              source: MARKER_SOURCE_ID,
-              maxzoom: MARKER_MAX_ZOOM,
-              filter: [">", ["get", split], 0],
-              paint: {
-                "circle-color": SPLIT_COLORS[split],
-                "circle-opacity": 0.25,
-                "circle-radius": MARKER_RADIUS[split],
-                "circle-stroke-color": SPLIT_COLORS[split],
-                "circle-stroke-width": 1.5,
-              },
-            }),
+        clusterLayers(MARKER_SOURCE_ID, MARKER_SOURCE_ID, [
+          "case",
+          [
+            "all",
+            [">=", count("train"), count("validate")],
+            [">=", count("train"), count("test")],
+          ],
+          SPLIT_COLORS.train,
+          [">=", count("validate"), count("test")],
+          SPLIT_COLORS.validate,
+          SPLIT_COLORS.test,
+        ]).forEach((layer) =>
+          map.addLayer({ ...layer, maxzoom: MARKER_MAX_ZOOM }),
         );
+        map.on("click", MARKER_SOURCE_ID, ({ features }) => {
+          if (features) void zoomToCluster(map, features[0]);
+        });
       }
     }
     map.resize();
@@ -342,9 +366,23 @@ export const TrainingAreaMap = ({
           </button>
         )}
       </div>
-      <figure className="flex flex-col gap-1">
-        <div className="relative h-48 w-full overflow-hidden rounded-lg border border-gray-border">
+      <figure className="flex flex-col gap-1 [&:fullscreen]:bg-white [&:fullscreen]:p-4">
+        <div className="relative h-48 w-full overflow-hidden rounded-lg border border-gray-border [:fullscreen>&]:h-auto [:fullscreen>&]:flex-1">
           <div ref={mapContainerRef} className="h-full w-full" />
+          {isFullScreen && splitAreas && (
+            <div className="absolute bottom-2 right-2 z-10">
+              <Legend
+                position="static"
+                title="Legend"
+                items={presentSplits(splitAreas).map((split) => ({
+                  label: `${SPLIT_LABELS[split]}${splitCounts(item)[split] != null ? ` (${splitCounts(item)[split]})` : ""}`,
+                  fillColor: SPLIT_COLORS[split],
+                  fillOpacity: 0.25,
+                }))}
+                compact
+              />
+            </div>
+          )}
           {map && (
             <div className="absolute right-2 top-2 flex flex-col rounded-[4px] border border-gray-border bg-white shadow-sm md:border-0">
               <ZoomButton
@@ -371,13 +409,14 @@ export const TrainingAreaMap = ({
                     : "Show the dataset extent"
                 }
                 rounded={false}
-                buttonClassName="size-8 p-1.5 bg-white border-0 flex items-center justify-center text-dark rounded-b-[4px]"
+                buttonClassName={`size-8 p-1.5 bg-white border-0 flex items-center justify-center text-dark ${document.fullscreenEnabled ? "border-b border-gray-border" : "rounded-b-[4px]"}`}
               />
+              <FullScreenButton />
             </div>
           )}
         </div>
         <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-grey">
-          {splitAreas ? (
+          {splitAreas && !isFullScreen ? (
             <ul className="flex gap-3" aria-label="Data splits">
               {presentSplits(splitAreas).map((split) => (
                 <li key={split} className="flex items-center gap-1">

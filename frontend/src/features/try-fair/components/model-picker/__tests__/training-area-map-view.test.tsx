@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,11 +7,23 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { expression } from "@maplibre/maplibre-gl-style-spec";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrainingAreaMap } from "@/features/try-fair/components/model-picker/model-card-extras";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
+
+const container = document.body.appendChild(document.createElement("div"));
 const map = {
+  getContainer: () => container,
+  on: vi.fn(),
   getSource: vi.fn(() => undefined),
   addSource: vi.fn(),
   addLayer: vi.fn(),
@@ -18,9 +31,9 @@ const map = {
   fitBounds: vi.fn(),
   zoomIn: vi.fn(),
   zoomOut: vi.fn(),
-  scrollZoom: { disable: vi.fn() },
+  scrollZoom: { enable: vi.fn(), disable: vi.fn() },
   dragRotate: { disable: vi.fn() },
-  cooperativeGestures: { enable: vi.fn() },
+  cooperativeGestures: { enable: vi.fn(), disable: vi.fn() },
 };
 
 vi.mock("@/features/try-fair/hooks/use-modal-map", () => ({
@@ -52,11 +65,110 @@ const worldItem = {
 
 afterEach(() => {
   cleanup();
+  delete (document as { fullscreenElement?: unknown }).fullscreenElement;
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 
+const twoSplits = () =>
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: { "ml-aoi:split": "train" },
+            geometry: square(85.3, 27.68, 85.35, 27.72),
+          },
+          {
+            type: "Feature",
+            properties: { "ml-aoi:split": "test" },
+            geometry: square(90.38, 23.75, 90.42, 23.8),
+          },
+        ],
+      }),
+    ),
+  );
+
+const renderMap = (item = worldItem) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TrainingAreaMap item={item} />
+    </QueryClientProvider>,
+  );
+
+const setFullScreen = (element: Element | null) => {
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    value: element,
+  });
+  act(() => {
+    document.dispatchEvent(new Event("fullscreenchange"));
+  });
+};
+
 describe("TrainingAreaMap view", () => {
+  it("colours each cluster by its largest split, ties going to train, then validation", async () => {
+    twoSplits();
+    renderMap();
+    await waitFor(() =>
+      expect(map.addSource).toHaveBeenCalledWith(
+        "model-training-area-markers",
+        expect.objectContaining({
+          cluster: true,
+          clusterProperties: {
+            train: ["+", ["get", "train"]],
+            validate: ["+", ["get", "validate"]],
+            test: ["+", ["get", "test"]],
+          },
+        }),
+      ),
+    );
+    const layer = (id: string) =>
+      map.addLayer.mock.calls.find(([added]) => added.id === id)![0];
+    const color = expression.createExpression(
+      layer("model-training-area-markers").paint["circle-color"],
+      "layers[0].paint.circle-color",
+    );
+    const colorOf = (train: number, validate: number, test: number) =>
+      color.result === "success" &&
+      color.value.evaluate({ zoom: 2 }, {
+        type: "Point",
+        properties: { train, validate, test },
+      } as never);
+
+    expect(colorOf(3, 0, 5)).toBe("#E69F00");
+    expect(colorOf(5, 0, 3)).toBe("#D73F3F");
+    expect(colorOf(1, 4, 2)).toBe("#2B6CB0");
+    expect(colorOf(2, 2, 2)).toBe("#D73F3F");
+    expect(colorOf(0, 2, 2)).toBe("#2B6CB0");
+  });
+
+  it("zooms with the scroll wheel and shows the legend only in full screen", async () => {
+    twoSplits();
+    renderMap({
+      ...worldItem,
+      properties: {
+        ...worldItem.properties,
+        "fair:split": { train_count: 12, test_count: 3 },
+      },
+    } as BaseModelStacItem);
+    await waitFor(() => expect(map.addSource).toHaveBeenCalled());
+
+    setFullScreen(document.body);
+    await waitFor(() => expect(map.scrollZoom.enable).toHaveBeenCalled());
+    expect(map.cooperativeGestures.disable).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /legend/i })).toBeTruthy();
+    expect(screen.getByText("Train (12)")).toBeTruthy();
+    expect(screen.getByText("Test (3)")).toBeTruthy();
+
+    map.scrollZoom.disable.mockClear();
+    setFullScreen(null);
+    expect(map.scrollZoom.disable).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /legend/i })).toBeNull();
+  });
+
   it("frames the split areas, not a world-wide item geometry, and recenters on them", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
