@@ -1,7 +1,10 @@
+import re
+
 from django.contrib import admin, messages
 from django.db.models import Model
 from fair.zenml.runs import fetch_run_logs, fetch_step_logs
 from rest_framework.exceptions import NotFound
+from zenml.exceptions import DoesNotExistException
 
 from shared.enums import PipelineRunStatus
 from shared.exceptions import RunAlreadyFinishedException
@@ -33,8 +36,24 @@ def run_failure_reason(run_id: str) -> str:
         entries = fetch_run_logs(run_id)
     except RuntimeError as exc:  # fair raises when the stack has no log store; report that instead
         return f"Run failed; its logs could not be read: {exc}"
-    errors = (e.message for e in entries if e.level in _ERROR_LEVELS)
-    return next(errors, "Run failed; ZenML logged no error.")
+    first_error = next((e.message for e in entries if e.level in _ERROR_LEVELS), None)
+    if first_error is None:
+        return "Run failed; ZenML logged no error."
+    return _step_failure(run_id, first_error) or first_error
+
+
+def _step_failure(run_id: str, run_error: str) -> str | None:
+    # ZenML's Kubernetes orchestrator names only the failed step; that step's logs hold the cause.
+    step = re.match(r"Job for step `(\w+)` failed", run_error)
+    if step is None:
+        return None
+    # The run is already marked failed, so unreadable step logs leave the run's error as the reason.
+    try:
+        entries = fetch_step_logs(run_id, step[1])
+    except (KeyError, DoesNotExistException, RuntimeError):
+        return None
+    prefix = f"Failed to run step `{step[1]}`: "
+    return next((e.message for e in reversed(entries) if e.message.startswith(prefix)), None)
 
 
 def read_run_logs(run_id: str, query_params) -> list[dict]:

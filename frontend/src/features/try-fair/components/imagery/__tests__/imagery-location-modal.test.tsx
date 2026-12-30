@@ -127,7 +127,26 @@ vi.mock("@/components/ui/button", () => ({
 }));
 
 vi.mock("../model-input-preview-map", () => ({
-  ModelInputPreviewMap: ({ label }: { label: string }) => <p>{label}</p>,
+  ModelInputPreviewMap: ({
+    label,
+    imageryUrl,
+    bbox,
+    area,
+  }: {
+    label: string;
+    imageryUrl?: string;
+    bbox: number[] | null;
+    area?: object;
+  }) => (
+    <p
+      data-testid="footprints-preview"
+      data-imagery={imageryUrl}
+      data-bbox={JSON.stringify(bbox)}
+      data-area={area ? "shown" : "hidden"}
+    >
+      {label}
+    </p>
+  ),
 }));
 
 vi.mock("@/components/map", () => ({
@@ -770,6 +789,66 @@ describe.each([false, true])(
         });
         expect(mockCloseDialog).toHaveBeenCalled();
       });
+
+      it.each([
+        {
+          case: "elsewhere",
+          area: [0, 0, 1, 1],
+          bbox: [10, 20, 30, 40],
+          shown: "hidden",
+          fetch: false,
+        },
+        {
+          case: "over the area",
+          area: [12, 22, 13, 23],
+          bbox: [12, 22, 13, 23],
+          shown: "shown",
+          fetch: true,
+        },
+      ])(
+        "previews the footprints on an image picked $case but not yet applied",
+        async ({ area, bbox, shown, fetch }) => {
+          render(
+            <ImageryLocationDialog
+              isOpened={true}
+              closeDialog={mockCloseDialog}
+              onApply={mockOnApply}
+              onApplyGeoJSON={onApplyGeoJSON}
+              area={area as [number, number, number, number]}
+              previewArea={{ grid: { x: 1, y: 1, z: 18 } }}
+              previewImageryUrl="https://example.org/applied.json"
+              inputTabs={[
+                {
+                  name: "post",
+                  label: "After",
+                  optional: false,
+                  imagery: appliedAfter,
+                },
+                footprints,
+              ]}
+            />,
+          );
+          await pickImage();
+          fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+          const preview = screen.getByTestId("footprints-preview");
+          expect(preview).toHaveAttribute(
+            "data-imagery",
+            "https://oam.example.com/WebMercatorQuad/tilejson.json?assets=visual",
+          );
+          expect(preview).toHaveAttribute("data-bbox", JSON.stringify(bbox));
+          expect(preview).toHaveAttribute("data-area", shown);
+          expect(screen.getByRole("button", { name: "Fetch" })).toHaveProperty(
+            "disabled",
+            !fetch,
+          );
+          expect(
+            screen.queryByText(
+              "Apply the imagery to fetch footprints for its area.",
+            ) === null,
+          ).toBe(fetch);
+        },
+      );
 
       it("applies custom imagery typed into the form from the header button", async () => {
         render(dialog(undefined));

@@ -169,6 +169,7 @@ def test_training_submission_passes_the_class_map_to_the_pipeline(training_ref: 
     assert training_ref.zenml_run_id == "run-1"
 
 
+@patch("shared.run_endpoints.fetch_step_logs", return_value=[])
 @patch(
     "shared.run_endpoints.fetch_run_logs",
     return_value=[
@@ -178,7 +179,7 @@ def test_training_submission_passes_the_class_map_to_the_pipeline(training_ref: 
 )
 @patch("trainings.tasks.get_run_status", return_value="failed")
 def test_a_failed_training_records_the_first_error_zenml_logged(
-    _status, _logs, training_ref: TrainingRunRef
+    _status, _logs, _step_logs, training_ref: TrainingRunRef
 ) -> None:
     TrainingRunRef.objects.filter(pk=training_ref.pk).update(status="running")
 

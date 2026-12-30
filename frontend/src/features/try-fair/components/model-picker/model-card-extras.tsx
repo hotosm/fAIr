@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { FitToBounds } from "@/components/map/controls";
+import { ExternalLinkIcon } from "@/components/ui/icons";
+import { APPLICATION_ROUTES } from "@/constants";
 import { ZoomButton } from "@/components/map/controls/zoom-control";
 import { MapZoomInIcon, MapZoomOutIcon } from "@/components/ui/icons/map-zoom";
 import { FullScreenButton } from "@/features/dataset-catalog/components/full-screen-button";
@@ -213,6 +215,10 @@ export const TrainingAreaMap = ({
     retry: false,
   });
   const heldOut = heldOutArea(splitAreas);
+  const { data: datasetRowId, isLoading: datasetRowLoading } = useDatasetRowId(
+    datasetLink(item),
+    true,
+  );
   const hasSplitAreas = !!splitAreas?.features.some(
     (feature) => feature.geometry,
   );
@@ -236,7 +242,12 @@ export const TrainingAreaMap = ({
   const { data: imageryUrl } = useQuery({
     queryKey: ["model-dataset-imagery", datasetHref],
     queryFn: ({ signal }) => fetchSourceImagery(datasetHref!, signal),
-    enabled: !!onGoToArea && !!heldOut && !!datasetHref,
+    enabled:
+      !!onGoToArea &&
+      !!heldOut &&
+      !!datasetHref &&
+      !datasetRowLoading &&
+      datasetRowId == null,
     staleTime: Infinity,
     retry: false,
   });
@@ -351,19 +362,34 @@ export const TrainingAreaMap = ({
         <h4 className="text-xs text-grey">
           {splitsHref && !splitAreasFailed ? "Data splits" : "Dataset extent"}
         </h4>
-        {onGoToArea && heldOut?.feature && imageryUrl && (
-          <button
-            type="button"
-            onClick={() =>
-              onGoToArea({
-                bounds: bbox(heldOut.feature!) as BBOX,
-                imageryUrl,
-              })
-            }
-            className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-grey [@media(hover:hover)]:hover:text-dark [@media(hover:hover)]:hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        {datasetRowId != null ? (
+          <a
+            href={`${APPLICATION_ROUTES.DATASETS}/${datasetRowId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded text-xs font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            Open in Map
-          </button>
+            View dataset
+            <ExternalLinkIcon aria-hidden className="size-3" />
+          </a>
+        ) : (
+          !datasetRowLoading &&
+          onGoToArea &&
+          heldOut?.feature &&
+          imageryUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                onGoToArea({
+                  bounds: bbox(heldOut.feature!) as BBOX,
+                  imageryUrl,
+                })
+              }
+              className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-grey [@media(hover:hover)]:hover:text-dark [@media(hover:hover)]:hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Open in Map
+            </button>
+          )
         )}
       </div>
       <figure className="flex flex-col gap-1 [&:fullscreen]:bg-white [&:fullscreen]:p-4">
@@ -607,6 +633,29 @@ export const datasetLink = (item: BaseModelStacItem) =>
       rel === "derived_from" && href.includes("/collections/datasets/"),
   );
 
+const useDatasetRowId = (
+  link: ReturnType<typeof datasetLink>,
+  enabled: boolean,
+) => {
+  const stacId = link?.href.split("/").pop();
+  return useQuery({
+    queryKey: ["model-dataset-row", stacId],
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<{
+        results: { id: number; stac_id: string }[];
+      }>(API_ENDPOINTS.GET_TRAINING_DATASETS_V2, {
+        params: { search: stacId },
+        signal,
+      });
+      return (
+        data.results.find((dataset) => dataset.stac_id === stacId)?.id ?? null
+      );
+    },
+    enabled: enabled && !!stacId,
+    retry: false,
+  });
+};
+
 export const TrainingDataset = ({
   link,
   datasetId,
@@ -616,30 +665,16 @@ export const TrainingDataset = ({
   datasetId?: string;
   load: boolean;
 }) => {
-  const stacId = link.href.split("/").pop();
-  const access = useQuery({
-    queryKey: ["model-dataset-access", stacId],
-    queryFn: async ({ signal }) => {
-      const { data } = await apiClient.get<{
-        results: { stac_id: string }[];
-      }>(API_ENDPOINTS.GET_TRAINING_DATASETS_V2, {
-        params: { search: stacId },
-        signal,
-      });
-      return data.results.some((dataset) => dataset.stac_id === stacId);
-    },
-    enabled: load && !!stacId,
-    retry: false,
-  });
+  const access = useDatasetRowId(link, load);
   const { data: assets, isError } = useQuery({
     queryKey: ["model-dataset-assets", link.href],
     queryFn: ({ signal }) => fetchStacAssets(link.href, signal),
-    enabled: load && access.data === true,
+    enabled: load && access.data != null,
     staleTime: Infinity,
     retry: false,
   });
   const name = datasetId ?? link.title ?? link.href;
-  const download = access.data ? assets?.download?.href : undefined;
+  const download = access.data != null ? assets?.download?.href : undefined;
   return (
     <div className="col-span-2 min-w-0">
       <dt className="text-xs text-grey">Dataset</dt>
@@ -657,7 +692,7 @@ export const TrainingDataset = ({
         )}
         {(isError ||
           access.isError ||
-          (access.data && assets && !assets.download)) && (
+          (access.data != null && assets && !assets.download)) && (
           <span className="block text-xs text-grey">Download unavailable</span>
         )}
       </dd>
