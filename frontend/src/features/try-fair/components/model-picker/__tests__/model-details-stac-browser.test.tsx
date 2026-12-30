@@ -55,14 +55,12 @@ const renderDialog = () =>
     />,
   );
 
-describe("View in STAC Browser", () => {
+describe("STAC Browser link", () => {
   it("links to the model's item in its collection", () => {
     browser.url = "https://stac.ai.hotosm.org/browser/";
     renderDialog();
 
-    expect(
-      screen.getByRole("link", { name: /view in stac browser/i }),
-    ).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /stac browser/i })).toHaveAttribute(
       "href",
       "https://stac.ai.hotosm.org/browser/collections/local-models/items/freetown-trees-v3",
     );
@@ -72,9 +70,7 @@ describe("View in STAC Browser", () => {
     browser.url = "";
     renderDialog();
 
-    expect(
-      screen.queryByRole("link", { name: /view in stac browser/i }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /stac browser/i })).toBeNull();
   });
 
   it("adds the missing slash after the browser URL", () => {

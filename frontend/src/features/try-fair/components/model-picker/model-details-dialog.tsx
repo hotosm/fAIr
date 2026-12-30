@@ -214,63 +214,84 @@ export const ModelDetailsDialog = ({
       {model && properties && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-lg font-semibold text-dark">
-                {properties.title || model.name}
-              </h3>
-              {STAC_BROWSER_URL && (
-                <a
-                  href={stacBrowserItemUrl(
-                    STAC_BROWSER_URL,
-                    source,
-                    model.stac.id,
-                  )}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                  View in STAC Browser
-                  <ExternalLinkIcon aria-hidden className="size-3.5" />
-                </a>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {category && (
-                <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
-                  <FeatureIcon className="size-3" aria-hidden="true" />
-                  {featureDisplayName(category)}
-                </span>
-              )}
-              {model.is_pinned && <PinnedMark title="Pinned" />}
-              {model.visibility === "private" && <PrivateBadge />}
-              {model.status === "archived" && <ArchivedBadge />}
-              <ExperimentalModelBadge category={category} focusable />
-              <span className="flex items-center gap-1 text-xs text-grey">
-                <StarredIcon />({model.star_count})
-              </span>
-              {producers.length > 0 && (
-                <span className="text-xs text-grey">
-                  by{" "}
-                  {producers.map((producer, index) => (
-                    <span key={producer.name}>
-                      {index > 0 && ", "}
-                      {producer.url ? (
-                        <a
-                          href={producer.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={producer.description ?? producer.name}
-                          className="underline"
-                        >
-                          {producer.name}
-                        </a>
-                      ) : (
-                        producer.name
-                      )}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-2">
+                <h3 className="break-words text-lg font-semibold text-dark">
+                  {properties.title || model.name}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {category && (
+                    <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
+                      <FeatureIcon className="size-3" aria-hidden="true" />
+                      {featureDisplayName(category)}
                     </span>
-                  ))}
-                </span>
-              )}
+                  )}
+                  {model.is_pinned && <PinnedMark title="Pinned" />}
+                  {model.visibility === "private" && <PrivateBadge />}
+                  {model.status === "archived" && <ArchivedBadge />}
+                  <ExperimentalModelBadge category={category} focusable />
+                  <span className="flex items-center gap-1 text-xs text-grey">
+                    <StarredIcon />({model.star_count})
+                  </span>
+                  {producers.length > 0 && (
+                    <span className="text-xs text-grey">
+                      by{" "}
+                      {producers.map((producer, index) => (
+                        <span key={producer.name}>
+                          {index > 0 && ", "}
+                          {producer.url ? (
+                            <a
+                              href={producer.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={producer.description ?? producer.name}
+                              className="underline"
+                            >
+                              {producer.name}
+                            </a>
+                          ) : (
+                            producer.name
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-2 pt-1.5 empty:hidden">
+                {onViewSample && properties["fair:preview"] && (
+                  <button
+                    type="button"
+                    onClick={() => onViewSample(model)}
+                    title={
+                      [
+                        properties["fair:preview"].place?.name,
+                        properties["fair:preview"].place?.country,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || undefined
+                    }
+                    className="whitespace-nowrap text-xs font-medium text-primary hover:underline"
+                  >
+                    View sample
+                  </button>
+                )}
+                {STAC_BROWSER_URL && (
+                  <a
+                    href={stacBrowserItemUrl(
+                      STAC_BROWSER_URL,
+                      source,
+                      model.stac.id,
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-primary hover:underline"
+                  >
+                    STAC Browser
+                    <ExternalLinkIcon aria-hidden className="size-3" />
+                  </a>
+                )}
+              </div>
             </div>
             {(properties["mlm:architecture"] || properties.license) && (
               <dl className="grid grid-cols-2 gap-x-4">
@@ -490,28 +511,7 @@ export const ModelDetailsDialog = ({
               <Fact key={label} label={label} value={value} />
             ))}
             {splitFact}
-            <div className="col-span-2 grid grid-cols-2 gap-x-4 empty:hidden">
-              <ModelLinks item={model.stac} />
-              {onViewSample && properties["fair:preview"] && (
-                <div className="min-w-0">
-                  <dt className="text-xs text-grey">Sample area</dt>
-                  <dd className="text-sm text-dark">
-                    <button
-                      type="button"
-                      onClick={() => onViewSample(model)}
-                      className="text-left underline"
-                    >
-                      {[
-                        properties["fair:preview"].place?.name,
-                        properties["fair:preview"].place?.country,
-                      ]
-                        .filter(Boolean)
-                        .join(", ") || "View sample area"}
-                    </button>
-                  </dd>
-                </div>
-              )}
-            </div>
+            <ModelLinks item={model.stac} />
           </dl>
 
           {(properties.keywords?.length ?? 0) > 0 && (

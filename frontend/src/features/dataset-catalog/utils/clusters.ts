@@ -1,4 +1,5 @@
 import type {
+  ExpressionSpecification,
   GeoJSONSource,
   LayerSpecification,
   Map,
@@ -13,6 +14,7 @@ const CLUSTER_COLOR = "#d63f40";
 export const clusterLayers = (
   id: string,
   source: string,
+  color: string | ExpressionSpecification = CLUSTER_COLOR,
 ): LayerSpecification[] => [
   {
     id,
@@ -20,7 +22,7 @@ export const clusterLayers = (
     source,
     filter: ["has", "point_count"],
     paint: {
-      "circle-color": CLUSTER_COLOR,
+      "circle-color": color,
       "circle-opacity": CLUSTER_OPACITY,
       "circle-radius": ["step", ["get", "point_count"], 15, 10, 20, 50, 26],
     },
@@ -43,7 +45,7 @@ export const clusterLayers = (
     source,
     filter: ["!", ["has", "point_count"]],
     paint: {
-      "circle-color": CLUSTER_COLOR,
+      "circle-color": color,
       "circle-opacity": CLUSTER_OPACITY,
       "circle-radius": 8,
       "circle-stroke-color": "#ffffff",
