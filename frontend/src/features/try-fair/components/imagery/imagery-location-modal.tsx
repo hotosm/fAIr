@@ -103,6 +103,24 @@ export const ImageryLocationDialog = ({
       ? draft.imagery
       : (activeTab?.imagery ?? null)
     : appliedImagery;
+  const mainTab = inputTabs?.find((tab) => !tab.geoJSON);
+  const mainPick = mainTab && drafts[mainTab.name];
+  const pickedImagery =
+    mainPick &&
+    "imagery" in mainPick &&
+    mainPick.imagery.tileUrl !== mainTab.imagery?.tileUrl
+      ? mainPick.imagery
+      : null;
+  // The area moves with a new main image once it is applied, unless the image already covers it.
+  const pickedBounds = pickedImagery?.bounds;
+  const areaPending = Boolean(
+    pickedBounds &&
+    area &&
+    (area[0] < pickedBounds[0] ||
+      area[1] < pickedBounds[1] ||
+      area[2] > pickedBounds[2] ||
+      area[3] > pickedBounds[3]),
+  );
   const tabIndex = inputTabs?.findIndex((tab) => tab.name === inputName) ?? 0;
   const isLastTab = !inputTabs || tabIndex === inputTabs.length - 1;
   const advance = (choice?: InputDraft) => {
@@ -116,7 +134,6 @@ export const ImageryLocationDialog = ({
     if (!inputTabs && choice && "imagery" in choice)
       onApply(choice.imagery, inputName);
     // A new main image clears the other imagery inputs, so those left as they were are applied again after it.
-    const mainTab = inputTabs?.find((tab) => !tab.geoJSON);
     const mainDraft = mainTab && kept[mainTab.name];
     const mainChanged = Boolean(
       mainDraft &&
@@ -422,9 +439,10 @@ export const ImageryLocationDialog = ({
       submitLabel={submitContent}
       disabled={!tabsReady}
       actionsTarget={actionsTarget}
-      bbox={area}
-      area={previewArea}
-      imageryUrl={previewImageryUrl}
+      bbox={areaPending ? (pickedBounds ?? null) : area}
+      area={areaPending ? undefined : previewArea}
+      areaPending={areaPending}
+      imageryUrl={pickedImagery?.tileUrl ?? previewImageryUrl}
     />
   );
   const openTab = (name: string) => {
