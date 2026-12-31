@@ -1,6 +1,17 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import {
+  ArchivedBadge,
+  PinnedMark,
+  PrivateBadge,
+} from "@/components/shared/state-badges";
+import { TaskLabel, taskName } from "@/components/shared/task-label";
 import { Dialog } from "@/components/ui/dialog";
-import { ChevronDownIcon, InfoIcon } from "@/components/ui/icons";
+import {
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+} from "@/components/ui/icons";
+import { STAC_BROWSER_URL } from "@/config";
 import { ToolTip } from "@/components/ui/tooltip";
 import useScreenSize from "@/hooks/use-screen-size";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
@@ -11,9 +22,7 @@ import {
   type InferenceParam,
 } from "@/features/try-fair/api/stac";
 import {
-  ArchivedModelBadge,
   ExperimentalModelBadge,
-  PrivateModelBadge,
   getFeatureIcon,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import type { APIBaseModelItem } from "@/features/try-fair/types/data-types";
@@ -47,7 +56,7 @@ import {
   TrainingDataset,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
-const formatDay = (iso?: string) =>
+export const formatDay = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleDateString("en-GB", {
         day: "numeric",
@@ -78,7 +87,7 @@ const Fact = ({
   className = "",
 }: {
   label: string;
-  value?: string | null;
+  value?: ReactNode;
   info?: string;
   change?: string | null;
   className?: string;
@@ -133,6 +142,14 @@ const PretrainedSource = ({ value }: { value?: string | null }) => {
     </div>
   );
 };
+
+/** The model's item page in STAC Browser, which mirrors the catalog's API paths. */
+export const stacBrowserItemUrl = (
+  browserUrl: string,
+  source: "base" | "local",
+  itemId: string,
+) =>
+  `${browserUrl.replace(/\/?$/, "/")}collections/${source}-models/items/${encodeURIComponent(itemId)}`;
 
 /**
  * Everything worth knowing about a model before choosing it: description,
@@ -197,56 +214,84 @@ export const ModelDetailsDialog = ({
       {model && properties && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <h3 className="text-lg font-semibold text-dark">
-              {properties.title || model.name}
-            </h3>
-            <div className="flex flex-wrap items-center gap-2">
-              {category && (
-                <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
-                  <FeatureIcon className="size-3" aria-hidden="true" />
-                  {featureDisplayName(category)}
-                </span>
-              )}
-              {model.is_pinned && (
-                <span className="rounded border border-primary bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  Pinned
-                </span>
-              )}
-              <PrivateModelBadge
-                visibility={model.visibility}
-                className="text-[11px]"
-              />
-              <ArchivedModelBadge
-                status={model.status}
-                className="text-[11px]"
-              />
-              <ExperimentalModelBadge category={category} focusable />
-              <span className="flex items-center gap-1 text-xs text-grey">
-                <StarredIcon />({model.star_count})
-              </span>
-              {producers.length > 0 && (
-                <span className="text-xs text-grey">
-                  by{" "}
-                  {producers.map((producer, index) => (
-                    <span key={producer.name}>
-                      {index > 0 && ", "}
-                      {producer.url ? (
-                        <a
-                          href={producer.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={producer.description ?? producer.name}
-                          className="underline"
-                        >
-                          {producer.name}
-                        </a>
-                      ) : (
-                        producer.name
-                      )}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-2">
+                <h3 className="break-words text-lg font-semibold text-dark">
+                  {properties.title || model.name}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {category && (
+                    <span className="inline-flex items-center gap-1.5 rounded bg-grey px-2 py-1 text-xs leading-none text-white">
+                      <FeatureIcon className="size-3" aria-hidden="true" />
+                      {featureDisplayName(category)}
                     </span>
-                  ))}
-                </span>
-              )}
+                  )}
+                  {model.is_pinned && <PinnedMark title="Pinned" />}
+                  {model.visibility === "private" && <PrivateBadge />}
+                  {model.status === "archived" && <ArchivedBadge />}
+                  <ExperimentalModelBadge category={category} focusable />
+                  <span className="flex items-center gap-1 text-xs text-grey">
+                    <StarredIcon />({model.star_count})
+                  </span>
+                  {producers.length > 0 && (
+                    <span className="text-xs text-grey">
+                      by{" "}
+                      {producers.map((producer, index) => (
+                        <span key={producer.name}>
+                          {index > 0 && ", "}
+                          {producer.url ? (
+                            <a
+                              href={producer.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={producer.description ?? producer.name}
+                              className="underline"
+                            >
+                              {producer.name}
+                            </a>
+                          ) : (
+                            producer.name
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-2 pt-1.5 empty:hidden">
+                {onViewSample && properties["fair:preview"] && (
+                  <button
+                    type="button"
+                    onClick={() => onViewSample(model)}
+                    title={
+                      [
+                        properties["fair:preview"].place?.name,
+                        properties["fair:preview"].place?.country,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || undefined
+                    }
+                    className="whitespace-nowrap text-xs font-medium text-primary hover:underline"
+                  >
+                    View sample
+                  </button>
+                )}
+                {STAC_BROWSER_URL && (
+                  <a
+                    href={stacBrowserItemUrl(
+                      STAC_BROWSER_URL,
+                      source,
+                      model.stac.id,
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-primary hover:underline"
+                  >
+                    STAC Browser
+                    <ExternalLinkIcon aria-hidden className="size-3" />
+                  </a>
+                )}
+              </div>
             </div>
             {(properties["mlm:architecture"] || properties.license) && (
               <dl className="grid grid-cols-2 gap-x-4">
@@ -448,7 +493,17 @@ export const ModelDetailsDialog = ({
             )}
             <Fact
               label="Tasks"
-              value={properties["mlm:tasks"]?.map(humanize).join(", ")}
+              value={
+                properties["mlm:tasks"]?.length > 0 && (
+                  <span className="flex flex-wrap gap-x-3">
+                    {properties["mlm:tasks"].map((task) => (
+                      <TaskLabel key={task} task={taskName([task])}>
+                        {humanize(task)}
+                      </TaskLabel>
+                    ))}
+                  </span>
+                )
+              }
             />
             <Fact label="Created" value={formatDay(model.created_at)} />
             <Fact label="Updated" value={formatDay(model.last_modified)} />
@@ -456,28 +511,7 @@ export const ModelDetailsDialog = ({
               <Fact key={label} label={label} value={value} />
             ))}
             {splitFact}
-            <div className="col-span-2 grid grid-cols-2 gap-x-4 empty:hidden">
-              <ModelLinks item={model.stac} />
-              {onViewSample && properties["fair:preview"] && (
-                <div className="min-w-0">
-                  <dt className="text-xs text-grey">Sample area</dt>
-                  <dd className="text-sm text-dark">
-                    <button
-                      type="button"
-                      onClick={() => onViewSample(model)}
-                      className="text-left underline"
-                    >
-                      {[
-                        properties["fair:preview"].place?.name,
-                        properties["fair:preview"].place?.country,
-                      ]
-                        .filter(Boolean)
-                        .join(", ") || "View sample area"}
-                    </button>
-                  </dd>
-                </div>
-              )}
-            </div>
+            <ModelLinks item={model.stac} />
           </dl>
 
           {(properties.keywords?.length ?? 0) > 0 && (

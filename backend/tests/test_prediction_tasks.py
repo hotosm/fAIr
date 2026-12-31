@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -180,14 +181,42 @@ def _post_pre_prediction(prediction: Prediction) -> Prediction:
     return prediction
 
 
-def _downloads_by_url(tmp_path: Path, tiles_by_input: dict[str, list[str]]):
+def _write_tile(path: Path, kind: str, input_name: str) -> None:
+    import mercantile
+    import numpy as np
+    import rasterio
+    from rasterio.enums import ColorInterp
+    from rasterio.transform import from_bounds
+
+    pixels = np.full((4, 4, 4), 128, dtype="uint8")
+    pixels[3] = 255
+    if kind == "transparent":
+        pixels[3] = 0
+    elif kind == "black":
+        pixels[:3] = 0
+    profile = {"driver": "GTiff", "width": 4, "height": 4, "count": 4, "dtype": "uint8"}
+    profile |= {"crs": "EPSG:4326", "transform": from_bounds(*mercantile.bounds(1, 1, 19), 4, 4)}
+    if kind == "nodata":
+        pixels = pixels[:3]
+        profile |= {"count": 3, "nodata": 128}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(path, "w", **profile) as tile:
+        tile.write(pixels)
+        tile.update_tags(input=input_name)
+        if kind != "nodata":
+            tile.colorinterp = [ColorInterp.red, ColorInterp.green, ColorInterp.blue, ColorInterp.alpha]
+
+
+def _downloads_by_url(tmp_path: Path, tiles_by_input: dict[str, dict[str, str]]):
     def download(url: str, *args) -> dict[str, Path]:
         name = "post" if "/post/" in url else "pre"
         files = {}
-        for tile in tiles_by_input[name]:
+        for tile, kind in tiles_by_input[name].items():
             files[tile] = tmp_path / name / tile
-            files[tile].parent.mkdir(parents=True, exist_ok=True)
-            files[tile].write_bytes(f"{name}-{tile}".encode())
+            if tile.endswith(".tif"):
+                _write_tile(files[tile], kind, name)
+            else:
+                files[tile].write_text(kind)
         return files
 
     return download
@@ -198,7 +227,10 @@ def _in_memory(uri: str) -> UPath:
 
 
 def test_each_input_stages_only_the_tiles_every_input_has(prediction: Prediction, tmp_path: Path) -> None:
-    tiles = {"post": ["OAM-1-1-19.tif", "OAM-2-1-19.tif"], "pre": ["OAM-1-1-19.tif"]}
+    tiles = {
+        "post": {"OAM-1-1-19.tif": "visible", "OAM-2-1-19.tif": "visible"},
+        "pre": {"OAM-1-1-19.tif": "visible"},
+    }
     with (
         patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
         patch("predictions.pipeline.UPath", side_effect=_in_memory),
@@ -209,12 +241,51 @@ def test_each_input_stages_only_the_tiles_every_input_has(prediction: Prediction
     for name, prefix in chips_by_input.items():
         assert prefix.endswith(f"/input/{name}")
         staged = UPath(prefix) / "OAM-1-1-19.tif"
-        assert staged.read_bytes() == f"{name}-OAM-1-1-19.tif".encode()
+        assert staged.read_bytes() == (tmp_path / name / "OAM-1-1-19.tif").read_bytes()
         assert not (UPath(prefix) / "OAM-2-1-19.tif").exists()
 
 
 def test_inputs_without_a_shared_tile_fail_before_staging(prediction: Prediction, tmp_path: Path) -> None:
-    tiles = {"post": ["OAM-1-1-19.tif"], "pre": ["OAM-2-1-19.tif"]}
+    tiles = {"post": {"OAM-1-1-19.tif": "visible"}, "pre": {"OAM-2-1-19.tif": "visible"}}
+    with (
+        patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
+        patch("predictions.pipeline.UPath", side_effect=_in_memory),
+        pytest.raises(RuntimeError, match="no tile has imagery for every input"),
+    ):
+        materialize_prediction_input(_post_pre_prediction(prediction))
+
+
+def test_tiles_blank_in_any_input_are_not_staged(prediction: Prediction, tmp_path: Path) -> None:
+    visible = {"OAM-1-1-19.tif": "visible", "OAM-1-1-19.tif.aux.xml": "<sidecar/>"}
+    tiles = {
+        "post": visible
+        | {
+            "OAM-2-1-19.tif": "transparent",
+            "OAM-2-1-19.tif.aux.xml": "<sidecar/>",
+            "OAM-3-1-19.tif": "black",
+            "OAM-4-1-19.tif": "visible",
+        },
+        "pre": visible
+        | {
+            "OAM-2-1-19.tif": "visible",
+            "OAM-2-1-19.tif.aux.xml": "<sidecar/>",
+            "OAM-3-1-19.tif": "visible",
+            "OAM-4-1-19.tif": "nodata",
+        },
+    }
+    with (
+        patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
+        patch("predictions.pipeline.UPath", side_effect=_in_memory),
+    ):
+        chips_by_input = materialize_prediction_input(_post_pre_prediction(prediction))
+
+    for prefix in chips_by_input.values():
+        staged = {path.name for path in UPath(prefix).iterdir()}
+        assert staged == {"OAM-1-1-19.tif", "OAM-1-1-19.tif.aux.xml"}
+
+
+def test_an_area_with_only_blank_tiles_fails_before_staging(prediction: Prediction, tmp_path: Path) -> None:
+    tiles = {"post": {"OAM-1-1-19.tif": "black"}, "pre": {"OAM-1-1-19.tif": "transparent"}}
     with (
         patch("predictions.pipeline._download_input_tiles", side_effect=_downloads_by_url(tmp_path, tiles)),
         patch("predictions.pipeline.UPath", side_effect=_in_memory),
@@ -224,6 +295,7 @@ def test_inputs_without_a_shared_tile_fail_before_staging(prediction: Prediction
 
 
 @patch("predictions.tasks.delete_input_tiles")
+@patch("shared.run_endpoints.fetch_step_logs", return_value=[])
 @patch(
     "shared.run_endpoints.fetch_run_logs",
     return_value=[
@@ -234,7 +306,7 @@ def test_inputs_without_a_shared_tile_fail_before_staging(prediction: Prediction
 )
 @patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.FAILED)
 def test_a_failed_run_records_the_first_error_zenml_logged(
-    _status, _logs, _delete, prediction: Prediction
+    _status, _logs, _step_logs, _delete, prediction: Prediction
 ) -> None:
     Prediction.objects.filter(pk=prediction.pk).update(zenml_run_id="run-1", status="running")
 
@@ -434,6 +506,31 @@ def test_a_poll_leaves_the_outputs_to_the_worker_already_writing_them(
     prediction.refresh_from_db()
     post_process.assert_not_called()
     assert prediction.results_ready is False
+
+
+@pytest.mark.django_db(transaction=True, available_apps=["accounts", "predictions", "django_tasks_db"])
+@patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.COMPLETED)
+@patch("predictions.tasks.delete_input_tiles")
+def test_writing_outputs_may_outlast_the_idle_in_transaction_timeout(
+    _delete, _status, prediction: Prediction
+) -> None:
+    def slow_post_run(_prediction: Prediction) -> int:
+        time.sleep(0.5)
+        return 7
+
+    _awaiting_outputs(prediction)
+    with connection.cursor() as own:
+        own.execute("SET idle_in_transaction_session_timeout = '200ms'")
+    try:
+        with patch("predictions.tasks.post_process_prediction", side_effect=slow_post_run):
+            sync_prediction_status.call(prediction_id=prediction.pk)
+    finally:
+        with connection.cursor() as own:
+            own.execute("RESET idle_in_transaction_session_timeout")
+
+    prediction.refresh_from_db()
+    assert prediction.results_ready is True
+    assert prediction.feature_count == 7
 
 
 @patch("predictions.tasks.get_run_status", return_value=PipelineRunStatus.COMPLETED)

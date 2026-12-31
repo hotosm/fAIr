@@ -1,4 +1,6 @@
-import { num2deg } from "@/utils/geo/geometry-utils";
+import bbox from "@turf/bbox";
+import { Geometry } from "geojson";
+import { deg2num, num2deg } from "@/utils/geo/geometry-utils";
 import { BBOX } from "@/types";
 import {
   DEFAULT_SELECTED_GRID,
@@ -126,3 +128,26 @@ export const getTileZoomForResolution = (
   typeof resolution === "number"
     ? resolution
     : TRY_FAIR_RESOLUTION_ZOOM[resolution ?? TryFairResolution.MID];
+
+/** Tiles at `zoom` covering each polygon's bounding box, the count the backend checks a map request against. */
+export const countBoundingBoxTiles = (
+  geometry: Geometry,
+  zoom: number,
+): number => {
+  const parts =
+    geometry.type === "MultiPolygon"
+      ? geometry.coordinates.map(
+          (coordinates): Geometry => ({ type: "Polygon", coordinates }),
+        )
+      : [geometry];
+  return parts.reduce((total, part) => {
+    const [west, south, east, north] = bbox(part);
+    const topLeft = deg2num(north, west, zoom);
+    const bottomRight = deg2num(south, east, zoom);
+    return (
+      total +
+      (bottomRight.xtile - topLeft.xtile + 1) *
+        (bottomRight.ytile - topLeft.ytile + 1)
+    );
+  }, 0);
+};

@@ -54,11 +54,13 @@ describe("model details sample area", () => {
       place: { name: "Trishuli", country: "Nepal" },
     });
     const onViewSample = renderDialog(model);
-    fireEvent.click(screen.getByRole("button", { name: "Trishuli, Nepal" }));
+    const viewSample = screen.getByRole("button", { name: "View sample" });
+    expect(viewSample).toHaveAttribute("title", "Trishuli, Nepal");
+    fireEvent.click(viewSample);
     expect(onViewSample).toHaveBeenCalledWith(model);
   });
 
-  it("labels the link View sample area when the sample lacks a place name", () => {
+  it("leaves out the place hint when the sample lacks a place name", () => {
     renderDialog(
       modelWith({
         center: [85.15, 27.93],
@@ -67,12 +69,14 @@ describe("model details sample area", () => {
       }),
     );
     expect(
-      screen.getByRole("button", { name: "View sample area" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "View sample" }),
+    ).not.toHaveAttribute("title");
   });
 
   it("leaves the sample area out when the model lacks one", () => {
     renderDialog(modelWith());
-    expect(screen.queryByText("Sample area")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "View sample" }),
+    ).not.toBeInTheDocument();
   });
 });

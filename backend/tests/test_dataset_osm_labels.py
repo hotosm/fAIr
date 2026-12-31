@@ -1,4 +1,5 @@
 import json
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -6,6 +7,7 @@ import mercantile
 import pytest
 from django.contrib.gis.geos import Polygon
 from fair.osm import OSMFetchError
+from fair.utils.data import create_dataset_archive
 from shapely.geometry import box, mapping, shape
 
 from accounts.models import OsmUser
@@ -96,8 +98,9 @@ def dataset(user: OsmUser) -> Dataset:
 
 
 def _materialize(dataset: Dataset, tmp_path: Path, **sources) -> list[dict]:
-    chips = tmp_path / "chips"
+    chips, stored = tmp_path / "chips", tmp_path / "stored"
     chips.mkdir()
+    stored.mkdir()
 
     def download(_tms, _zoom, _tile_size, tiles, _local_dir):
         return {path.name: path for path in (_chip(chips, tile) for tile in tiles)}, set()
@@ -106,12 +109,12 @@ def _materialize(dataset: Dataset, tmp_path: Path, **sources) -> list[dict]:
         patch("datasets.tasks._download_chips", side_effect=download),
         patch("datasets.tasks.upload_chips"),
         patch("datasets.tasks.write_bundle", return_value={}),
-        patch("datasets.tasks.UPath") as upath,
+        patch("datasets.tasks.UPath", return_value=stored),
     ):
         _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags=sources.get("osm_tags"),
             osm_source=sources.get("osm_source", "raw-data"),
             labels_url=sources.get("labels_url"),
@@ -121,12 +124,11 @@ def _materialize(dataset: Dataset, tmp_path: Path, **sources) -> list[dict]:
             imagery_quality="high",
             tile_size=None,
         )
-    written = upath.return_value.__truediv__.return_value.write_text.call_args.args[0]
-    return json.loads(written)["features"]
+    return json.loads((stored / "labels.geojson").read_text())["features"]
 
 
 def _serves(features: list[dict]):
-    def fetch(engine, tags, geometry_type, bbox, target, **kwargs):
+    def fetch(engine, tags, geometry_types, bbox, target, **kwargs):
         target.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
         return target
 
@@ -154,6 +156,20 @@ def test_osm_labels_come_from_one_query_and_keep_the_features_on_a_chip_whole(
     assert shape(area).symmetric_difference(chips).area < 1e-15
     assert [f["properties"]["tags"] for f in labels] == [{"building": "yes"}] * 3
     assert [f["geometry"] for f in labels] == [f["geometry"] for f in _features()]
+
+
+def test_the_archive_holds_the_area_and_training_finds_only_the_labels(dataset, tmp_path):
+    with patch("datasets.tasks.fetch_osm", side_effect=_serves(_features())):
+        _materialize(dataset, tmp_path, osm_tags={"building": ["*"]})
+
+    labels = tmp_path / "stored"
+    assert [path.name for path in labels.glob("*.geojson")] == ["labels.geojson"]
+    archive = create_dataset_archive(
+        {"image": str(tmp_path / "chips")}, str(labels), str(tmp_path / "dataset.zip")
+    )
+    with zipfile.ZipFile(archive) as files:
+        area = shape(json.loads(files.read("labels/aoi.json")))
+    assert area.equals(shape(json.loads(dataset.aois.get().geom.geojson)))
 
 
 @patch("datasets.tasks.download_labels")
@@ -201,7 +217,7 @@ def _payload(aoi: AOI, **changes) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["*"]},
         "keywords": ["building"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
         **changes,
     }
 

@@ -374,7 +374,8 @@ export type TPredictionRequestParams = {
   large_blob_area_px?: number;
   regularize_area_threshold?: number;
   regularize_overlap_tol_m2?: number;
-  [key: string]: number | undefined;
+  // Pipeline inputs such as `buildings_geojson_uri` are links.
+  [key: string]: number | string | undefined;
 };
 
 /** Downloadable output assets attached to a completed prediction request. */

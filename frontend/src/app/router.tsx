@@ -175,20 +175,6 @@ const router = createBrowserRouter([
       },
 
       /**
-       * AI Predictions route (published predictions).
-       */
-      {
-        path: APPLICATION_ROUTES.AI_PREDICTIONS,
-        lazy: async () => {
-          const { AIPredictionsPage } =
-            await import("@/app/routes/ai-predictions");
-          return {
-            Component: () => <AIPredictionsPage />,
-          };
-        },
-      },
-
-      /**
        *  Models details, list and feedbacks route ends.
        */
       {
@@ -339,10 +325,10 @@ const router = createBrowserRouter([
       {
         path: APPLICATION_ROUTES.DATASET_DETAILS,
         lazy: async () => {
-          const { TrainingDatasetsDetailPage } =
+          const { DatasetDetailPage } =
             await import("@/app/routes/datasets/dataset-detail");
           return {
-            Component: () => <TrainingDatasetsDetailPage />,
+            Component: () => <DatasetDetailPage />,
           };
         },
       },
@@ -353,10 +339,34 @@ const router = createBrowserRouter([
       {
         path: APPLICATION_ROUTES.DATASETS,
         lazy: async () => {
-          const { DatasetExplorerPage } =
+          const { DatasetCatalogPage } =
             await import("@/app/routes/datasets/dataset-list");
           return {
-            Component: () => <DatasetExplorerPage />,
+            Component: () => (
+              <DatasetCatalogPage key="training" kind="training" />
+            ),
+          };
+        },
+      },
+      {
+        path: APPLICATION_ROUTES.PREDICTION_DATASETS,
+        lazy: async () => {
+          const { DatasetCatalogPage } =
+            await import("@/app/routes/datasets/dataset-list");
+          return {
+            Component: () => (
+              <DatasetCatalogPage key="predictions" kind="predictions" />
+            ),
+          };
+        },
+      },
+      {
+        path: APPLICATION_ROUTES.PREDICTION_DATASET_DETAILS,
+        lazy: async () => {
+          const { PredictionDatasetPage } =
+            await import("@/app/routes/datasets/prediction-detail");
+          return {
+            Component: () => <PredictionDatasetPage />,
           };
         },
       },

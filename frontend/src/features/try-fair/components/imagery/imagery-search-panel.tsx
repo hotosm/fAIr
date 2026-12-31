@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
-import { cn, extractDatePart } from "@/utils";
+import { cn } from "@/utils";
 import { Spinner } from "@/components/ui/spinner";
 import {
   IMAGERY_COLLECTIONS,
@@ -25,14 +25,20 @@ import {
 import {
   IMAGERY_DATE_OPTIONS,
   IMAGERY_RESOLUTION_PRESETS,
+  formatAcquiredAt,
   formatGsd,
   withinDate,
   withinResolution,
 } from "@/features/try-fair/utils/common";
 import { EmptyGridIcon } from "@/components/ui/icons/empty-grid-icon";
 
-const formatDate = (iso: string | null): string =>
-  iso ? extractDatePart(iso) : "Unknown date";
+const PROVIDER_OPTIONS = [
+  { label: "Any provider", value: "" },
+  ...Object.entries(IMAGERY_COLLECTIONS).map(([value, label]) => ({
+    label,
+    value,
+  })),
+];
 
 const FilterSelect = <V extends string>({
   value,
@@ -57,7 +63,7 @@ const FilterSelect = <V extends string>({
       handleChange={(val) => onChange(val as V)}
       size={SHOELACE_SELECT_SIZES.SMALL}
       className={cn(
-        "flex-grow",
+        "flex-grow basis-[140px] min-w-0",
         value &&
           "[&::part(combobox)]:border-primary [&::part(display-input)]:text-primary",
       )}
@@ -97,87 +103,96 @@ const ImageryCard = ({
   onExpand: (item: OAMImageryItem) => void;
   /** Called just before an expand (press or focus), to set up the animation. */
   onPrepareExpand: (item: OAMImageryItem) => void;
-}) => (
-  // The card selects the image; the expand button (laid over the card's
-  // bottom-left corner, as buttons can't nest) opens a large preview.
-  <div className="relative">
-    <button
-      type="button"
-      aria-pressed={isSelected}
-      onClick={() => onSelect(item)}
-      className={cn(
-        "w-full text-left bg-frosted-blue min-h-[150px] rounded-lg p-2  transition-colors flex flex-col gap-1.5",
-        isSelected ? "border-primary border" : "",
-      )}
-    >
-      <div className="w-full">
-        <p
-          className="flex w-full items-center gap-1.5 text-dark text-xs font-medium"
-          title={item.title}
-        >
-          {item.phase && (
-            <span className="shrink-0 rounded-full border border-gray-border bg-white px-1.5 text-[10px] font-normal uppercase text-grey">
-              {item.phase}
-            </span>
-          )}
-          <span className="truncate">
-            {/* The phase badge shows "[POST] " or "[PRE] ", so the name leaves it out. */}
-            {item.phase
-              ? item.title.replace(`[${item.phase.toUpperCase()}] `, "")
-              : item.title}
-          </span>
-        </p>
-        <p className="text-grey text-xs">
-          {formatDate(item.acquiredAt)} / {formatGsd(item.gsd)}
-        </p>
-        <p className="text-grey text-xs truncate" title={item.provider}>
-          {[
-            item.provider,
-            IMAGERY_COLLECTIONS[item.collection] ?? item.collection,
-          ]
-            .filter((name, index, names) => names.indexOf(name) === index)
-            .join(" · ")}
-        </p>
-      </div>
-      <div className="relative w-full">
-        {item.thumbnailUrl && isExpanded ? (
-          <div className="w-full h-24" />
-        ) : item.thumbnailUrl ? (
-          // Shares its layoutId with the preview, so it grows into it.
-          <motion.img
-            layoutId={isPreviewSource ? previewLayoutId(item) : undefined}
-            transition={PREVIEW_TRANSITION}
-            src={item.thumbnailUrl}
-            alt={item.title}
-            loading="lazy"
-            className="w-full h-24 object-cover"
-          />
-        ) : (
-          <div className="w-full h-24  flex items-center justify-center text-grey text-xs">
-            No preview
-          </div>
-        )}
-        {/* Room for the expand button below. */}
-        <span aria-hidden className="mt-2 flex h-6 items-center justify-end">
-          <SelectedModelBadge selected={isSelected} />
-        </span>
-      </div>
-    </button>
-    {item.thumbnailUrl && (
+}) => {
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const previewUrl = previewFailed ? null : item.thumbnailUrl;
+  return (
+    // The card selects the image; the expand button (laid over the card's
+    // bottom-left corner, as buttons can't nest) opens a large preview.
+    <div className="relative h-full">
       <button
         type="button"
-        onPointerDown={() => onPrepareExpand(item)}
-        onFocus={() => onPrepareExpand(item)}
-        onClick={() => onExpand(item)}
-        aria-label={`Expand image ${item.title}`}
-        title="Expand image"
-        className="absolute bottom-2 left-2 flex items-start rounded bg-white p-1 hover:bg-off-white"
+        aria-pressed={isSelected}
+        onClick={() => onSelect(item)}
+        className={cn(
+          "w-full h-full text-left bg-frosted-blue min-h-[150px] rounded-lg p-2 border transition-colors flex flex-col gap-1.5",
+          isSelected ? "border-primary" : "border-transparent",
+        )}
       >
-        <ExpandIcon className="size-4 text-dark" />
+        <div className="w-full">
+          <p
+            className="flex w-full items-start gap-1.5 text-dark text-xs font-medium"
+            title={item.title}
+          >
+            {item.phase && (
+              <span className="shrink-0 rounded-full border border-gray-border bg-white px-1.5 text-[10px] font-normal uppercase text-grey">
+                {item.phase}
+              </span>
+            )}
+            <span className="line-clamp-3 break-words">
+              {/* The phase badge shows "[POST] " or "[PRE] ", so the name leaves it out. */}
+              {item.phase
+                ? item.title.replace(`[${item.phase.toUpperCase()}] `, "")
+                : item.title}
+            </span>
+          </p>
+          <p className="text-grey text-xs">{formatAcquiredAt(item)}</p>
+          <p className="text-grey text-xs truncate" title={item.provider}>
+            {[
+              formatGsd(item.gsd),
+              item.provider,
+              IMAGERY_COLLECTIONS[item.collection] ?? item.collection,
+            ]
+              .filter((name, index, names) => names.indexOf(name) === index)
+              .join(" · ")}
+          </p>
+          {item.catalogId && !item.title.includes(item.catalogId) && (
+            <p className="text-grey text-xs truncate" title="Catalog id">
+              {item.catalogId}
+            </p>
+          )}
+        </div>
+        <div className="relative w-full">
+          {previewUrl && isExpanded ? (
+            <div className="w-full h-24" />
+          ) : previewUrl ? (
+            // Shares its layoutId with the preview, so it grows into it.
+            <motion.img
+              layoutId={isPreviewSource ? previewLayoutId(item) : undefined}
+              transition={PREVIEW_TRANSITION}
+              src={previewUrl}
+              alt={item.title}
+              loading="lazy"
+              onError={() => setPreviewFailed(true)}
+              className="w-full h-24 object-cover bg-off-white"
+            />
+          ) : (
+            <div className="w-full h-24  flex items-center justify-center text-grey text-xs">
+              No preview
+            </div>
+          )}
+          {/* Room for the expand button below. */}
+          <span aria-hidden className="mt-2 flex h-6 items-center justify-end">
+            <SelectedModelBadge selected={isSelected} />
+          </span>
+        </div>
       </button>
-    )}
-  </div>
-);
+      {previewUrl && (
+        <button
+          type="button"
+          onPointerDown={() => onPrepareExpand(item)}
+          onFocus={() => onPrepareExpand(item)}
+          onClick={() => onExpand(item)}
+          aria-label={`Expand image ${item.title}`}
+          title="Expand image"
+          className="absolute bottom-2 left-2 flex items-start rounded bg-white p-1 hover:bg-off-white"
+        >
+          <ExpandIcon className="size-4 text-dark" />
+        </button>
+      )}
+    </div>
+  );
+};
 
 /**
  * The image of an imagery card, enlarged in the middle of the imagery
@@ -294,6 +309,7 @@ export const OAMImageryPanel = ({
   const [dateFilter, setDateFilter] = useState<DatePreset>("");
   const [resolutionFilter, setResolutionFilter] =
     useState<ResolutionPreset>("");
+  const [providerFilter, setProviderFilter] = useState("");
 
   useEffect(() => {
     setIsCollapsed(false);
@@ -305,12 +321,14 @@ export const OAMImageryPanel = ({
       (i) =>
         withinDate(i.acquiredAt, dateFilter) &&
         withinResolution(i.gsd, resolutionFilter) &&
+        (providerFilter === "" || i.collection === providerFilter) &&
         (query === "" ||
           i.title.toLowerCase().includes(query) ||
+          i.id.toLowerCase().includes(query) ||
           i.provider.toLowerCase().includes(query) ||
           (i.event ?? "").toLowerCase().includes(query)),
     );
-  }, [images, nameFilter, dateFilter, resolutionFilter]);
+  }, [images, nameFilter, dateFilter, resolutionFilter, providerFilter]);
   if (!cellSelected) return null;
 
   const resultsTitle = loading
@@ -405,7 +423,7 @@ export const OAMImageryPanel = ({
       >
         <div
           className={cn(
-            "px-3 pb-2 flex items-center gap-2 shrink-0",
+            "px-3 pb-2 flex flex-wrap items-center gap-2 shrink-0",
             !expanded && "md:flex-row flex-col",
             isPhone && "hidden",
           )}
@@ -422,12 +440,18 @@ export const OAMImageryPanel = ({
             options={IMAGERY_RESOLUTION_PRESETS}
             onChange={setResolutionFilter}
           />
+          <FilterSelect
+            label="Filter by provider"
+            value={providerFilter}
+            options={PROVIDER_OPTIONS}
+            onChange={setProviderFilter}
+          />
         </div>
 
         <div
           className={cn(
-            "flex-1 min-h-0 overflow-y-auto pb-16 scrollable",
-            isPhone ? "px-0" : "px-3",
+            "flex-1 min-h-0 overflow-y-auto scrollable",
+            isPhone ? "px-0 pb-24" : "px-3 pb-16",
           )}
         >
           {searchError && (

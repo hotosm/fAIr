@@ -41,6 +41,7 @@ OSM_FETCH_TIMEOUT = settings.osm_fetch_timeout
 AUTH_PROVIDER = settings.auth_provider.value
 
 FAIR_DEV_TOKEN = _secret(settings.fair_dev_token)
+FAIR_ADMIN_OSM_IDS = settings.fair_admin_osm_ids
 
 if settings.auth_provider is AuthProvider.HANKO:
     LOGIN_URL = str(settings.login_url).rstrip("/")
@@ -192,6 +193,7 @@ REST_FRAMEWORK = {
         "training_submit": settings.training_rate_limit,
         "prediction_submit": settings.prediction_rate_limit,
         "model_run": settings.model_run_rate_limit,
+        "files": settings.file_rate_limit,
         "validation_answers": settings.validation_answer_rate_limit,
         "validation_answers_network": settings.validation_answer_network_rate_limit,
         "validation_read_network": settings.validation_read_network_rate_limit,
@@ -276,6 +278,7 @@ LOGGING: dict[str, Any] = {
 TASKS = {
     "default": {
         "BACKEND": "django_tasks_db.backend.DatabaseBackend",
+        "QUEUES": ["default", "datasets"],
     },
 }
 
@@ -289,11 +292,12 @@ CACHES = {
 }
 
 USER_STATE_MAX_BYTES = settings.user_state_max_bytes
+USER_STATE_RETENTION_DAYS = settings.user_state_retention_days
 
 HEALTH_PROBE_TIMEOUT = settings.health_probe_timeout
 PREDICTION_SYNC_INTERVAL = settings.prediction_sync_interval
 DELETE_PREDICTION_INPUT_TILES = settings.delete_prediction_input_tiles
-MAP_REQUEST_MAX_AREA_SQKM = settings.map_request_max_area_sqkm
+MAP_REQUEST_MAX_TILES = settings.map_request_max_tiles
 TRAINING_SYNC_INTERVAL = settings.training_sync_interval
 STAC_CACHE_TTL = settings.stac_cache_ttl
 STAC_BULK_FETCH_WORKERS = settings.stac_bulk_fetch_workers
@@ -343,6 +347,7 @@ SPECTACULAR_SETTINGS = {
         "DatasetStatus": "shared.enums.DatasetStatus.choices",
         "LocalModelStatus": "shared.enums.LocalModelStatus.choices",
         "BaseModelStatus": "shared.enums.BaseModelStatus.choices",
+        "PublishLicense": "shared.imagery_license.PUBLISH_LICENSES",
     },
 }
 

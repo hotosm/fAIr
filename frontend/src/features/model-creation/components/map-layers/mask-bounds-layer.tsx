@@ -99,7 +99,7 @@ export const MaskBoundsLayers = ({
           "text-size": 14,
           "text-anchor": "center",
           "text-justify": "center",
-          "text-font": ["Open Sans Semibold"],
+          "text-font": ["Noto Sans Medium"],
         },
         paint: {
           "text-color": "#000000",

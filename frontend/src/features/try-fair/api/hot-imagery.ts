@@ -36,6 +36,8 @@ export type OAMImageryItem = {
   event?: string;
   /** Whether a disaster image was taken before or after the event (Vantor's `phase`). */
   phase?: ImageryPhase;
+  /** The provider's acquisition id (Maxar's and Vantor's `catalog_id`). */
+  catalogId?: string;
 };
 
 export type ImageryPhase = "pre" | "post";
@@ -66,6 +68,7 @@ export type StacImageryFeature = {
     "oam:producer_name"?: string;
     event?: string;
     phase?: string;
+    catalog_id?: string;
   };
 };
 
@@ -103,19 +106,24 @@ export const toImageryItem = (feature: StacImageryFeature): OAMImageryItem => {
       "Unknown",
     gsd: properties.gsd ?? null,
     acquiredAt:
-      properties.end_datetime ??
       properties.datetime ??
+      properties.start_datetime ??
+      properties.end_datetime ??
       properties.created ??
       null,
     license: properties.license ?? null,
     platform: properties["oam:platform_type"] ?? null,
-    thumbnailUrl: assets.thumbnail?.href ?? null,
+    // Maxar and NOAA items have no thumbnail asset.
+    thumbnailUrl:
+      assets.thumbnail?.href ??
+      getImageryPreviewUrl(feature.id, assetName, feature.collection),
     assetName,
     collection: feature.collection,
     ...(properties.event ? { event: properties.event } : {}),
     ...(properties.phase === "pre" || properties.phase === "post"
       ? { phase: properties.phase }
       : {}),
+    ...(properties.catalog_id ? { catalogId: properties.catalog_id } : {}),
   };
 };
 
@@ -150,6 +158,13 @@ export const getImageryTileUrl = (
   // Note: no `@1x` scale suffix — this titiler rejects it with a 422
   // (it parses `{y}@1x` as the y coordinate). Plain {z}/{x}/{y} is correct.
   `${HOT_IMAGERY_RASTER_API_URL}/collections/${collection}/items/${itemId}/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=${assetName}&tilesize=256&nodata=0`;
+
+export const getImageryPreviewUrl = (
+  itemId: string,
+  assetName: string,
+  collection: string,
+): string =>
+  `${HOT_IMAGERY_RASTER_API_URL}/collections/${encodeURIComponent(collection)}/items/${encodeURIComponent(itemId)}/preview.webp?assets=${encodeURIComponent(assetName)}&max_size=512&nodata=0`;
 
 // A TileJSON lists its tiles on this host, which has no CDN in front of it.
 const UNCACHED_RASTER_API_URL = "https://api.imagery.hotosm.org/raster/";
@@ -331,11 +346,16 @@ export const searchImageryByEvent = async (
   return data.features.map(toImageryItem);
 };
 
+/** Finds imagery whose title or id holds the query; a Maxar or Vantor item id holds its catalog id. */
 export const searchImageryByTitle = async (
   query: string,
-  limit = 5,
+  limit = 20,
   signal?: AbortSignal,
 ): Promise<OAMImageryItem[]> => {
+  const pattern = {
+    op: "casei",
+    args: [`%${query.replace(/[%_\\]/g, "\\$&")}%`],
+  };
   const { data } = await axios.post<StacSearchResponse>(
     `${HOT_IMAGERY_STAC_API_URL}/search`,
     {
@@ -343,11 +363,11 @@ export const searchImageryByTitle = async (
       limit,
       "filter-lang": "cql2-json",
       filter: {
-        op: "like",
-        args: [
-          { op: "casei", args: [{ property: "title" }] },
-          { op: "casei", args: [`%${query.replace(/[%_\\]/g, "\\$&")}%`] },
-        ],
+        op: "or",
+        args: ["title", "id"].map((property) => ({
+          op: "like",
+          args: [{ op: "casei", args: [{ property }] }, pattern],
+        })),
       },
     },
     { signal },

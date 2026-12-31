@@ -104,7 +104,7 @@ export const FeatureDropdown = ({
         </span>
       }
     >
-      <div className="max-h-72 overflow-y-auto rounded-lg bg-white p-1">
+      <div className="max-h-[19.25rem] overflow-y-auto rounded-lg bg-white p-1">
         {features.map((feature) => (
           <FeatureListItem
             key={feature.slug}

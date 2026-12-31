@@ -1,7 +1,8 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import OsmUser
@@ -244,3 +245,18 @@ def test_list_returns_the_most_recently_saved_state_first(user: OsmUser) -> None
     names = [row["state"]["name"] for row in client.get(URL).json()["results"]]
 
     assert names == ["first, edited", "second"]
+
+
+def test_saving_a_state_deletes_every_users_states_older_than_the_retention(
+    user: OsmUser, other_user: OsmUser, settings
+) -> None:
+    settings.USER_STATE_RETENTION_DAYS = 7
+    now = timezone.now()
+    expired = UserState.objects.create(user=other_user, state={"name": "expired"})
+    kept = UserState.objects.create(user=other_user, state={"name": "kept"})
+    UserState.objects.filter(pid=expired.pid).update(timestamp=now - timedelta(days=8))
+    UserState.objects.filter(pid=kept.pid).update(timestamp=now - timedelta(days=6))
+
+    _client_for(user).post(URL, {"state": {"name": "new"}}, format="json")
+
+    assert sorted(row.state["name"] for row in UserState.objects.all()) == ["kept", "new"]

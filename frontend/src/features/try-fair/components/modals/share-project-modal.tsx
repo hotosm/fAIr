@@ -11,11 +11,14 @@ import { matchPath, useLocation } from "react-router-dom";
 interface ShareProjectModalProps {
   isOpened?: boolean;
   closeDialog?: () => void;
+  /** Replaces the note about who can open the link. */
+  note?: string;
 }
 
 export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({
   isOpened: externalIsOpened,
   closeDialog: externalCloseDialog,
+  note = "Anyone with this link can open the same mapping setup: model, imagery, area, resolution and parameters.",
 }) => {
   const storeIsOpened = useStartMappingStore((state) => state.showShareModal);
   const storeSetIsOpened = useStartMappingStore(
@@ -55,7 +58,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({
     >
       <div className="flex flex-col p-1 sm:p-2 gap-5">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-border">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <LinkIcon className="size-4 text-dark" />
             <h3 className="text-xs font-semibold text-dark">Share</h3>
@@ -103,10 +106,7 @@ export const ShareProjectModal: React.FC<ShareProjectModalProps> = ({
         {/* Info note */}
         <div className="flex items-start gap-2 text-grey">
           <InfoIcon className="size-3.5 shrink-0 mt-0.5" />
-          <p className="text-xs leading-relaxed">
-            Anyone with this link can open the same mapping setup: model,
-            imagery, area, resolution and parameters.
-          </p>
+          <p className="text-xs leading-relaxed">{note}</p>
         </div>
       </div>
     </Dialog>

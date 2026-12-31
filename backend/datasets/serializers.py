@@ -1,9 +1,17 @@
+from typing import Any
+
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
+from django.core.validators import URLValidator
 from django.utils.http import MAX_URL_LENGTH
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
-from fair.bundle import DEFAULT_IMAGERY_QUALITY, IMAGERY_QUALITIES
+from fair.bundle import (
+    DEFAULT_IMAGERY_FORMAT,
+    DEFAULT_IMAGERY_QUALITY,
+    IMAGERY_FORMATS,
+    IMAGERY_QUALITIES,
+)
 from fair.datasets import DEFAULT_CLASS_PROPERTY
 from fair.osm import ENGINES, check_tags
 from rest_framework import serializers
@@ -47,6 +55,17 @@ def _validate_tms_url(value: str) -> str:
             f"TMS URL must contain placeholders: {', '.join(missing)}"
         )
     return validate_public_url(value, ("http", "https"))
+
+
+class ProviderSerializer(serializers.Serializer):
+    """STAC provider. fAIr hosts the dataset, so the `host` role is refused."""
+
+    name = serializers.CharField(max_length=200)
+    roles = serializers.ListField(
+        child=serializers.ChoiceField(choices=["producer", "licensor", "processor"]), min_length=1
+    )
+    url = serializers.URLField(required=False, validators=[URLValidator(schemes=["http", "https"])])
+    description = serializers.CharField(required=False, max_length=500)
 
 
 class DatasetCreateSerializer(serializers.Serializer):
@@ -127,6 +146,17 @@ class DatasetCreateSerializer(serializers.Serializer):
             "SPDX id of the license of labels_file or labels_url, e.g. CC-BY-4.0 (the default)."
         ),
     )
+    providers = JSONFormListField(
+        child=ProviderSerializer(),
+        required=False,
+        min_length=1,
+        max_length=10,
+        help_text=(
+            "Who made the dataset, as up to 10 STAC providers; at least one needs the producer "
+            "role. The caller's account is added as processor unless a provider already has its "
+            "username. Without providers, the caller's account is the producer."
+        ),
+    )
     class_property = serializers.CharField(
         required=False,
         max_length=200,
@@ -140,8 +170,17 @@ class DatasetCreateSerializer(serializers.Serializer):
         choices=list(IMAGERY_QUALITIES),
         default=DEFAULT_IMAGERY_QUALITY,
         help_text=(
-            f"WebP quality of the dataset's imagery PMTiles (default {DEFAULT_IMAGERY_QUALITY}); "
+            f"WebP quality of the dataset's imagery files (default {DEFAULT_IMAGERY_QUALITY}); "
             "lossless keeps every pixel, high and medium are smaller."
+        ),
+    )
+    imagery_format = serializers.ChoiceField(
+        choices=list(IMAGERY_FORMATS),
+        default=DEFAULT_IMAGERY_FORMAT,
+        help_text=(
+            f"Format of the dataset's imagery (default {DEFAULT_IMAGERY_FORMAT}). cog adds one "
+            "Cloud Optimized GeoTIFF of each input to the PMTiles, for QGIS and Python; the build "
+            "fails when the AOIs are too far apart for one file."
         ),
     )
     tile_size = serializers.IntegerField(
@@ -170,16 +209,24 @@ class DatasetCreateSerializer(serializers.Serializer):
         help_text=(
             "Tiles without labels picked at random from the rest of the AOIs, as a percent of the "
             "number of tiles with labels and their neighbour_rings tiles, rounded up "
-            f"(default {DEFAULT_NEGATIVE_SAMPLE_PERCENT}); 100 downloads every AOI tile."
+            f"(default {DEFAULT_NEGATIVE_SAMPLE_PERCENT}); 100 downloads all of them."
+        ),
+    )
+    drop_edge_tiles = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "Leave out tiles that cross the edge of the AOIs. Use it when labels were mapped "
+            "only inside the AOIs."
         ),
     )
     keywords = JSONFormListField(child=serializers.CharField(max_length=80), min_length=1)
     label_type = serializers.ChoiceField(choices=["vector", "raster"], default="vector")
-    geometry_type = serializers.ChoiceField(
-        choices=["point", "line", "polygon"],
+    geometry_types = JSONFormListField(
+        child=serializers.ChoiceField(choices=["point", "line", "polygon"]),
+        min_length=1,
         help_text=(
-            "Geometry type of the labels. A dataset is "
-            "single-geometry-type; mixing requires separate datasets."
+            "Geometry types the labels may have, one or more. OSM labels are fetched for these "
+            "types; the build fails when a label in labels_file or labels_url has another type."
         ),
     )
 
@@ -208,6 +255,11 @@ class DatasetCreateSerializer(serializers.Serializer):
             if name in {"geometry", "bbox"}:
                 raise serializers.ValidationError(f"{name!r} is a column of labels.parquet itself")
         return ",".join(names)
+
+    def validate_providers(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not any("producer" in provider["roles"] for provider in value):
+            raise serializers.ValidationError("Give at least one provider the producer role.")
+        return value
 
     def validate_labels_url(self, value: str) -> str:
         return validate_public_url(value, ("https",))
@@ -264,6 +316,9 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
     stac_url = serializers.SerializerMethodField()
     star_count = serializers.IntegerField(read_only=True, default=0)
     is_starred = serializers.BooleanField(read_only=True, default=False)
+    models_count = serializers.IntegerField(
+        read_only=True, default=0, help_text="Public local models trained on this dataset."
+    )
     stac = serializers.SerializerMethodField()
     assets = serializers.SerializerMethodField()
     source_imagery = serializers.SerializerMethodField(help_text="Imagery of the primary input.")
@@ -284,6 +339,8 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "user",
             "star_count",
             "is_starred",
+            "is_pinned",
+            "models_count",
             "stac",
             "assets",
             "created_at",
@@ -300,6 +357,8 @@ class DatasetSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "user",
             "star_count",
             "is_starred",
+            "is_pinned",
+            "models_count",
             "stac",
             "assets",
             "created_at",

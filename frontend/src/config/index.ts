@@ -78,6 +78,14 @@ export const STAC_CATALOG_API_URL: string = parseStringEnv(
 );
 
 /**
+ * The STAC Browser for that catalog. Empty hides the "STAC Browser" link.
+ */
+export const STAC_BROWSER_URL: string = parseStringEnv(
+  ENVS.FAIR_STAC_BROWSER_URL,
+  "",
+);
+
+/**
  * The Base URL for OAM's Titiler.
  */
 export const OAM_TITILER_ENDPOINT: string = parseStringEnv(
@@ -155,6 +163,12 @@ export const HOT_FAIR_LOGIN_SUCCESSFUL_SESSION_KEY: string =
   "__hot_fair_login_successful";
 
 /**
+ * The key used to send a first-time Hanko user to onboarding at most once per tab.
+ */
+export const HOT_FAIR_ONBOARDING_REDIRECT_SESSION_KEY: string =
+  "__hot_fair_onboarding_redirect";
+
+/**
  * The key used to store the model form data in session storage to preserve the state incase the user
  * visits ID Editor or JOSM to map a training area.
  * Local storage is used to withstand reloads and network issues.
@@ -219,18 +233,13 @@ export const MIN_TRAINING_AREA_SIZE: number = parseIntEnv(
 );
 
 /**
- * The maximum allowed area (in square kilometers) for a "Map Large Area"
- * request. There is no minimum limit. Controlled by
- * VITE_MAP_LARGE_AREA_MAX_SIZE_SQKM; defaults to 5000 km².
+ * The most tiles a "Map Large Area" request may cover at its zoom. Keep it equal
+ * to the backend's MAP_REQUEST_MAX_TILES. Controlled by VITE_MAP_LARGE_AREA_MAX_TILES.
  */
-export const MAP_LARGE_AREA_MAX_SIZE_SQKM: number = parseIntEnv(
-  ENVS.MAP_LARGE_AREA_MAX_SIZE_SQKM,
-  5000,
+export const MAP_LARGE_AREA_MAX_TILES: number = parseIntEnv(
+  ENVS.MAP_LARGE_AREA_MAX_TILES,
+  50_000,
 );
-
-/** The same Map Large Area limit expressed in square meters (turf area unit). */
-export const MAP_LARGE_AREA_MAX_SIZE_SQM: number =
-  MAP_LARGE_AREA_MAX_SIZE_SQKM * 1_000_000;
 
 /**
  * The maximum file size (in bytes) allowed for training area upload.
@@ -270,9 +279,8 @@ export const MAX_ACCEPTABLE_POLYGON_IN_TRAINING_AREA_GEOJSON_FILE: number =
 
 /**
  * The maximum zoom level for the map.
- * Model predictions require a max zoom of 22.
  */
-export const MAX_ZOOM_LEVEL: number = parseIntEnv(ENVS.MAX_ZOOM_LEVEL, 22);
+export const MAX_ZOOM_LEVEL: number = parseIntEnv(ENVS.MAX_ZOOM_LEVEL, 24);
 
 /**
  * The minimum zoom level for the map before the prediction components can be activated.
@@ -300,42 +308,14 @@ export const MIN_ZOOM_LEVEL_FOR_TRAINING_AREA_LABELS: number = parseIntEnv(
   18,
 );
 
-/**
- * OSM Basemap style.
- */
+/** HOT's Humanitarian style (https://github.com/hotosm/humanitarian-map-style), the basemap of fAIr's maps. */
+export const HOT_BASEMAP_STYLE = "https://map-style.hotosm.org/style.json";
+
+// The source id HOT's style gives its OpenStreetMap vector tiles.
+export const HOT_BASEMAP_SOURCE_ID = "osm";
+
 export const MAP_STYLES: Record<string, string | StyleSpecification> = {
-  OSM: {
-    version: 8,
-    // "glyphs": "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
-    //https://fonts.openmaptiles.org/{fontstack}/{range}.pbf
-    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
-    sources: {
-      "raster-tiles": {
-        type: "raster",
-        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-        tileSize: 256,
-        attribution:
-          '© <a href="https://www.openstreetmap.org/copyright/">OpenStreetMap</a> contributors',
-      },
-    },
-    layers: [
-      // A neutral background under the raster tiles so the canvas isn't white
-      // before OSM tiles load (and during imagery layer swaps) — removes the
-      // white flash on refresh.
-      {
-        id: "background",
-        type: "background",
-        paint: { "background-color": "#e8e8e8" },
-      },
-      {
-        id: "simple-tiles",
-        type: "raster",
-        source: "raster-tiles",
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
-  },
+  OSM: HOT_BASEMAP_STYLE,
 };
 
 // ==============================================================================================================================

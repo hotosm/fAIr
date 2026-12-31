@@ -11,6 +11,7 @@ spec:
         autoscaling.knative.dev/min-scale: "0"
         autoscaling.knative.dev/max-scale: "5"
         autoscaling.knative.dev/scale-down-delay: "60s"
+        autoscaling.knative.dev/scale-to-zero-pod-retention-period: "10m"
     spec:
       containerConcurrency: 1
       containers:

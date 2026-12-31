@@ -219,7 +219,7 @@ export const CustomImageryForm = ({
   return (
     <div className="imagery-custom">
       <div className="imagery-custom__form">
-        <div className="p-4 lg:p-6 border-b border-gray-border shrink-0">
+        <div className="p-4 pb-0 lg:p-6 lg:pb-0 shrink-0">
           <h3 className="text-dark font-semibold">Add your own imagery</h3>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6">

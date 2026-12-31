@@ -213,6 +213,66 @@ describe("GeoJSONInputPanel", () => {
     expect(screen.getByTestId("preview")).toHaveTextContent("Preview");
   });
 
+  it("shortens a tag with many values to its first value and a count, keeping the rest on hover", () => {
+    renderPanel({
+      source: "raw-data",
+      tags: {
+        highway: ["motorway", "trunk", "primary", "secondary"],
+        building: ["yes", "house"],
+      },
+    });
+    expect(screen.getByText("highway=motorway +3")).toHaveAttribute(
+      "title",
+      "Edit highway=motorway|trunk|primary|secondary",
+    );
+    expect(screen.getByText("building=yes|house")).toBeInTheDocument();
+  });
+
+  it("keeps the fetched counts when a tag is opened for editing and left unchanged", async () => {
+    (fetchOSMFeatures as ReturnType<typeof vi.fn>).mockResolvedValue(
+      collection(square({ tags: { building: "yes" } })),
+    );
+    renderPanel({ source: "raw-data" });
+    fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
+    await screen.findByText("1 found");
+
+    fireEvent.click(screen.getByText("building=*"));
+    fireEvent.blur(screen.getByLabelText("Add a tag"));
+
+    expect(screen.getByText("1 found")).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a tag")).toHaveValue("");
+  });
+
+  it("replaces the edited tag when its key is changed", () => {
+    renderPanel({ source: "raw-data" });
+    fireEvent.click(screen.getByText("destroyed:building=*"));
+    const tagInput = screen.getByLabelText("Add a tag");
+    fireEvent.change(tagInput, { target: { value: "ruins:building=*" } });
+    fireEvent.keyDown(tagInput, { key: "Enter" });
+    expect(screen.getByText("ruins:building=*")).toBeInTheDocument();
+    expect(screen.queryByText("destroyed:building=*")).toBeNull();
+    expect(screen.getByText("building=*")).toBeInTheDocument();
+  });
+
+  it("does not take focus from the tag input when a tag is pressed", () => {
+    renderPanel({ source: "raw-data" });
+    expect(fireEvent.mouseDown(screen.getByText("building=*"))).toBe(false);
+  });
+
+  it("loads a tag into the input to edit it, replacing it on save", () => {
+    renderPanel({
+      source: "raw-data",
+      tags: { highway: ["motorway", "trunk", "primary", "secondary"] },
+    });
+    fireEvent.click(screen.getByText("highway=motorway +3"));
+    const tagInput = screen.getByLabelText("Add a tag");
+    expect(tagInput).toHaveValue("highway=motorway|trunk|primary|secondary");
+    fireEvent.change(tagInput, { target: { value: "highway=motorway|trunk" } });
+    fireEvent.blur(tagInput);
+    expect(screen.getByText("highway=motorway|trunk")).toBeInTheDocument();
+    expect(screen.queryByText("highway=motorway +3")).toBeNull();
+  });
+
   it("applies Postpass with the model's own tags", () => {
     const { onApply } = renderPanel({ source: "raw-data" });
     fireEvent.change(screen.getByLabelText("Fetch from"), {

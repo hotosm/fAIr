@@ -38,7 +38,7 @@ docker compose up --build
 
 The app and API are at http://localhost:8000, with Swagger UI at http://localhost:8000/api/docs/. The local stack signs in with `AUTH_PROVIDER=dev`: authorize API calls with `Bearer dev-token`.
 
-The stack also runs the STAC catalog on port 8082, MinIO on 9000 and 9001, MLflow on 5000, ZenML on 8080, and Postgres on 5434. A fresh stack starts without base models; [Register a base model](https://hotosm.github.io/fAIr/guides/register-a-base-model/) describes how to add one. [Run locally](docs/guides/run-locally.md) covers the services in detail, and [Developer setup](docs/guides/developer-setup.md) covers running the backend on the host.
+The stack also runs the STAC catalog on port 8082, STAC Browser on 8083, MinIO on 9000 and 9001, MLflow on 5000, ZenML on 8080, and Postgres on 5434. A fresh stack starts without base models; [Register a base model](https://hotosm.github.io/fAIr/guides/register-a-base-model/) describes how to add one. [Run locally](docs/guides/run-locally.md) covers the services in detail, and [Developer setup](docs/guides/developer-setup.md) covers running the backend on the host.
 
 ## Repository layout
 

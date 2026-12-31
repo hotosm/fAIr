@@ -103,6 +103,24 @@ export const ImageryLocationDialog = ({
       ? draft.imagery
       : (activeTab?.imagery ?? null)
     : appliedImagery;
+  const mainTab = inputTabs?.find((tab) => !tab.geoJSON);
+  const mainPick = mainTab && drafts[mainTab.name];
+  const pickedImagery =
+    mainPick &&
+    "imagery" in mainPick &&
+    mainPick.imagery.tileUrl !== mainTab.imagery?.tileUrl
+      ? mainPick.imagery
+      : null;
+  // The area moves with a new main image once it is applied, unless the image already covers it.
+  const pickedBounds = pickedImagery?.bounds;
+  const areaPending = Boolean(
+    pickedBounds &&
+    area &&
+    (area[0] < pickedBounds[0] ||
+      area[1] < pickedBounds[1] ||
+      area[2] > pickedBounds[2] ||
+      area[3] > pickedBounds[3]),
+  );
   const tabIndex = inputTabs?.findIndex((tab) => tab.name === inputName) ?? 0;
   const isLastTab = !inputTabs || tabIndex === inputTabs.length - 1;
   const advance = (choice?: InputDraft) => {
@@ -116,7 +134,6 @@ export const ImageryLocationDialog = ({
     if (!inputTabs && choice && "imagery" in choice)
       onApply(choice.imagery, inputName);
     // A new main image clears the other imagery inputs, so those left as they were are applied again after it.
-    const mainTab = inputTabs?.find((tab) => !tab.geoJSON);
     const mainDraft = mainTab && kept[mainTab.name];
     const mainChanged = Boolean(
       mainDraft &&
@@ -320,7 +337,7 @@ export const ImageryLocationDialog = ({
     });
   };
   const { onDropdownHide, dropdownRef } = useDropdownMenu();
-  const eventOptions = [{ title: "All imagery", url: "" }, ...events];
+  const eventOptions = [{ title: "All events", url: "" }, ...events];
   const eventSelect = isEventFilterEnabled && (
     <DropDown
       ref={dropdownRef}
@@ -331,11 +348,11 @@ export const ImageryLocationDialog = ({
         <button
           type="button"
           aria-haspopup="menu"
-          aria-label={`Event: ${event?.title ?? "All imagery"}`}
+          aria-label={`Event: ${event?.title ?? "All events"}`}
           className="flex h-10 w-full items-center justify-between gap-2 rounded-[55px] bg-white px-4 shadow-md transition-colors hover:bg-light-gray"
         >
           <span className="truncate text-sm text-dark">
-            {event?.title ?? "All imagery"}
+            {event?.title ?? "All events"}
           </span>
           <ChevronDownIcon className="h-2 w-4 shrink-0 text-dark" />
         </button>
@@ -422,9 +439,10 @@ export const ImageryLocationDialog = ({
       submitLabel={submitContent}
       disabled={!tabsReady}
       actionsTarget={actionsTarget}
-      bbox={area}
-      area={previewArea}
-      imageryUrl={previewImageryUrl}
+      bbox={areaPending ? (pickedBounds ?? null) : area}
+      area={areaPending ? undefined : previewArea}
+      areaPending={areaPending}
+      imageryUrl={pickedImagery?.tileUrl ?? previewImageryUrl}
     />
   );
   const openTab = (name: string) => {
@@ -614,7 +632,16 @@ export const ImageryLocationDialog = ({
               </div>
               {/* Sticky, so it stays in view while the dialog scrolls; the negative margin cancels its height and the gap. */}
               {floatingActions(
-                "sticky bottom-0 -mt-20 h-16 shrink-0 items-end p-3 pb-9",
+                cn(
+                  "sticky bottom-0 -mt-20 h-16 shrink-0 items-end p-3 pb-9",
+                  // Clears MapLibre's attribution, which wraps to two lines on a phone-width map.
+                  isOAM &&
+                    !geoJSONTab &&
+                    !listOpen &&
+                    !showRecent &&
+                    "max-md:-mt-28 max-md:h-24 max-md:pb-16",
+                  isOAM && listOpen && !showRecent && "max-md:pr-0",
+                ),
               )}
             </div>
           </div>

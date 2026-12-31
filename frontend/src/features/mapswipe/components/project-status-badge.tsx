@@ -45,6 +45,7 @@ export const MapSwipeProjectStatusBadge = ({
       }
     >
       <Badge
+        focusable
         variant={statusToVariant(status as MapSwipeProcessingStatus)}
         className={`${isRefetching ? "cursor-wait" : "cursor-default"}`}
       >

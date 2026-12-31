@@ -1,7 +1,18 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import bbox from "@turf/bbox";
 import type { ExpressionSpecification } from "maplibre-gl";
+import { FitToBounds } from "@/components/map/controls";
+import { ExternalLinkIcon } from "@/components/ui/icons";
+import { APPLICATION_ROUTES } from "@/constants";
+import { ZoomButton } from "@/components/map/controls/zoom-control";
+import { MapZoomInIcon, MapZoomOutIcon } from "@/components/ui/icons/map-zoom";
+import { FullScreenButton } from "@/features/dataset-catalog/components/full-screen-button";
+import { Legend } from "@/features/start-mapping/components";
+import {
+  clusterLayers,
+  zoomToCluster,
+} from "@/features/dataset-catalog/utils/clusters";
 import { useModalMap } from "@/features/try-fair/hooks/use-modal-map";
 import { API_ENDPOINTS, apiClient } from "@/services";
 import type { BBOX } from "@/types";
@@ -137,8 +148,6 @@ export const hasTrainingArea = (item: BaseModelStacItem) => {
   return !!bounds && (bounds[2] - bounds[0] < 180 || !!item.assets?.splits);
 };
 
-const MARKER_RADIUS = { train: 8, validate: 5, test: 2 } as const;
-
 /** One point per split area at its bounding-box centre, flagged 1 for its split, so clusters can keep the splits they hold. */
 export const splitMarkers = (
   areas: GeoJSON.FeatureCollection,
@@ -152,7 +161,7 @@ export const splitMarkers = (
       return {
         type: "Feature",
         properties: Object.fromEntries(
-          Object.keys(MARKER_RADIUS).map((key) => [key, key === split ? 1 : 0]),
+          Object.keys(SPLIT_COLORS).map((key) => [key, key === split ? 1 : 0]),
         ),
         geometry: {
           type: "Point",
@@ -196,6 +205,7 @@ export const TrainingAreaMap = ({
   onGoToArea?: (area: EvaluationArea) => void;
 }) => {
   const { mapContainerRef, map } = useModalMap();
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const splitsHref = item.assets.splits?.href;
   const { data: splitAreas, isError: splitAreasFailed } = useQuery({
     queryKey: ["model-split-areas", splitsHref],
@@ -205,20 +215,68 @@ export const TrainingAreaMap = ({
     retry: false,
   });
   const heldOut = heldOutArea(splitAreas);
+  const { data: datasetRowId, isLoading: datasetRowLoading } = useDatasetRowId(
+    datasetLink(item),
+    true,
+  );
+  const hasSplitAreas = !!splitAreas?.features.some(
+    (feature) => feature.geometry,
+  );
+  const areaBounds = useMemo(
+    () =>
+      hasSplitAreas && splitAreas ? bbox(splitAreas) : trainingAreaBounds(item),
+    [hasSplitAreas, splitAreas, item],
+  );
+  const fitToArea = useCallback(() => {
+    if (!map || !areaBounds) return;
+    const [west, south, east, north] = areaBounds;
+    map.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding: 24, duration: 0 },
+    );
+  }, [map, areaBounds]);
   const datasetHref = datasetLink(item)?.href;
   const { data: imageryUrl } = useQuery({
     queryKey: ["model-dataset-imagery", datasetHref],
     queryFn: ({ signal }) => fetchSourceImagery(datasetHref!, signal),
-    enabled: !!onGoToArea && !!heldOut && !!datasetHref,
+    enabled:
+      !!onGoToArea &&
+      !!heldOut &&
+      !!datasetHref &&
+      !datasetRowLoading &&
+      datasetRowId == null,
     staleTime: Infinity,
     retry: false,
   });
 
   useEffect(() => {
+    if (!map) return;
+    map.dragRotate.disable();
+    const update = () => {
+      const fullScreen = !!document.fullscreenElement?.contains(
+        map.getContainer(),
+      );
+      setIsFullScreen(fullScreen);
+      if (fullScreen) {
+        map.scrollZoom.enable();
+        map.cooperativeGestures.disable();
+      } else {
+        map.scrollZoom.disable();
+        map.cooperativeGestures.enable();
+      }
+    };
+    update();
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, [map]);
+
+  useEffect(() => {
     const bounds = trainingAreaBounds(item);
     if (!map || !item.geometry || !bounds) return;
     if (splitsHref && !splitAreas && !splitAreasFailed) return;
-    const [west, south, east, north] = bounds;
     if (!map.getSource(AREA_SOURCE_ID)) {
       const splitColor: ExpressionSpecification = [
         "match",
@@ -234,6 +292,8 @@ export const TrainingAreaMap = ({
       const color = splitAreas ? splitColor : AREA_COLOR;
       map.addSource(AREA_SOURCE_ID, {
         type: "geojson",
+        // Keeps sub-pixel split chips from being simplified away when the whole split extent is framed.
+        tolerance: 0,
         data: splitAreas ?? {
           type: "Feature",
           geometry: item.geometry,
@@ -253,6 +313,10 @@ export const TrainingAreaMap = ({
         paint: { "line-color": color, "line-width": 2 },
       });
       if (splitAreas) {
+        const count = (split: string): ExpressionSpecification => [
+          "get",
+          split,
+        ];
         map.addSource(MARKER_SOURCE_ID, {
           type: "geojson",
           data: splitMarkers(splitAreas),
@@ -260,40 +324,34 @@ export const TrainingAreaMap = ({
           clusterRadius: 20,
           clusterMaxZoom: MARKER_MAX_ZOOM - 1,
           clusterProperties: Object.fromEntries(
-            Object.keys(MARKER_RADIUS).map((split) => [
+            Object.keys(SPLIT_COLORS).map((split) => [
               split,
-              ["max", ["get", split]],
+              ["+", count(split)],
             ]),
           ),
         });
-        (Object.keys(MARKER_RADIUS) as (keyof typeof MARKER_RADIUS)[]).forEach(
-          (split) =>
-            map.addLayer({
-              id: `${MARKER_SOURCE_ID}-${split}`,
-              type: "circle",
-              source: MARKER_SOURCE_ID,
-              maxzoom: MARKER_MAX_ZOOM,
-              filter: [">", ["get", split], 0],
-              paint: {
-                "circle-color": SPLIT_COLORS[split],
-                "circle-opacity": 0.25,
-                "circle-radius": MARKER_RADIUS[split],
-                "circle-stroke-color": SPLIT_COLORS[split],
-                "circle-stroke-width": 1.5,
-              },
-            }),
+        clusterLayers(MARKER_SOURCE_ID, MARKER_SOURCE_ID, [
+          "case",
+          [
+            "all",
+            [">=", count("train"), count("validate")],
+            [">=", count("train"), count("test")],
+          ],
+          SPLIT_COLORS.train,
+          [">=", count("validate"), count("test")],
+          SPLIT_COLORS.validate,
+          SPLIT_COLORS.test,
+        ]).forEach((layer) =>
+          map.addLayer({ ...layer, maxzoom: MARKER_MAX_ZOOM }),
         );
+        map.on("click", MARKER_SOURCE_ID, ({ features }) => {
+          if (features) void zoomToCluster(map, features[0]);
+        });
       }
     }
     map.resize();
-    map.fitBounds(
-      [
-        [west, south],
-        [east, north],
-      ],
-      { padding: 24, duration: 0 },
-    );
-  }, [map, item, splitsHref, splitAreas, splitAreasFailed]);
+    fitToArea();
+  }, [map, item, splitsHref, splitAreas, splitAreasFailed, fitToArea]);
 
   const bounds = trainingAreaBounds(item);
   if (splitAreasFailed && bounds && bounds[2] - bounds[0] >= 180) return null;
@@ -304,27 +362,87 @@ export const TrainingAreaMap = ({
         <h4 className="text-xs text-grey">
           {splitsHref && !splitAreasFailed ? "Data splits" : "Dataset extent"}
         </h4>
-        {onGoToArea && heldOut?.feature && imageryUrl && (
-          <button
-            type="button"
-            onClick={() =>
-              onGoToArea({
-                bounds: bbox(heldOut.feature!) as BBOX,
-                imageryUrl,
-              })
-            }
-            className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-grey [@media(hover:hover)]:hover:text-dark [@media(hover:hover)]:hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        {datasetRowId != null ? (
+          <a
+            href={`${APPLICATION_ROUTES.DATASETS}/${datasetRowId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded text-xs font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            Open in Map
-          </button>
+            View dataset
+            <ExternalLinkIcon aria-hidden className="size-3" />
+          </a>
+        ) : (
+          !datasetRowLoading &&
+          onGoToArea &&
+          heldOut?.feature &&
+          imageryUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                onGoToArea({
+                  bounds: bbox(heldOut.feature!) as BBOX,
+                  imageryUrl,
+                })
+              }
+              className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-grey [@media(hover:hover)]:hover:text-dark [@media(hover:hover)]:hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Open in Map
+            </button>
+          )
         )}
       </div>
-      <figure className="flex flex-col gap-1">
-        <div className="pointer-events-none h-48 w-full overflow-hidden rounded-lg border border-gray-border">
+      <figure className="flex flex-col gap-1 [&:fullscreen]:bg-white [&:fullscreen]:p-4">
+        <div className="relative h-48 w-full overflow-hidden rounded-lg border border-gray-border [:fullscreen>&]:h-auto [:fullscreen>&]:flex-1">
           <div ref={mapContainerRef} className="h-full w-full" />
+          {isFullScreen && splitAreas && (
+            <div className="absolute bottom-2 right-2 z-10">
+              <Legend
+                position="static"
+                title="Legend"
+                items={presentSplits(splitAreas).map((split) => ({
+                  label: `${SPLIT_LABELS[split]}${splitCounts(item)[split] != null ? ` (${splitCounts(item)[split]})` : ""}`,
+                  fillColor: SPLIT_COLORS[split],
+                  fillOpacity: 0.25,
+                }))}
+                compact
+              />
+            </div>
+          )}
+          {map && (
+            <div className="absolute right-2 top-2 flex flex-col rounded-[4px] border border-gray-border bg-white shadow-sm md:border-0">
+              <ZoomButton
+                label="Zoom In"
+                onClick={() => map.zoomIn()}
+                disabled={false}
+                icon={<MapZoomInIcon className="size-4" />}
+                buttonClassName="size-8 p-1.5 flex items-center justify-center rounded-t-[4px] border-b border-gray-border"
+              />
+              <ZoomButton
+                label="Zoom Out"
+                onClick={() => map.zoomOut()}
+                disabled={false}
+                icon={<MapZoomOutIcon className="size-4" />}
+                buttonClassName="size-8 p-1.5 flex items-center justify-center border-b border-gray-border"
+              />
+              <FitToBounds
+                map={map}
+                bounds={null}
+                onClick={fitToArea}
+                tooltipContent={
+                  hasSplitAreas
+                    ? "Show the data splits"
+                    : "Show the dataset extent"
+                }
+                rounded={false}
+                buttonClassName={`size-8 p-1.5 bg-white border-0 flex items-center justify-center text-dark ${document.fullscreenEnabled ? "border-b border-gray-border" : "rounded-b-[4px]"}`}
+              />
+              <FullScreenButton />
+            </div>
+          )}
         </div>
         <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-grey">
-          {splitAreas ? (
+          {splitAreas && !isFullScreen ? (
             <ul className="flex gap-3" aria-label="Data splits">
               {presentSplits(splitAreas).map((split) => (
                 <li key={split} className="flex items-center gap-1">
@@ -352,7 +470,15 @@ export const TrainingAreaMap = ({
             >
               OpenStreetMap
             </a>{" "}
-            contributors
+            contributors, style{" "}
+            <a
+              href="https://www.hotosm.org"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              HOT
+            </a>
           </span>
           {splitAreas && (
             <p className="basis-full">
@@ -507,6 +633,29 @@ export const datasetLink = (item: BaseModelStacItem) =>
       rel === "derived_from" && href.includes("/collections/datasets/"),
   );
 
+const useDatasetRowId = (
+  link: ReturnType<typeof datasetLink>,
+  enabled: boolean,
+) => {
+  const stacId = link?.href.split("/").pop();
+  return useQuery({
+    queryKey: ["model-dataset-row", stacId],
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<{
+        results: { id: number; stac_id: string }[];
+      }>(API_ENDPOINTS.GET_TRAINING_DATASETS_V2, {
+        params: { search: stacId },
+        signal,
+      });
+      return (
+        data.results.find((dataset) => dataset.stac_id === stacId)?.id ?? null
+      );
+    },
+    enabled: enabled && !!stacId,
+    retry: false,
+  });
+};
+
 export const TrainingDataset = ({
   link,
   datasetId,
@@ -516,30 +665,16 @@ export const TrainingDataset = ({
   datasetId?: string;
   load: boolean;
 }) => {
-  const stacId = link.href.split("/").pop();
-  const access = useQuery({
-    queryKey: ["model-dataset-access", stacId],
-    queryFn: async ({ signal }) => {
-      const { data } = await apiClient.get<{
-        results: { stac_id: string }[];
-      }>(API_ENDPOINTS.GET_TRAINING_DATASETS_V2, {
-        params: { search: stacId },
-        signal,
-      });
-      return data.results.some((dataset) => dataset.stac_id === stacId);
-    },
-    enabled: load && !!stacId,
-    retry: false,
-  });
+  const access = useDatasetRowId(link, load);
   const { data: assets, isError } = useQuery({
     queryKey: ["model-dataset-assets", link.href],
     queryFn: ({ signal }) => fetchStacAssets(link.href, signal),
-    enabled: load && access.data === true,
+    enabled: load && access.data != null,
     staleTime: Infinity,
     retry: false,
   });
   const name = datasetId ?? link.title ?? link.href;
-  const download = access.data ? assets?.download?.href : undefined;
+  const download = access.data != null ? assets?.download?.href : undefined;
   return (
     <div className="col-span-2 min-w-0">
       <dt className="text-xs text-grey">Dataset</dt>
@@ -557,7 +692,7 @@ export const TrainingDataset = ({
         )}
         {(isError ||
           access.isError ||
-          (access.data && assets && !assets.download)) && (
+          (access.data != null && assets && !assets.download)) && (
           <span className="block text-xs text-grey">Download unavailable</span>
         )}
       </dd>

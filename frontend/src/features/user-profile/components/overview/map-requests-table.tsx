@@ -57,7 +57,7 @@ const columnDefinitions = ({
   },
   {
     id: "model_used",
-    header: "Model Used",
+    header: "Model used",
     accessorFn: (row) => getModelUsed(row),
     cell: (ctx) => {
       const value = ctx.getValue() as string;
@@ -73,7 +73,7 @@ const columnDefinitions = ({
   {
     id: "date_submitted",
     header: ({ column }) => (
-      <SortableHeader title="Date Submitted" column={column} />
+      <SortableHeader title="Date submitted" column={column} />
     ),
     accessorFn: (row) =>
       row.submitted_at ? formatDate(row.submitted_at) : "-",

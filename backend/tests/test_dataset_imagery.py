@@ -45,7 +45,7 @@ def _payload(aoi: AOI, **imagery: object) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "osm_tags": {"building": ["*"]},
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
         **imagery,
     }
 
@@ -142,7 +142,7 @@ def _materialize(dataset: Dataset):
         built, _ = _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,
@@ -259,6 +259,7 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
             bbox=[0, 0, 1, 1],
             label_properties=["building"],
             label_classes=[{"name": "building", "classes": ["yes"]}],
+            geometry_types=["polygon"],
             labels_outside_imagery=2,
         ),
         {"labels_parquet": Path("/tmp/b/labels.parquet")},
@@ -273,7 +274,8 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
         osm_tags={"building": ["*"]},
         label_type="vector",
         zoom=19,
-        geometry_type="polygon",
+        geometry_types=["polygon"],
+        providers=[{"name": "UN Mappers", "roles": ["producer"]}],
     )
 
     params = mock_for_user.return_value.register_dataset.call_args.args[0]
@@ -282,6 +284,10 @@ def test_build_registers_the_primary_imagery_as_source_imagery(mock_materialize,
     assert params.label_properties == ["building"]
     assert params.label_classes == [{"name": "building", "classes": ["yes"]}]
     assert params.license_id == "ODbL-1.0"
+    assert params.providers == [
+        {"name": "UN Mappers", "roles": ["producer"]},
+        {"name": user.username, "roles": ["processor"]},
+    ]
     assert params.bundle_hrefs == {"labels_parquet": "/tmp/b/labels.parquet"}
     assert (params.neighbour_rings, params.negative_sample_percent) == (1, 10)
     assert params.labels_outside_imagery == 2
@@ -299,7 +305,7 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
         )
 
     dataset.refresh_from_db()
@@ -309,7 +315,8 @@ def test_a_failed_build_marks_the_dataset_failed_with_the_error(mock_materialize
 
 @patch("datasets.tasks.UPath", MagicMock())
 @patch("datasets.tasks._fetch_osm_features", MagicMock(return_value=[_BUILDING]))
-def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
+def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi, settings):
+    settings.PMTILES_MIN_ZOOM = 12
     dataset = _dataset(user, aoi)
     files = {POST_TMS: ["OAM-1-3-19.tif"], PRE_TMS: ["OAM-1-4-19.tif"]}
     with (
@@ -320,7 +327,7 @@ def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
         _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags={"building": ["*"]},
             labels_url=None,
             labels_file_uri=None,
@@ -334,6 +341,7 @@ def test_the_bundle_gets_only_the_tiles_every_input_has(user, aoi):
     assert sorted(chips_by_input) == ["post", "pre"]
     requested = {f"OAM-{t.x}-{t.y}-{t.z}" for t in download.call_args.args[3]}
     assert {name: set(chips) for name, chips in chips_by_input.items()} == {"post": requested, "pre": requested}
+    assert write.call_args.kwargs["min_zoom"] == 12
 
 
 def _chip(directory: Path, size: int) -> None:

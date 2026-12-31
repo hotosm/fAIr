@@ -39,8 +39,8 @@ BASE_MODEL_ITEM_URL = (
     "/models/dinov3_convnext_buildings/stac-item.json"
 )
 WORKER_LOGS = (
-    "see `docker compose logs worker`, or on staging"
-    " `kubectl -n fair-staging logs deploy/fair-backend -c django-q`"
+    "see `docker compose logs worker dataset-worker`, or on staging"
+    " `kubectl -n fair-staging logs deploy/fair-backend -c django-q` (`-c dataset-worker` for a dataset build)"
 )
 
 
@@ -190,7 +190,7 @@ def build_dataset(fair: Fair, ctx: dict) -> str:
             "osm_tags": {"building": ["*"]},
             "keywords": ["building", "polygon"],
             "label_type": "vector",
-            "geometry_type": "polygon",
+            "geometry_types": ["polygon"],
         },
     )
     ctx["dataset_id"] = dataset["id"]

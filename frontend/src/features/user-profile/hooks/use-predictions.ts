@@ -2,7 +2,7 @@ import useDebounce from "@/hooks/use-debounce";
 import { TQueryParams } from "@/types";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ORDERING_FIELDS } from "@/components/shared/filters/ordering-filter";
+import type { PredictionListFilters } from "@/features/user-profile/api/get-predictions";
 import { SEARCH_PARAMS } from "@/utils/search-params";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getPredictionsQueryOptions } from "@/features/user-profile/api/factory";
@@ -20,9 +20,16 @@ export const useGetPredictions = (
   ordering?: string,
   userId?: number,
   offset?: number,
+  filters?: PredictionListFilters,
 ) => {
   return useQuery({
-    ...getPredictionsQueryOptions(searchQuery, ordering, userId, offset),
+    ...getPredictionsQueryOptions(
+      searchQuery,
+      ordering,
+      userId,
+      offset,
+      filters,
+    ),
   });
 };
 
@@ -52,6 +59,10 @@ export const useGetSinglePrediction = (
   });
 };
 
+/** Map requests sort on when they were submitted; the API ignores other date fields. */
+export const NEWEST_FIRST = "-submitted_at";
+export const OLDEST_FIRST = "submitted_at";
+
 export const useOfflinePredictionsQueryParams = (userId?: number) => {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -60,10 +71,11 @@ export const useOfflinePredictionsQueryParams = (userId?: number) => {
     [SEARCH_PARAMS.searchQuery]:
       searchParams.get(SEARCH_PARAMS.searchQuery) || "",
     [SEARCH_PARAMS.ordering]:
-      searchParams.get(SEARCH_PARAMS.ordering) ||
-      (ORDERING_FIELDS[1].apiValue as string),
+      searchParams.get(SEARCH_PARAMS.ordering) || NEWEST_FIRST,
     [SEARCH_PARAMS.layout]:
       searchParams.get(SEARCH_PARAMS.layout) || LayoutView.LIST,
+    category: searchParams.get("category") || "",
+    visibility: searchParams.get("visibility") || "",
   };
 
   const [query, setQuery] = useState<TQueryParams>(defaultQueries);
@@ -81,6 +93,12 @@ export const useOfflinePredictionsQueryParams = (userId?: number) => {
       query[SEARCH_PARAMS.offset] !== undefined
         ? (query[SEARCH_PARAMS.offset] as number)
         : undefined,
+      {
+        category: (query.category as string) || undefined,
+        visibility:
+          (query.visibility as PredictionListFilters["visibility"]) ||
+          undefined,
+      },
     );
 
   const updateQuery = useCallback(
@@ -120,6 +138,8 @@ export const useOfflinePredictionsQueryParams = (userId?: number) => {
       [SEARCH_PARAMS.ordering]: defaultQueries[SEARCH_PARAMS.ordering],
       [SEARCH_PARAMS.searchQuery]: defaultQueries[SEARCH_PARAMS.searchQuery],
       [SEARCH_PARAMS.layout]: defaultQueries[SEARCH_PARAMS.layout],
+      category: defaultQueries.category,
+      visibility: defaultQueries.visibility,
     };
     setQuery(newQuery);
   }, []);
@@ -132,6 +152,8 @@ export const useOfflinePredictionsQueryParams = (userId?: number) => {
       ...prev,
       // Clear only the filter fields
       [SEARCH_PARAMS.searchQuery]: "",
+      category: "",
+      visibility: "",
     }));
   }, []);
 

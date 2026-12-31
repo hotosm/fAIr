@@ -40,7 +40,7 @@ afterEach(cleanup);
 describe("TrainingDataset", () => {
   it("links the archive when the API lists the dataset for the user", async () => {
     get.mockResolvedValue({
-      data: { results: [{ stac_id: "freetown-abc123" }] },
+      data: { results: [{ id: 7, stac_id: "freetown-abc123" }] },
     });
     renderDataset();
     expect(
@@ -50,7 +50,7 @@ describe("TrainingDataset", () => {
 
   it.each([
     ["the dataset is hidden from the user", []],
-    ["only a similar id comes back", [{ stac_id: "freetown-abc1234" }]],
+    ["only a similar id comes back", [{ id: 8, stac_id: "freetown-abc1234" }]],
   ])("shows the name without a link when %s", async (_, results) => {
     get.mockResolvedValue({ data: { results } });
     renderDataset();
@@ -64,7 +64,7 @@ describe("TrainingDataset", () => {
 
   it("names the dataset by its STAC id so two builds of one name differ", async () => {
     get.mockResolvedValue({
-      data: { results: [{ stac_id: "freetown-abc123" }] },
+      data: { results: [{ id: 7, stac_id: "freetown-abc123" }] },
     });
     render(
       <QueryClientProvider

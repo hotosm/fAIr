@@ -403,9 +403,10 @@ describe("useTryFairParams", () => {
     ["17", 17],
     ["16", 16],
     ["22", 22],
+    ["24", 24],
     ["18", TryFairResolution.LOW],
     ["15", TryFairResolution.MID],
-    ["23", TryFairResolution.MID],
+    ["25", TryFairResolution.MID],
     ["17.5", TryFairResolution.MID],
     ["invalid", TryFairResolution.MID],
   ])("reads the URL resolution %s as %s", (resolution, expected) => {

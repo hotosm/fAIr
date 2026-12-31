@@ -29,7 +29,9 @@ def local_model(user: OsmUser, base_model: BaseModel) -> LocalModel:
     )
 
 
-def _prediction(user: OsmUser, model_id: str, visibility: str = Visibility.PRIVATE) -> Prediction:
+def _prediction(
+    user: OsmUser, model_id: str, visibility: str = Visibility.PRIVATE, results_ready: bool = False
+) -> Prediction:
     return Prediction.objects.create(
         local_model_stac_id=model_id,
         imagery={"image": "https://tile.example.com/{z}/{x}/{y}.png"},
@@ -38,6 +40,7 @@ def _prediction(user: OsmUser, model_id: str, visibility: str = Visibility.PRIVA
         zoom=19,
         user=user,
         visibility=visibility,
+        results_ready=results_ready,
     )
 
 
@@ -66,13 +69,19 @@ def test_prediction_detail_reports_the_recorded_model_name_and_title(
     assert response.json()["model_title"] == "Banepa buildings"
 
 
+@pytest.mark.usefixtures("write_result", "licensed_imagery")
 @pytest.mark.parametrize("action", ["publish", "unpublish"])
 def test_publishing_returns_the_model_title(
     client: APIClient, user: OsmUser, local_model: LocalModel, action: str
 ) -> None:
-    prediction = _prediction(user, "banepa-local")
+    prediction = _prediction(user, "banepa-local", results_ready=True)
 
-    with patch("predictions.views.model_titles", return_value={"banepa-local": "Banepa buildings"}):
+    with (
+        patch("predictions.views.model_titles", return_value={"banepa-local": "Banepa buildings"}),
+        patch("predictions.publication.publish_item"),
+        patch("predictions.publication.delete_item"),
+        patch("predictions.publication.item_exists", return_value=False),
+    ):
         response = client.post(f"/api/v1/predictions/{prediction.id}/{action}/")
 
     assert response.status_code == 200
@@ -90,6 +99,17 @@ def test_prediction_list_category_costs_no_query_per_row(client: APIClient, user
 
     assert sorted(row["category"] for row in response.json()["results"]) == ["buildings"] + ["solid-waste"] * 4
     assert len(five_rows) == len(one_row)
+
+
+def test_predictions_are_filtered_by_the_model_category(
+    client: APIClient, user: OsmUser, local_model: LocalModel
+) -> None:
+    trained = _prediction(user, "banepa-local")
+    _prediction(user, "waste-base")
+
+    results = client.get("/api/v1/predictions/", {"category": "buildings"}).json()["results"]
+
+    assert [row["id"] for row in results] == [trained.id]
 
 
 def _single_image_model() -> pystac.Item:
@@ -134,12 +154,17 @@ def test_local_model_category_wins_over_a_base_model_with_the_same_id(
     assert response.json()["category"] == "buildings"
 
 
+@pytest.mark.usefixtures("write_result", "licensed_imagery")
 def test_publish_response_includes_the_category(client: APIClient, user: OsmUser, local_model: LocalModel) -> None:
     prediction = _prediction(user, "banepa-local")
     prediction.results_ready = True
     prediction.save(update_fields=["results_ready"])
 
-    response = client.post(f"/api/v1/predictions/{prediction.id}/publish/")
+    with (
+        patch("predictions.publication.publish_item"),
+        patch("predictions.publication.item_exists", return_value=False),
+    ):
+        response = client.post(f"/api/v1/predictions/{prediction.id}/publish/")
 
     assert response.status_code == 200
     assert response.json()["category"] == "buildings"

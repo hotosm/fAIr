@@ -17,6 +17,12 @@ vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+const get = vi.hoisted(() => vi.fn());
+vi.mock("@/services", async () => ({
+  apiClient: { get },
+  API_ENDPOINTS: (await import("@/services/api-routes")).API_ENDPOINTS,
+}));
+
 vi.mock("@/features/try-fair/hooks/use-modal-map", () => ({
   useModalMap: () => ({ mapContainerRef: { current: null }, map: null }),
 }));
@@ -74,7 +80,11 @@ const withQueries = (children: ReactNode, client = new QueryClient()) => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
 );
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  get.mockReset();
+  get.mockResolvedValue({ data: { results: [] } });
+});
 afterEach(cleanup);
 
 describe("Open in Map", () => {
@@ -93,6 +103,35 @@ describe("Open in Map", () => {
     });
   });
 
+  it("links the dataset page instead when the user can open the model's dataset", async () => {
+    respondWith(IMAGERY);
+    get.mockResolvedValue({
+      data: { results: [{ id: 25, stac_id: "freetown" }] },
+    });
+    render(withQueries(<TrainingAreaMap item={item} onGoToArea={vi.fn()} />));
+
+    expect(
+      await screen.findByRole("link", { name: "View dataset" }),
+    ).toHaveAttribute("href", "/datasets/25");
+    expect(screen.getByRole("link", { name: "View dataset" })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    expect(get).toHaveBeenCalledWith(
+      "datasets/",
+      expect.objectContaining({ params: { search: "freetown" } }),
+    );
+    expect(screen.queryByText("Open in Map")).toBeNull();
+  });
+
+  it("keeps Open in Map when the dataset lookup fails", async () => {
+    respondWith(IMAGERY);
+    get.mockRejectedValue(new Error("offline"));
+    render(withQueries(<TrainingAreaMap item={item} onGoToArea={vi.fn()} />));
+
+    expect(await screen.findByText("Open in Map")).toBeInTheDocument();
+  });
+
   it("tells the split areas apart from the basemap's lines", async () => {
     respondWith(IMAGERY);
     render(withQueries(<TrainingAreaMap item={item} />));
@@ -100,6 +139,19 @@ describe("Open in Map", () => {
     expect(
       await screen.findByText(/Other lines belong to the basemap/),
     ).toBeInTheDocument();
+  });
+
+  it("credits OpenStreetMap and HOT's basemap style under the map", async () => {
+    respondWith(IMAGERY);
+    render(withQueries(<TrainingAreaMap item={item} />));
+
+    expect(
+      await screen.findByRole("link", { name: "OpenStreetMap" }),
+    ).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+    expect(screen.getByRole("link", { name: "HOT" })).toHaveAttribute(
+      "href",
+      "https://www.hotosm.org",
+    );
   });
 
   it.each([

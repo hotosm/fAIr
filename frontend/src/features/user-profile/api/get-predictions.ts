@@ -2,12 +2,18 @@ import { PAGE_LIMIT } from "@/components/shared";
 import { API_ENDPOINTS, apiClient } from "@/services";
 import { TOfflinePrediction } from "@/types";
 
+export type PredictionListFilters = {
+  category?: string;
+  visibility?: "public" | "private";
+};
+
 export const getPredictions = async (
   searchQuery?: string,
   ordering: string = "-id",
   userId?: number,
   offset?: number,
   status?: string,
+  filters: PredictionListFilters = {},
 ): Promise<{
   count: number;
   next: string | null;
@@ -24,6 +30,7 @@ export const getPredictions = async (
       offset,
       limit: PAGE_LIMIT,
       status,
+      ...filters,
     },
   });
   return {

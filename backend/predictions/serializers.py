@@ -1,20 +1,21 @@
 import json
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-import shapely
+import mercantile
 from django.conf import settings
 from django.core.signing import Signer
 from django.utils.http import MAX_URL_LENGTH
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
-from pyproj import CRS, Transformer
+from pyproj import CRS
 from rest_framework import serializers
 from shapely.errors import GEOSException, ShapelyError
-from shapely.geometry import box, shape
+from shapely.geometry import MultiPolygon, Polygon, box, shape
 from shapely.validation import explain_validity
 
 from accounts.serializers import UserSerializer
 from shared.enums import PredictionStage
+from shared.imagery_license import PUBLISH_LICENSES, ImageryLicenseSerializer
 from shared.serializers import (
     MAX_ZOOM,
     MIN_ZOOM,
@@ -27,8 +28,18 @@ from shared.serializers import (
 from .models import Prediction
 
 _WEB_MERCATOR_BOUNDS = CRS("EPSG:3857").area_of_use.bounds
-# EPSG:6933 is cylindrical equal-area (WGS84, 86S to 86N), so a lon/lat box measures its exact area.
-_TO_EQUAL_AREA = Transformer.from_crs("EPSG:4326", "EPSG:6933", always_xy=True)
+
+
+def bounding_box_tile_count(area: Polygon | MultiPolygon, zoom: int) -> int:
+    """Tiles at ``zoom`` covering each part's bounding box, an upper bound on the tiles fetched."""
+    parts = getattr(area, "geoms", [area])
+    total = 0
+    for part in parts:
+        west, south, east, north = part.bounds
+        top_left = mercantile.tile(west, north, zoom)
+        bottom_right = mercantile.tile(east, south, zoom)
+        total += (bottom_right.x - top_left.x + 1) * (bottom_right.y - top_left.y + 1)
+    return total
 
 
 class PredictionSubmitSerializer(serializers.Serializer):
@@ -121,13 +132,14 @@ class PredictionSubmitSerializer(serializers.Serializer):
                     f"and latitude {south:g} to {north:g}."
                 }
             )
-        projected = shapely.transform(area, _TO_EQUAL_AREA.transform, interleaved=False)
-        area_sqkm = projected.area / 1_000_000
-        if area_sqkm > settings.MAP_REQUEST_MAX_AREA_SQKM:
+        zoom = attrs["zoom"]
+        tile_count = bounding_box_tile_count(area, zoom)
+        if tile_count > settings.MAP_REQUEST_MAX_TILES:
             raise serializers.ValidationError(
                 {
-                    field: f"The area is {area_sqkm:,.0f} km², larger than the "
-                    f"{settings.MAP_REQUEST_MAX_AREA_SQKM:,} km² limit for a map request."
+                    field: f"The area covers {tile_count:,} tiles at zoom {zoom}, more than "
+                    f"the {settings.MAP_REQUEST_MAX_TILES:,}-tile limit for a map request. "
+                    "Use a smaller area or a lower zoom."
                 }
             )
         return attrs
@@ -159,6 +171,24 @@ PREDICTION_INPUT_MAX_BYTES = 10 * 1024 * 1024
 
 def _reject_json_constant(name: str) -> None:
     raise ValueError(f"{name} is not valid JSON")
+
+
+class PredictionPublishSerializer(ImageryLicenseSerializer):
+    license = serializers.ChoiceField(
+        choices=PUBLISH_LICENSES,
+        required=False,
+        help_text=(
+            "SPDX id of the license of the published features: `CC-BY-4.0` by default. Features "
+            "with shapes from OpenStreetMap can only be `ODbL-1.0`, their default."
+        ),
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=1000,
+        help_text="What people should know before they use it; saved as the item's description.",
+    )
 
 
 class PredictionInputUploadSerializer(serializers.Serializer):
@@ -236,6 +266,8 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
     model_title = serializers.SerializerMethodField(
         help_text="Title of the model that ran, from its STAC item; null when STAC is unavailable."
     )
+    star_count = serializers.IntegerField(read_only=True, default=0)
+    is_starred = serializers.BooleanField(read_only=True, default=False)
     assets = serializers.SerializerMethodField()
     image_uri = serializers.SerializerMethodField(help_text="Imagery of the model's first input.")
     stage = serializers.ChoiceField(
@@ -293,6 +325,10 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "results_ready",
             "feature_count",
             "assets",
+            "stac_id",
+            "star_count",
+            "is_starred",
+            "is_pinned",
             "user",
             "submitted_at",
             "last_polled_at",
@@ -310,6 +346,10 @@ class PredictionSerializer(OwnerOnlyErrorMixin, serializers.ModelSerializer):
             "feature_count",
             "assets",
             "visibility",
+            "stac_id",
+            "star_count",
+            "is_starred",
+            "is_pinned",
             "user",
             "submitted_at",
             "last_polled_at",

@@ -36,6 +36,30 @@ describe("ResultFiltersPanel", () => {
     ).not.toHaveAttribute("open");
   });
 
+  it("gives only the total for a result drawn from tiles", () => {
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={NO_RESULT_FILTER}
+        onChange={vi.fn()}
+        total={227056}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("227,056 features");
+  });
+
+  it("calls the count of a result drawn from tiles a total once a filter is set", () => {
+    render(
+      <ResultFiltersPanel
+        options={OPTIONS}
+        filter={{ ...NO_RESULT_FILTER, minimums: { confidence: 0.9 } }}
+        onChange={vi.fn()}
+        total={227056}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("227,056 total");
+  });
+
   it("sets a minimum from the slider", () => {
     const onChange = vi.fn();
     render(
@@ -55,6 +79,25 @@ describe("ResultFiltersPanel", () => {
       hidden: {},
     });
   });
+
+  it.each([
+    ["Confidence", "Minimum confidence"],
+    ["IoU", "Minimum IoU"],
+  ])(
+    "names the slider for a %s variable in sentence case: %s",
+    (label, name) => {
+      render(
+        <ResultFiltersPanel
+          options={{ thresholds: [{ name: "score", label }], choices: [] }}
+          filter={NO_RESULT_FILTER}
+          onChange={vi.fn()}
+          shown={1}
+          total={1}
+        />,
+      );
+      expect(screen.getByLabelText(name)).toBeInTheDocument();
+    },
+  );
 
   it("hides and shows a class from its checkbox", () => {
     const onChange = vi.fn();
@@ -145,30 +188,5 @@ describe("ResultFiltersPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(onChange).toHaveBeenCalledWith(NO_RESULT_FILTER);
-  });
-
-  it("says the download keeps every feature while a filter is on", () => {
-    const note =
-      "Download results saves every feature, including the hidden ones.";
-    const { rerender } = render(
-      <ResultFiltersPanel
-        options={OPTIONS}
-        filter={NO_RESULT_FILTER}
-        onChange={vi.fn()}
-        shown={3}
-        total={3}
-      />,
-    );
-    expect(screen.queryByText(note)).not.toBeInTheDocument();
-    rerender(
-      <ResultFiltersPanel
-        options={OPTIONS}
-        filter={{ minimums: { confidence: 0.6 }, hidden: {} }}
-        onChange={vi.fn()}
-        shown={1}
-        total={3}
-      />,
-    );
-    expect(screen.getByText(note)).toBeInTheDocument();
   });
 });

@@ -316,7 +316,6 @@ export type TSharedContent = {
     hamburgerMenuAlt: string;
     hamburgerMenuTitle: string;
     routes: {
-      startMapping: string;
       exploreModels: string;
       about: string;
       resources: string;
@@ -446,6 +445,7 @@ export type TSharedContent = {
   };
   protectedPage: {
     ctaButton: string;
+    homeLink: string;
     messageParagraph: string;
     messageTitle: string;
   };

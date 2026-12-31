@@ -132,7 +132,7 @@ export const ResultsSummary = ({
         {/* {!onCollapse && provideFeedbackLink} */}
       </div>
 
-      <ul className="flex flex-col gap-3 p-3 rounded-lg border border-gray-border bg-gray-white">
+      <ul className="flex flex-col gap-3 p-3 rounded-lg bg-frosted-blue">
         <ResultRow
           label={results.detected(detectedCount)}
           swatchClassName={

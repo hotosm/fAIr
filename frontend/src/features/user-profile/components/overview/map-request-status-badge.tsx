@@ -40,9 +40,14 @@ export const MapRequestStatusBadge = ({
   };
 
   const { mappingMode } = useTryFairParams();
+  const showsReason =
+    mappingMode === "advanced" &&
+    status?.toLowerCase() === PredictionRequestStatus.FAILED &&
+    Boolean(error);
   const badge = (
     <Badge
       variant={presentation.variant}
+      focusable={showsReason}
       rounded
       className={
         size === "small"
@@ -53,10 +58,6 @@ export const MapRequestStatusBadge = ({
       {presentation.label}
     </Badge>
   );
-  const showsReason =
-    mappingMode === "advanced" &&
-    status?.toLowerCase() === PredictionRequestStatus.FAILED &&
-    Boolean(error);
   return showsReason ? (
     <ToolTip content={error} pinOnClick>
       {badge}

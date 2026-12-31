@@ -57,4 +57,19 @@ describe("ProtectedRoute session resolution", () => {
       }
     },
   );
+
+  it("links a signed-out visitor to the home page", () => {
+    auth.isAuthLoading = false;
+    auth.isAuthenticated = false;
+    render(
+      <MemoryRouter>
+        <ProtectedRoute>
+          <p>Private page</p>
+        </ProtectedRoute>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole("link", { name: "Go to the home page" }),
+    ).toHaveAttribute("href", "/");
+  });
 });

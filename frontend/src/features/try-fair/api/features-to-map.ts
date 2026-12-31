@@ -21,11 +21,18 @@ const normalizeModelIds = (
     })),
 });
 
-const getFeaturesToMap = async (): Promise<FeaturesToMapResponse> => {
+// The API orders categories by slug; the catch-all Other goes last.
+export const getFeaturesToMap = async (): Promise<FeaturesToMapResponse> => {
   const res = await apiClient.get<FeaturesToMapResponse>(
     API_ENDPOINTS.GET_CATEGORIES,
   );
-  return res.data;
+  const isOther = (slug: string) => Number(slug === "other");
+  return {
+    ...res.data,
+    results: [...res.data.results].sort(
+      (a, b) => isOther(a.slug) - isOther(b.slug),
+    ),
+  };
 };
 
 export const useGetFeaturesToMap = () => {

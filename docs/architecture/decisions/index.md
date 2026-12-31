@@ -13,4 +13,4 @@ Architecture decision records capture the reasoning behind significant technical
 
 ## Frontend
 
-The frontend decision records cover the choice of framework, bundler, language, package manager, styling, drawing library, map library, and URL state handling. See the [frontend decision index](frontend/README.md).
+The frontend decision records cover the choice of framework, bundler, language, package manager, styling, drawing library, map library, URL state handling, and license categories. See the [frontend decision index](frontend/README.md).

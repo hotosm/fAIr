@@ -2,7 +2,7 @@ import { matchPath, useLocation } from "react-router-dom";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APPLICATION_ROUTES } from "@/constants";
 
-const isUnder = (pathname: string, base: string) =>
+export const isUnder = (pathname: string, base: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
 export function useNavbarState() {
@@ -17,6 +17,7 @@ export function useNavbarState() {
   const isMapRequestResult = Boolean(
     matchPath(APPLICATION_ROUTES.MAP_REQUEST_RESULT, pathname),
   );
+  const isDatasets = isUnder(pathname, APPLICATION_ROUTES.DATASETS);
 
   return {
     isAuthenticated,
@@ -30,9 +31,12 @@ export function useNavbarState() {
     showDashboardLink: isAuthenticated && isTryFair,
     showDesktopLinks: !isTryFair && !isProfile,
     showMobileLinks: !isTryFair,
-    // try fAIr shows it to everyone (disabled when signed out).
+    // try fAIr and Datasets show it to everyone (disabled when signed out).
     showMappingMode:
-      isTryFair || (isAuthenticated && (isProfile || isMapRequestResult)),
+      isTryFair ||
+      isDatasets ||
+      (isAuthenticated && (isProfile || isMapRequestResult)),
+    showMobileMappingMode: isAuthenticated && isDatasets,
     showNotifications: isAuthenticated,
   };
 }

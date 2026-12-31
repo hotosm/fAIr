@@ -1,3 +1,87 @@
+## v3.10.1 (2026-12-31)
+
+### Fix
+
+- clearer up-to-date Map text and a home link on private pages
+- show dates on model and dataset cards
+- **chart**: bump chart to 3.10.0
+
+## v3.10.0 (2026-12-30)
+
+### Feat
+
+- link the training dataset from the model details
+- add full screen and split-coloured clusters to the data splits map
+- add STAC Browser service and model details link
+- remove the default model asterisk from the model picker
+- mark pinned items with a pin and share state badges
+- find imagery by id and tell look-alike scenes apart in the imagery picker
+- preview fAIr-models pull requests and bootstrap admins on staging
+- list the Other category in try-now
+- add drop_edge_tiles to dataset builds
+- let admins publish a prediction from the Admin menu
+- let admins publish and unpublish a dataset from its page
+- show the dataset area on the map and add it to the ZIP
+- credit the copyright holder of dataset labels
+- show searched hashtags as pills and suggest known ones
+- credit dataset makers and tidy the Datasets pages
+
+### Fix
+
+- bump pyarrow to 26.0.1 for GHSA-9v8h-qqgm-4m35
+- report the failed step error for failed trainings and predictions
+- preview the picked imagery and edit long tags in the model input dialog
+- show the owner's unpublished models on the dataset page
+- move view sample next to the STAC Browser link in model details
+- frame data splits map on split areas and add map controls
+- keep model cards readable on tablets
+- limit dataset tile downloads to 20 at a time
+
+## v3.9.0 (2026-12-29)
+
+### Feat
+
+- delete saved user states 30 days after their last save
+- keep the last model pod for 10 minutes before scaling to zero
+- build datasets with several label geometry types
+- limit map requests by tile count instead of area
+- support zoom up to 24
+- map again, phone legend, shared filters and swipe layer toggles
+- add the mode switch to the map request map menu on phones
+- follow Start Mapping layout on map request results and add publish dialog
+- add licenses to citations and show Python in Advanced only
+- add local mode with a build command
+- show the saved imagery on dataset pages
+- add lower zooms to dataset imagery and labels
+- show one license category for datasets and predictions
+- show the dataset number and training facts
+- show the saved picture on dataset cards
+- run dataset builds in a separate worker
+- add Datasets pages for training data and published predictions
+
+### Fix
+
+- keep Apply clear of the last card in the phone imagery list
+- align fAIr panels with the design and use HOT's basemap on every map
+- let Log in send a new user to onboarding again after backing out
+- send first-time Hanko users to onboarding when they have no fAIr account
+- legend font, scroll hint, swipe handle and phone first frame
+- share the phone legend card between the legend and the compare legend
+- wrap legend names on phones and size the compare legend like the legend
+- keep the desktop legend and results one width and wrap long class names
+- show the citation copy button once licenses have loaded
+- zoom dataset maps by scrolling on desktop
+- keep the before image above the main map
+- let writing map request results outlast the database idle-in-transaction timeout
+- name the license choices in the API schema
+- show the nothing to map note as a Map tooltip, drop the mode descriptions and the Start Mapping nav link
+- **chart**: bump chart to 3.8.1
+
+### Perf
+
+- draw large map request results from their PMTiles
+- skip blank tiles in the map request download step
+
 ## v3.8.1 (2026-12-25)
 
 ### Fix

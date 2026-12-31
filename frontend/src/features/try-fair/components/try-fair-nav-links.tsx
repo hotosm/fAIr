@@ -1,4 +1,3 @@
-import { MAP_LARGE_AREA_MAX_SIZE_SQKM } from "@/config";
 import { CloudDownloadIcon } from "@/components/ui/icons";
 import { ShareIcon } from "@/components/ui/icons/share-icon";
 import { ToolTip } from "@/components/ui/tooltip";
@@ -53,7 +52,7 @@ export const StartMappingNavlinks: React.FC = () => {
       <ToolTip
         content={
           isAuthenticated
-            ? `Map an area up to ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² in the background.`
+            ? "Map a larger area in the background."
             : "Log in to request a larger area"
         }
       >

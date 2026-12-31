@@ -21,7 +21,7 @@ from accounts.models import OsmUser
 from datasets import label_sources
 from datasets.label_sources import LabelsSourceError, download_labels
 from datasets.models import AOI, Dataset
-from datasets.tasks import _materialize_dataset_assets
+from datasets.tasks import _item_providers, _materialize_dataset_assets
 from shared import public_urls
 
 AOI_POLYGON = Polygon(
@@ -146,7 +146,7 @@ def _build_payload(aoi: AOI) -> dict:
         "label_tasks": ["semantic-segmentation"],
         "labels_url": "https://example.org/labels.geojson",
         "keywords": ["buildings"],
-        "geometry_type": "polygon",
+        "geometry_types": ["polygon"],
     }
 
 
@@ -185,6 +185,57 @@ def test_build_passes_the_labels_license_to_the_task(mock_task, client, aoi):
     response = client.post("/api/v1/datasets/build/", data=payload, format="json")
     assert response.status_code == 202, response.content
     assert mock_task.enqueue.call_args.kwargs["labels_license"] == "CC0-1.0"
+
+
+@pytest.mark.parametrize("request_format", ["json", "multipart"])
+@patch("datasets.views.build_dataset")
+def test_build_passes_the_providers_to_the_task(mock_task, client, aoi, request_format):
+    providers = [{"name": "UN Mappers", "roles": ["producer"], "url": "https://unmappers.org"}]
+    payload = {**_build_payload(aoi), "providers": providers}
+    if request_format == "multipart":
+        payload = {
+            key: json.dumps(value) if isinstance(value, (list, dict)) else value
+            for key, value in payload.items()
+        }
+    response = client.post("/api/v1/datasets/build/", data=payload, format=request_format)
+    assert response.status_code == 202, response.content
+    assert mock_task.enqueue.call_args.kwargs["providers"] == providers
+
+
+def test_item_providers_list_the_producers_first_and_the_account_once():
+    mapper = OsmUser(osm_id=5, username="mapper")
+    owner = {"name": "Imagery Co", "roles": ["licensor"]}
+    team = {"name": "UN Mappers", "roles": ["producer"]}
+    account = {"name": "mapper", "roles": ["producer"]}
+
+    assert _item_providers(mapper, None) == [account]
+    assert _item_providers(mapper, [owner, team]) == [
+        team,
+        owner,
+        {"name": "mapper", "roles": ["processor"]},
+    ]
+    assert _item_providers(mapper, [owner, account]) == [account, owner]
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [
+        [],
+        [{"name": "UN Mappers", "roles": ["processor"]}],
+        [{"name": "UN Mappers", "roles": ["host", "producer"]}],
+        [{"name": "UN Mappers", "roles": ["producer"], "url": "javascript:alert(1)"}],
+        [{"name": "UN Mappers", "roles": ["producer"], "url": "ftp://example.org"}],
+        [{"roles": ["producer"]}],
+    ],
+    ids=["empty", "no-producer", "host", "script-url", "ftp-url", "no-name"],
+)
+@patch("datasets.views.build_dataset")
+def test_build_rejects_unusable_providers(mock_task, client, aoi, providers):
+    payload = {**_build_payload(aoi), "providers": providers}
+    response = client.post("/api/v1/datasets/build/", data=payload, format="json")
+    assert response.status_code == 400
+    assert "providers" in response.json()["error"]["details"]
+    mock_task.enqueue.assert_not_called()
 
 
 @patch("datasets.views.build_dataset")
@@ -306,7 +357,7 @@ def _materialize(dataset: Dataset, **sources) -> object:
         built, _ = _materialize_dataset_assets(
             dataset,
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=sources.get("geometry_types", ["polygon"]),
             osm_tags=sources.get("osm_tags"),
             labels_url=sources.get("labels_url"),
             labels_file_uri=sources.get("labels_file_uri"),
@@ -402,6 +453,34 @@ def test_materialize_keeps_each_features_own_class_property(
 @patch("datasets.tasks._download_chips", side_effect=_every_tile)
 @patch("datasets.tasks.UPath")
 @patch("datasets.tasks.download_labels")
+def test_materialize_keeps_points_and_polygons_in_one_dataset(
+    mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
+):
+    tree = {"type": "Feature", "properties": {"class": "tree"}}
+    tree["geometry"] = {"type": "Point", "coordinates": [85.503, 27.603]}
+    mock_fetch.side_effect = _serves(
+        {
+            "type": "FeatureCollection",
+            "features": [tree, _feature(_square(85.502, 27.602), {"class": "tree_group"})],
+        }
+    )
+    labels_file = mock_upath.return_value.__truediv__.return_value
+
+    built = _materialize(
+        _dataset_with_aoi(user, aoi),
+        labels_url="https://example.org/labels.geojson",
+        geometry_types=["point", "polygon"],
+    )
+
+    written = json.loads(labels_file.write_text.call_args.args[0])
+    assert sorted(f["geometry"]["type"] for f in written["features"]) == ["Point", "Polygon"]
+    assert built.geometry_types == ["polygon", "point"]
+
+
+@patch("datasets.tasks.upload_chips")
+@patch("datasets.tasks._download_chips", side_effect=_every_tile)
+@patch("datasets.tasks.UPath")
+@patch("datasets.tasks.download_labels")
 def test_materialize_rejects_labels_without_the_class_property(
     mock_fetch, mock_upath, mock_download, mock_upload, user, aoi
 ):
@@ -455,7 +534,7 @@ def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
     }
     road = {"osm_id": 2, "osm_type": "way", "tags": {"highway": "residential"}}
 
-    def osm(engine, tags, geometry_type, area, target, **kwargs):
+    def osm(engine, tags, geometry_types, area, target, **kwargs):
         features = [
             _feature(_square(85.502, 27.602), building),
             _feature(_square(85.504, 27.604), road),
@@ -468,8 +547,8 @@ def test_materialize_keeps_matched_osm_tag_keys_beside_the_tags(
 
     built = _materialize(_dataset_with_aoi(user, aoi), osm_tags={"building": ["*"]})
 
-    engine, tags, geometry_type, area = mock_osm.call_args.args[:4]
-    assert (engine, tags, geometry_type) == ("raw-data", {"building": ["*"]}, "polygon")
+    engine, tags, geometry_types, area = mock_osm.call_args.args[:4]
+    assert (engine, tags, geometry_types) == ("raw-data", {"building": ["*"]}, ["polygon"])
     west, south, east, north = shape(area).bounds
     tile_width = 360 / 2**19
     assert west <= 85.5 and east >= 85.51 and south <= 27.6 and north >= 27.61
@@ -564,7 +643,7 @@ def test_a_failed_build_removes_the_uploaded_labels_file(mock_materialize, mock_
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             labels_file_uri=uri,
         )
 
@@ -620,7 +699,7 @@ def test_a_build_of_a_missing_dataset_still_removes_the_uploaded_labels_file(moc
             keywords=["building"],
             label_type="vector",
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             labels_file_uri=uri,
         )
 
@@ -717,7 +796,7 @@ def test_materialize_hands_the_downloaded_chips_and_label_properties_to_the_bund
         _, bundle = _materialize_dataset_assets(
             _dataset_with_aoi(user, aoi),
             zoom=19,
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_tags=None,
             labels_url="https://example.org/labels.geojson",
             labels_file_uri=None,

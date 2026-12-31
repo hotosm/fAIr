@@ -7,17 +7,25 @@ import {
 } from "@/features/try-fair/api/features-to-map";
 import {
   RadioDot,
-  ArchivedModelBadge,
   ExperimentalModelBadge,
-  PrivateModelBadge,
 } from "@/features/try-fair/components/model-picker/model-picker-badges";
+import {
+  ArchivedBadge,
+  PinnedMark,
+  PrivateBadge,
+} from "@/components/shared/state-badges";
 import useScreenSize from "@/hooks/use-screen-size";
+import { useAuth } from "@/app/providers/auth-provider";
+import {
+  ChoiceMenu,
+  OWNER_LABELS,
+  SORT_LABELS,
+  VISIBILITY_LABELS,
+} from "@/components/shared/filters/choice-menu";
 import { SearchIcon } from "@/components/ui/icons/search-icon";
 import { ChevronDownIcon } from "@/components/ui/icons";
-import { DropDown } from "@/components/ui/dropdown";
 import { ToolTip } from "@/components/ui/tooltip";
-import { DropdownPlacement, ToolTipPlacement } from "@/enums";
-import { useDropdownMenu } from "@/hooks/use-dropdown-menu";
+import { ToolTipPlacement } from "@/enums";
 import type { BaseModelStacItem } from "@/features/try-fair/api/stac";
 import { StarredIcon } from "@/components/ui/icons/starred-icon";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
@@ -26,7 +34,10 @@ import {
   FeatureListItem,
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
-import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import {
+  ModelDetailsDialog,
+  formatDay,
+} from "@/features/try-fair/components/model-picker/model-details-dialog";
 import { InfoTip } from "@/features/try-fair/components/info-tip";
 import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
 import {
@@ -37,8 +48,8 @@ import {
 type ModelSource = "base" | "local";
 
 const MODEL_SOURCE_LABELS: Record<ModelSource, string> = {
-  base: "Base Models",
-  local: "Local Models",
+  base: "Base models",
+  local: "Local models",
 };
 
 const ITEMS_PER_PAGE = 9;
@@ -111,8 +122,12 @@ export const AdvancedModelPickerContent = ({
 }: AdvancedModelPickerContentProps) => {
   const [source, setSource] = useState<ModelSource>("base");
   const [search, setSearch] = useState("");
+  const [owner, setOwner] = useState<keyof typeof OWNER_LABELS>("all");
+  const [visibility, setVisibility] =
+    useState<keyof typeof VISIBILITY_LABELS>("all");
+  const [sort, setSort] = useState<keyof typeof SORT_LABELS>("models");
+  const { user } = useAuth();
   const [page, setPage] = useState(0);
-  const { onDropdownHide, dropdownRef } = useDropdownMenu();
   const { isSmallViewport } = useScreenSize();
   const { selectedModelId, modelId, setSelectedModelId } = useTryFairParams();
   const activeModelId = selectedModelId ?? modelId;
@@ -123,9 +138,7 @@ export const AdvancedModelPickerContent = ({
 
   // Feature list from API
   const { data: featuresData } = useGetFeaturesToMap();
-  const featureList = (featuresData?.results ?? []).filter(
-    (f) => f.slug !== "other",
-  );
+  const featureList = featuresData?.results ?? [];
   const [stagedFeature, setStagedFeature] = useState<string | null>(null);
 
   const effectiveFeatureSlug = stagedFeature ?? feature;
@@ -165,18 +178,48 @@ export const AdvancedModelPickerContent = ({
     activeModelId,
   ]);
 
+  const defaultModelId = featureList.find(
+    (item) => item.slug === effectiveFeatureSlug,
+  )?.default_model;
   const models = useMemo(() => {
-    const raw =
+    const listed =
       source === "base"
         ? (baseModelsData?.results ?? [])
         : (localModelsData?.results ?? []);
+    const shown = listed.filter(
+      (m) =>
+        (owner !== "pinned" || m.is_pinned) &&
+        (owner !== "mine" || m.user?.osm_id === user?.osm_id) &&
+        (visibility === "all" || m.visibility === visibility),
+    );
+    // The API lists the most used first, so only the other sorts reorder.
+    const sorted =
+      sort === "stars"
+        ? [...shown].sort((a, b) => b.star_count - a.star_count)
+        : sort === "newest"
+          ? [...shown].sort((a, b) => b.created_at.localeCompare(a.created_at))
+          : shown;
+    const raw = [
+      ...sorted.filter((m) => m.stac_item_id === defaultModelId),
+      ...sorted.filter((m) => m.stac_item_id !== defaultModelId),
+    ];
 
     if (!search.trim()) return raw;
     const q = search.toLowerCase();
     return raw.filter(
       (m) => m.name.toLowerCase().includes(q) || String(m.id).includes(q),
     );
-  }, [source, baseModelsData, localModelsData, search]);
+  }, [
+    source,
+    baseModelsData,
+    localModelsData,
+    search,
+    defaultModelId,
+    owner,
+    visibility,
+    sort,
+    user?.osm_id,
+  ]);
 
   // Reset page when source or search changes
   const totalPages = Math.max(1, Math.ceil(models.length / ITEMS_PER_PAGE));
@@ -309,71 +352,83 @@ export const AdvancedModelPickerContent = ({
               onSelect={handleFeatureSelect}
             />
           ) : (
-            <div className="flex flex-col bg-frosted-blue border rounded-lg flex-1 px-1 overflow-y-auto">
+            <div className="flex flex-col bg-frosted-blue rounded-lg flex-1 px-1 overflow-y-auto">
               {featureListItems}
             </div>
           )}
         </div>
         <div className="flex-1 space-y-4">
-          <p className="text-xs pb-2">Models</p>
-          {/* Toolbar */}
-          <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
-            {/* Search */}
-            <div className="flex w-full items-center gap-2 border border-gray-border rounded-lg px-3 py-2 bg-white flex-shrink-0 sm:w-auto">
-              <SearchIcon className="size-4 text-grey" />
-              <input
-                type="text"
-                placeholder="Search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
+          <div>
+            <p className="flex items-center gap-1 pb-2 text-xs">
+              Models
+              <InfoTip
+                label="base and local models"
+                content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
+                placement={ToolTipPlacement.TOP}
+              />
+            </p>
+            {/* Toolbar */}
+            <div ref={toolbarRef} className="flex flex-wrap items-center gap-3">
+              {/* Search */}
+              <div className="flex min-h-11 w-full items-center gap-2 border border-gray-border rounded-lg px-3 bg-white flex-shrink-0 sm:w-auto">
+                <SearchIcon className="size-4 text-grey" />
+                <input
+                  type="text"
+                  placeholder="Search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
+                  className="bg-transparent outline-none text-sm text-dark placeholder:text-grey w-full sm:w-48"
+                />
+              </div>
+
+              <ChoiceMenu
+                name="Models"
+                outlined
+                labels={MODEL_SOURCE_LABELS}
+                value={source}
+                onChange={(next) => {
+                  setSource(next);
                   setPage(0);
                 }}
-                className="bg-transparent outline-none text-sm text-dark placeholder:text-grey w-full sm:w-48"
               />
+              <ChoiceMenu
+                name="Show"
+                outlined
+                labels={OWNER_LABELS}
+                value={owner}
+                onChange={(next) => {
+                  setOwner(next);
+                  setPage(0);
+                }}
+              />
+              <ChoiceMenu
+                name="Visibility"
+                outlined
+                labels={VISIBILITY_LABELS}
+                value={visibility}
+                onChange={(next) => {
+                  setVisibility(next);
+                  setPage(0);
+                }}
+              />
+              <ChoiceMenu
+                name="Sort"
+                labels={SORT_LABELS}
+                value={sort}
+                onChange={(next) => {
+                  setSort(next);
+                  setPage(0);
+                }}
+              />
+
+              {/* Spacer */}
+              <div className="flex-1" />
+
+              {renderPager(false)}
             </div>
-
-            {/* Source toggle dropdown */}
-            <DropDown
-              ref={dropdownRef}
-              placement={DropdownPlacement.BOTTOM_START}
-              disableCheveronIcon
-              triggerComponent={
-                <div className="flex items-center gap-2 cursor-pointer text-sm text-dark">
-                  <span>{MODEL_SOURCE_LABELS[source]}</span>
-                  <ChevronDownIcon className="size-3 text-dark" />
-                </div>
-              }
-            >
-              <div className="bg-white rounded-lg p-1 min-w-[140px]">
-                {(
-                  Object.entries(MODEL_SOURCE_LABELS) as [ModelSource, string][]
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      setSource(key);
-                      setPage(0);
-                      onDropdownHide();
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-dark rounded-md hover:bg-light-gray transition-colors"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </DropDown>
-            <InfoTip
-              label="base and local models"
-              content="A base model does one task in many places. A local model is a base model trained further on labels from one area."
-              placement={ToolTipPlacement.TOP}
-            />
-
-            {/* Spacer */}
-            <div className="flex-1" />
-
-            {renderPager(false)}
           </div>
           {/* Model cards */}
           {isLoading ? (
@@ -392,7 +447,7 @@ export const AdvancedModelPickerContent = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(224px,1fr))] xl:grid-cols-3 gap-3">
               {pageModels.map((model, index) => {
                 const isSelected = highlightedModelId === model.stac_item_id;
                 const madeBy = formatMadeBy(model);
@@ -408,24 +463,45 @@ export const AdvancedModelPickerContent = ({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => handleSelectModel(model)}
-                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg border transition-colors ${
-                        isSelected ? "border-primary border-2 " : ""
+                      className={`relative flex h-full w-full flex-col text-left p-3 bg-frosted-blue min-h-[98px] rounded-lg transition-colors ${
+                        isSelected
+                          ? "border-2 border-primary"
+                          : "border-2 border-transparent"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="min-w-0">
-                          <p className="text-dark font-bold text-sm leading-tight truncate">
-                            {model.stac.properties.title}
-                          </p>
-                          <p className="text-grey text-xs mt-0.5 break-words">
-                            ID: {model.id} ·{" "}
-                            <span className="whitespace-nowrap">
-                              {formatRuns(model)}
+                          <p className="flex text-dark font-bold text-sm leading-tight">
+                            <span className="truncate">
+                              {model.stac.properties.title}
                             </span>
-                            {madeBy && <> · by {madeBy}</>}
+                            {model.is_pinned && (
+                              <ToolTip
+                                content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
+                                placement={
+                                  isSmallViewport
+                                    ? ToolTipPlacement.BOTTOM
+                                    : ToolTipPlacement.TOP
+                                }
+                              >
+                                <PinnedMark className="ml-1.5" />
+                              </ToolTip>
+                            )}
                           </p>
                         </div>
                         <RadioDot selected={isSelected} />
+                      </div>
+                      <div className="flex items-start gap-2 -mt-1.5 mb-2 text-grey text-xs">
+                        <p className="min-w-0 break-words">
+                          ID: {model.id} ·{" "}
+                          <span className="whitespace-nowrap">
+                            {formatRuns(model)}
+                          </span>
+                          {madeBy && <> · by {madeBy}</>}
+                        </p>
+                        <span className="ml-auto shrink-0">
+                          {formatDay(model.created_at)}
+                        </span>
                       </div>
                       <div>
                         <ExperimentalModelBadge
@@ -438,28 +514,11 @@ export const AdvancedModelPickerContent = ({
                           <StarredIcon />
                           <span>({model.star_count})</span>
                         </div>
-                        {model.is_pinned && (
-                          <ToolTip
-                            content={`This is a recommended model for mapping ${featureLabel.toLowerCase()}.`}
-                            placement={
-                              isSmallViewport
-                                ? ToolTipPlacement.BOTTOM
-                                : ToolTipPlacement.TOP
-                            }
-                          >
-                            <span className="inline-flex items-center rounded border border-primary bg-secondary px-2 py-0.5 text-[10px] font-semibold leading-tight text-primary">
-                              Pinned
-                            </span>
-                          </ToolTip>
+                        {model.status === "archived" ? (
+                          <ArchivedBadge />
+                        ) : (
+                          model.visibility === "private" && <PrivateBadge />
                         )}
-                        <PrivateModelBadge
-                          visibility={model.visibility}
-                          className="text-[10px]"
-                        />
-                        <ArchivedModelBadge
-                          status={model.status}
-                          className="text-[10px]"
-                        />
                       </div>
                     </button>
                     <button

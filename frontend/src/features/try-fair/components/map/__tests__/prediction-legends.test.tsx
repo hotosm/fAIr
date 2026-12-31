@@ -5,9 +5,13 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TryFairPointsLegend } from "@/features/try-fair/components/map/points-legend";
 import { TryFairPolygonLegend } from "@/features/try-fair/components/map/polygon-legend";
+
+const screenSize = vi.hoisted(() => ({ isSmallViewport: false }));
+vi.mock("@/hooks/use-screen-size", () => ({ default: () => screenSize }));
 
 const collection = (count: number): GeoJSON.FeatureCollection => ({
   type: "FeatureCollection",
@@ -37,9 +41,18 @@ describe("TryFairPolygonLegend", () => {
     render(<TryFairPolygonLegend predictions={collection(1)} />);
 
     expect(screen.getByText("Legend").className).toContain("text-sm");
-    expect(screen.getByText("1 feature detected").className).toContain(
-      "text-xs",
-    );
+    expect(
+      screen.getByText("1 feature detected").closest("p")?.className,
+    ).toContain("text-xs");
+  });
+
+  it("keeps one width on desktop and wraps a long class name", () => {
+    render(<TryFairPolygonLegend predictions={collection(1)} />);
+
+    const row = screen.getByText("1 feature detected").closest("p");
+    expect(row?.className).toContain("break-words");
+    expect(row?.className).not.toContain("text-nowrap");
+    expect(row?.closest("button")?.classList).toContain("w-60");
   });
 
   it("renders nothing before a result loads", () => {
@@ -95,6 +108,36 @@ describe("TryFairPolygonLegend in the try-now map column", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    screenSize.isSmallViewport = false;
+  });
+
+  it("starts folded on a phone, where it floats over the map, and opens on tap", () => {
+    screenSize.isSmallViewport = true;
+    renderInColumn(100, 300);
+
+    expect(screen.queryByText("1 feature detected")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByText("1 feature detected")).toBeInTheDocument();
+  });
+
+  it("is folded on a phone from its very first render", () => {
+    screenSize.isSmallViewport = true;
+    const html = renderToString(
+      <TryFairPolygonLegend predictions={collection(1)} position="static" />,
+    );
+
+    expect(html).not.toContain("1 feature detected");
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("wraps long class names on a phone so the list only scrolls down", () => {
+    screenSize.isSmallViewport = true;
+    renderInColumn(100, 300);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+
+    expect(
+      screen.getByText("1 feature detected").closest("p")?.className,
+    ).toContain("break-words");
   });
 
   it("starts folded when its column can't fit everything", () => {

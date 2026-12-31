@@ -488,6 +488,69 @@ describe("Whole imagery outline", () => {
     );
   });
 
+  it("counts the tiles and area of the part of an upload that lies on the imagery", () => {
+    const feature = {
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [
+          [
+            [0.00025, 0.00025],
+            [2, 0.00025],
+            [2, 2],
+            [0.00025, 2],
+            [0.00025, 0.00025],
+          ],
+        ],
+      },
+    };
+    const { result } = renderHook(() =>
+      useMapLargeArea({
+        ...options,
+        isOpened: true,
+        imageryFootprint: footprint,
+        initialArea: { feature, fileName: "area.geojson" },
+      }),
+    );
+    expect(result.current.selectedTileCount).toBe(1);
+    expect(result.current.selectedSquareMeters).toBeCloseTo(385, -1);
+  });
+
+  it("refuses an uploaded file over the tile limit and says why", async () => {
+    const wide = { ...options, imageryBounds: [0, 0, 10, 10] as BBOX };
+    const { result } = renderHook(() =>
+      useMapLargeArea({ ...wide, isOpened: true }),
+    );
+    const file = {
+      name: "big.geojson",
+      text: async () =>
+        JSON.stringify({
+          type: "Polygon",
+          coordinates: [
+            [
+              [0, 0],
+              [1, 0],
+              [1, 1],
+              [0, 1],
+              [0, 0],
+            ],
+          ],
+        }),
+    };
+    await act(async () => {
+      await result.current.handleFileChange({
+        target: { files: [file] },
+      } as unknown as React.ChangeEvent<HTMLInputElement>);
+    });
+    expect(result.current.selectedAOI).toBeNull();
+    expect(mocks.warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^The area covers [\d,]+ tiles at zoom 17, more than the 50,000-tile limit\. Upload a smaller area or lower the resolution\.$/,
+      ),
+    );
+  });
+
   it("allows Whole imagery when the bbox is too large but the imagery inside is not", () => {
     const wide = { ...options, imageryBounds: [0, 0, 10, 10] as BBOX };
     const { result, rerender } = renderHook(

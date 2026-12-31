@@ -232,6 +232,7 @@ def _run_drift(out: StringIO, base_models=(), local_models=(), datasets=()) -> N
         patch(f"{DRIFT}.list_base_models", return_value=list(base_models)),
         patch(f"{DRIFT}.list_local_models", return_value=list(local_models)),
         patch(f"{DRIFT}.list_datasets", return_value=list(datasets)),
+        patch(f"{DRIFT}.list_predictions", return_value=[]),
     ):
         call_command("check_stac_drift", stdout=out)
 

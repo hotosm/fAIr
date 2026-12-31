@@ -1,13 +1,15 @@
 from django.db import models
-from django.db.models import OuterRef, Subquery
-from django.db.models.functions import Coalesce
+from django.db.models import OuterRef, Subquery, Value
+from django.db.models.functions import Cast, Coalesce, Concat
 
 from accounts.models import OsmUser
-from modelregistry.models import BaseModel, LocalModel
+from modelregistry.models import BaseModel, LocalModel, Pinnable
 from shared.chips import DOWNLOAD_STEP
 from shared.enums import PipelineRunStatus, PredictionStage, Visibility
 from shared.imagery import InputImagery
 from shared.run_status import is_terminal
+
+STAC_ID_PREFIX = "prediction-"
 
 
 def _model_field(model: type[BaseModel] | type[LocalModel], field: str) -> Subquery:
@@ -26,8 +28,11 @@ class PredictionQuerySet(models.QuerySet):
             category=_registered_model_field("category_id"),
         )
 
+    def with_star_key(self) -> "PredictionQuerySet":
+        return self.annotate(star_key=Concat(Value(STAC_ID_PREFIX), Cast("pk", models.CharField())))
 
-class Prediction(InputImagery):
+
+class Prediction(InputImagery, Pinnable):
     zenml_run_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     local_model_stac_id = models.CharField(max_length=64)
     # Stable across a local model's versions, whose STAC item ids differ.
@@ -70,6 +75,10 @@ class Prediction(InputImagery):
     )
 
     objects = PredictionQuerySet.as_manager()
+
+    @property
+    def stac_id(self) -> str:
+        return f"{STAC_ID_PREFIX}{self.pk}"
 
     @property
     def is_finished(self) -> bool:

@@ -19,3 +19,4 @@ class UserState(models.Model):
     class Meta:
         db_table = "user_state"
         ordering = ["-timestamp"]
+        indexes = [models.Index(fields=["timestamp"])]

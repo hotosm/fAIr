@@ -20,15 +20,20 @@ const renderNotFound = (from: string) =>
 describe("PageNotFound", () => {
   afterEach(cleanup);
 
-  it.each(["/ai-models/3", "/datasets/1"])(
-    "sends the user home from %s, a hidden page",
-    (from) => {
-      renderNotFound(from);
+  it("sends the user home from a hidden page", () => {
+    renderNotFound("/ai-models/3");
 
-      expect(screen.getByText(/page not found/i)).toBeTruthy();
-      fireEvent.click(screen.getByText(/go to homepage/i));
+    expect(screen.getByText(/page not found/i)).toBeTruthy();
+    fireEvent.click(screen.getByText(/go to homepage/i));
 
-      expect(screen.getByRole("status").textContent).toBe("/");
-    },
-  );
+    expect(screen.getByRole("status").textContent).toBe("/");
+  });
+
+  it("sends the user to the list from a missing dataset", () => {
+    renderNotFound("/datasets/1");
+
+    fireEvent.click(screen.getByText(/explore training datasets/i));
+
+    expect(screen.getByRole("status").textContent).toBe("/datasets");
+  });
 });

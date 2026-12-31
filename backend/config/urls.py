@@ -19,12 +19,17 @@ _APP_VERSION = tomllib.loads(
     (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
 )["project"]["version"]
 
+# The image writes its bundled fAIr-models commit here; staging previews append theirs (chart/).
+FAIR_MODELS_REVISION = Path("/opt/fair-models/REVISION")
+
 
 def home(_request):
+    revisions = FAIR_MODELS_REVISION.read_text().split() if FAIR_MODELS_REVISION.exists() else []
     return JsonResponse(
         {
             "name": "fAIr API",
             "app_version": _APP_VERSION,
+            "fair_models_revisions": revisions,
             "api_version": api_settings.DEFAULT_VERSION,
             "schema": "/api/schema/",
             "docs": "/api/docs/",

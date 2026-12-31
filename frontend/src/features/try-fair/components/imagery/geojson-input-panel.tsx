@@ -118,6 +118,7 @@ export const GeoJSONInputPanel = ({
   onApply,
   bbox,
   area,
+  areaPending = false,
   imageryUrl,
   submitLabel,
   disabled = false,
@@ -134,6 +135,8 @@ export const GeoJSONInputPanel = ({
   actionsTarget: HTMLElement | null;
   bbox: BBOX | null;
   area?: PreviewArea;
+  /** The picked imagery is not applied yet, so the area to fetch is not known. */
+  areaPending?: boolean;
   imageryUrl?: string;
 }) => {
   const [kind, setKind] = useState<Kind>(kindOf(value));
@@ -141,6 +144,7 @@ export const GeoJSONInputPanel = ({
     osmTagRows(sourceOSMTags(input, value)),
   );
   const [newTag, setNewTag] = useState("");
+  const [editingRow, setEditingRow] = useState<string | null>(null);
   const [osmKind, setOsmKind] = useState<OSMSourceKind>(
     value.source === "postpass" ? "postpass" : "raw-data",
   );
@@ -158,6 +162,7 @@ export const GeoJSONInputPanel = ({
   const [now, setNow] = useState(() => Date.now());
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const tagInputRef = useRef<HTMLInputElement>(null);
   const noun = input.noun;
 
   useEffect(() => {
@@ -279,14 +284,19 @@ export const GeoJSONInputPanel = ({
 
   const addTag = () => {
     const tag = parseOSMTag(newTag);
+    setEditingRow(null);
     if (!tag) return;
     const row = osmTagRows(Object.fromEntries([tag]))[0];
+    setNewTag("");
+    if (tagRows.includes(row)) return;
     setTagRows((rows) => [
-      ...rows.filter((current) => parseOSMTag(current)?.[0] !== tag[0]),
+      ...rows.filter(
+        (current) =>
+          current !== editingRow && parseOSMTag(current)?.[0] !== tag[0],
+      ),
       row,
     ]);
     clearOSMPreview();
-    setNewTag("");
   };
 
   const tags = osmTagsFromRows(tagRows);
@@ -360,7 +370,9 @@ export const GeoJSONInputPanel = ({
       : (errors[kind] ??
         loadedLine ??
         (kind === "osm"
-          ? "Fetch to see what the selected area holds."
+          ? areaPending
+            ? `Apply the imagery to fetch ${noun} for its area.`
+            : "Fetch to see what the selected area holds."
           : kind === "map-request"
             ? null
             : "Load to see it on the map."));
@@ -403,17 +415,31 @@ export const GeoJSONInputPanel = ({
               <p className="text-xs">Tags</p>
               <ul
                 aria-label="OpenStreetMap tags"
-                className="flex flex-col rounded-lg border border-gray-border"
+                className="flex flex-col gap-1.5"
               >
                 {tagRows.map((row) => {
-                  const key = parseOSMTag(row)?.[0] ?? row;
+                  const [key, values] = parseOSMTag(row) ?? [row, []];
                   const found = preview?.countsByTag?.[key];
                   return (
                     <li
                       key={row}
-                      className="flex items-center justify-between gap-3 border-b border-gray-border px-3 py-2.5 text-xs hover:bg-off-white"
+                      className="flex items-center justify-between gap-3 rounded-lg bg-frosted-blue px-3 py-2.5 text-xs hover:bg-off-white"
                     >
-                      <span className="min-w-0 break-all">{row}</span>
+                      <button
+                        type="button"
+                        title={`Edit ${row}`}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setNewTag(row);
+                          setEditingRow(row);
+                          tagInputRef.current?.focus();
+                        }}
+                        className="-mx-2 -my-2.5 min-w-0 break-all rounded px-2 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                      >
+                        {values.length > 3
+                          ? `${key}=${values[0]} +${values.length - 1}`
+                          : row}
+                      </button>
                       <span className="flex shrink-0 items-center gap-3 text-grey">
                         {found !== undefined && <span>{found} found</span>}
                         <button
@@ -435,6 +461,7 @@ export const GeoJSONInputPanel = ({
                 })}
                 <li>
                   <input
+                    ref={tagInputRef}
                     aria-label="Add a tag"
                     value={newTag}
                     onChange={(event) => setNewTag(event.target.value)}
@@ -446,7 +473,7 @@ export const GeoJSONInputPanel = ({
                     }}
                     onBlur={addTag}
                     placeholder="Add a tag, for example building=yes"
-                    className="w-full rounded-b-lg px-3 py-2.5 text-xs outline-none placeholder:text-grey hover:bg-off-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                    className="w-full rounded-lg bg-frosted-blue px-3 py-2.5 text-xs outline-none placeholder:text-grey hover:bg-off-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                   />
                 </li>
               </ul>
@@ -472,6 +499,7 @@ export const GeoJSONInputPanel = ({
                     disabled={
                       busy === "osm" ||
                       !bbox ||
+                      areaPending ||
                       !input.geometryType ||
                       tagRows.length === 0
                     }
@@ -728,7 +756,7 @@ const MapRequestList = ({
       <ul
         role="radiogroup"
         aria-label="My map requests"
-        className="flex max-h-[292px] flex-col overflow-y-auto rounded-lg border border-gray-border"
+        className="flex max-h-[292px] flex-col gap-1.5 overflow-y-auto"
       >
         {requests.map((request) => {
           const { name } = request;
@@ -736,7 +764,7 @@ const MapRequestList = ({
           return (
             <li
               key={request.id}
-              className="flex items-stretch border-b border-gray-border last:border-b-0"
+              className="flex shrink-0 items-stretch overflow-hidden rounded-lg bg-frosted-blue"
             >
               <button
                 type="button"

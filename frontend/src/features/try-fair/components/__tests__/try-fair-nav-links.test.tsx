@@ -33,10 +33,10 @@ describe("StartMappingNavlinks", () => {
     ).toBeInTheDocument();
   });
 
-  it("says how large an area a signed-in user can request", () => {
+  it("offers a signed-in user a larger area in the background", () => {
     render(<StartMappingNavlinks />);
     expect(
-      screen.getByText("Map an area up to 5,000 km² in the background."),
+      screen.getByText("Map a larger area in the background."),
     ).toBeInTheDocument();
   });
 

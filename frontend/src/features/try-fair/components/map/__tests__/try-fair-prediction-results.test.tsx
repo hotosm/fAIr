@@ -199,3 +199,81 @@ describe("TryFairPredictionsLayer points view", () => {
     expect(layers[0].source).toBe("try-fair-predictions-points");
   });
 });
+
+describe("TryFairPredictionsLayer from tiles", () => {
+  const tileMap = () => {
+    const layers: Record<
+      string,
+      { id: string; "source-layer"?: string; filter?: unknown }
+    > = {};
+    const map = {
+      getStyle: () => ({}),
+      getLayer: (id: string) => layers[id],
+      getSource: () => undefined,
+      removeLayer: vi.fn(),
+      removeSource: vi.fn(),
+      addSource: vi.fn(),
+      addLayer: (layer: { id: string }) => (layers[layer.id] = layer),
+      setFilter: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+      getCanvas: () => ({ style: {} }),
+    };
+    return { map, layers };
+  };
+  const confident: ["==", ["get", string], number] = [
+    "==",
+    ["get", "class"],
+    1,
+  ];
+  // Stable, as the pages memoise it.
+  const bbox: [number, number, number, number] = [0, 0, 1, 1];
+  const renderTiles = (
+    map: ReturnType<typeof tileMap>["map"],
+    filter: typeof confident | null,
+  ) => (
+    <TryFairPredictionsLayer
+      map={map as unknown as Map}
+      predictions={null}
+      predictionBBox={bbox}
+      outputType={TryFairMapOutputType.POLYGON}
+      tiles={{ url: "https://example.org/predictions.pmtiles", filter }}
+    />
+  );
+
+  it("draws a large result from its PMTiles", () => {
+    const { map, layers } = tileMap();
+    render(renderTiles(map, null));
+
+    expect(map.addSource).toHaveBeenCalledWith("try-fair-predictions", {
+      type: "vector",
+      url: "pmtiles://https://example.org/predictions.pmtiles",
+    });
+    expect(Object.keys(layers).sort()).toEqual([
+      "try-fair-predictions-casing",
+      "try-fair-predictions-circle",
+      "try-fair-predictions-fill",
+      "try-fair-predictions-outline",
+    ]);
+    for (const layer of Object.values(layers)) {
+      expect(layer["source-layer"]).toBe("predictions");
+    }
+  });
+
+  it("applies a changed filter to the tile layers without reloading the tiles", () => {
+    const { map } = tileMap();
+    const { rerender } = render(renderTiles(map, null));
+    rerender(renderTiles(map, confident));
+
+    expect(map.addSource).toHaveBeenCalledTimes(1);
+    expect(map.setFilter).toHaveBeenCalledWith("try-fair-predictions-fill", [
+      "all",
+      ["==", ["geometry-type"], "Polygon"],
+      confident,
+    ]);
+    expect(map.setFilter).toHaveBeenCalledWith(
+      "try-fair-predictions-outline",
+      confident,
+    );
+  });
+});

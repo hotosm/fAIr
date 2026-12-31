@@ -39,7 +39,7 @@ import { ToolTip } from "@/components/ui/tooltip";
 import { useTryFairParams } from "@/features/try-fair/hooks/use-try-fair-params";
 import { AdvancedModelPicker } from "@/features/try-fair/components/model-picker/advanced-model-picker-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -122,6 +122,12 @@ export const TryFairSidebar = ({
   const { isAuthenticated } = useAuth();
   const advancedSettingsDropdownRef = useRef<SlDropdownType>(null);
   const [isAdvancedSheetOpen, setIsAdvancedSheetOpen] = useState(false);
+  const [isMappedNoteShown, setIsMappedNoteShown] = useState(false);
+  useEffect(() => {
+    if (!isMappedNoteShown) return;
+    const hideNote = setTimeout(() => setIsMappedNoteShown(false), 3000);
+    return () => clearTimeout(hideNote);
+  }, [isMappedNoteShown]);
   // A new key remounts the panel, which discards unapplied edits on close and on predict.
   const [advancedSettingsClosings, setAdvancedSettingsClosings] = useState(0);
   const advancedSettingsKey = `${selectedModel?.id}-${advancedSettingsClosings}-${isPredicting}`;
@@ -185,7 +191,17 @@ export const TryFairSidebar = ({
         {/* Vertical divider */}
         <div className="w-px my-2 bg-gray-border shrink-0" />
 
-        <div data-tour="map" className="flex items-center gap-2 p-2.5">
+        <div
+          data-tour="map"
+          className="flex items-center gap-2 p-2.5"
+          // A disabled button sends no click, but its pointerup still reaches here.
+          onPointerUp={(event) =>
+            event.pointerType !== "mouse" &&
+            isMapped &&
+            !isPredicting &&
+            setIsMappedNoteShown(true)
+          }
+        >
           {isPredicting ? (
             <>
               <Button
@@ -202,18 +218,30 @@ export const TryFairSidebar = ({
               </Button>
             </>
           ) : (
-            <Button
-              type="button"
-              size="medium"
-              className="flex gap-2 items-center"
-              rounded
-              onClick={onMap}
-              disabled={isMapButtonDisabled}
-              fontSize="12px"
+            <ToolTip
+              content={
+                isMapped
+                  ? TRY_FAIR_PAGE_CONTENT.sidebar.mapButtonUpToDate
+                  : null
+              }
+              pinned={isMappedNoteShown}
+              placement={tipPlacement}
+              distance={isSmallViewport ? undefined : 28}
+              className={isSmallViewport ? undefined : "[--max-width:24rem]"}
             >
-              <MapPlayIcon className="size-4" />
-              Map
-            </Button>
+              <Button
+                type="button"
+                size="medium"
+                className="flex gap-2 items-center"
+                rounded
+                onClick={onMap}
+                disabled={isMapButtonDisabled}
+                fontSize="12px"
+              >
+                <MapPlayIcon className="size-4" />
+                Map
+              </Button>
+            </ToolTip>
           )}
         </div>
       </div>
@@ -250,7 +278,7 @@ export const TryFairSidebar = ({
       )}
 
       {isMapped && !isPredicting && (
-        <p role="status" className="!mt-1 text-xs text-grey">
+        <p role="status" className="sr-only">
           {TRY_FAIR_PAGE_CONTENT.sidebar.mapButtonUpToDate}
         </p>
       )}
@@ -324,12 +352,12 @@ export const TryFairSidebar = ({
       </div>
 
       {/* ── Parameters ── */}
-      <div className="p-3 border bg-gray-white rounded-lg border-gray-border space-y-4 flex flex-col">
+      <div className="p-3 bg-frosted-blue rounded-lg space-y-4 flex flex-col">
         {/* Section header */}
         <div className="flex w-full justify-between items-center">
           <div className="flex items-center gap-2">
             <ParametersIcon />
-            <p className="text-dark font-bold uppercase text-xs">
+            <p className="text-dark font-semibold text-sm">
               {TRY_FAIR_PAGE_CONTENT.sidebar.parameters.label}
             </p>
             <InfoTip
@@ -505,7 +533,7 @@ export const TryFairSidebar = ({
               onClick={() => setIsAdvancedSheetOpen(true)}
               className={advancedSettingsTriggerClassName}
             >
-              Advanced Settings
+              Advanced settings
               <span className="text-lg leading-none">›</span>
             </button>
             {/* Portalled: the settings sheet moves with a transform, which
@@ -557,7 +585,7 @@ export const TryFairSidebar = ({
                 disabled={isPredicting}
                 className={advancedSettingsTriggerClassName}
               >
-                Advanced Settings
+                Advanced settings
                 <span className="text-lg leading-none">›</span>
               </button>
             }

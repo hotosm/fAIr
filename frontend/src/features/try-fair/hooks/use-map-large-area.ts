@@ -1,8 +1,4 @@
-import {
-  MAP_LARGE_AREA_MAX_SIZE_SQKM,
-  MAP_LARGE_AREA_MAX_SIZE_SQM,
-  TMS_SOURCE_ID,
-} from "@/config";
+import { MAP_LARGE_AREA_MAX_TILES, TMS_SOURCE_ID } from "@/config";
 import { featureCollection, feature } from "@turf/helpers";
 import intersect from "@turf/intersect";
 import { RasterTileSource } from "maplibre-gl";
@@ -13,7 +9,6 @@ import { BBOX, Feature } from "@/types";
 import {
   calculateGeoJSONArea,
   featureIsWithinBounds,
-  formatAreaInAppropriateUnit,
   getGeoJSONFeatureBounds,
   showErrorToast,
   showSuccessToast,
@@ -37,7 +32,10 @@ import {
 } from "@/features/try-fair/api/map-large-area";
 import { useStartMappingStore } from "@/features/try-fair/utils/start-mapping-store";
 import { getModelImagery } from "@/features/try-fair/utils/common";
-import { getTileZoomForResolution } from "@/features/try-fair/utils/tile-math";
+import {
+  countBoundingBoxTiles,
+  getTileZoomForResolution,
+} from "@/features/try-fair/utils/tile-math";
 import {
   AreaFromFile,
   parseAOIGeoJSON,
@@ -121,9 +119,6 @@ export const useMapLargeArea = ({
       ? createFeatureFromBounds(activeImageryBounds)
       : null;
   }, [imageryFootprint, hasImageryExtent, activeImageryBounds]);
-  const isWholeAreaDisabled =
-    !wholeArea || calculateGeoJSONArea(wholeArea) > MAP_LARGE_AREA_MAX_SIZE_SQM;
-
   const { mutate: submitMapLargeArea, isPending: isSubmittingMapLargeArea } =
     useSubmitMapLargeArea();
 
@@ -136,6 +131,30 @@ export const useMapLargeArea = ({
     parameterOverrides,
     inputSources,
   } = useTryFairParams();
+  const zoom = getTileZoomForResolution(resolution);
+  // The backend fetches every whole tile in the area, so a drawn or uploaded area is cut to the imagery.
+  const requestGeometry = useCallback(
+    (area: Feature, tab: AOITab) =>
+      tab === "whole" || !imageryFootprint
+        ? area.geometry
+        : intersect(
+            featureCollection([
+              feature(area.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon),
+              feature(imageryFootprint),
+            ]),
+          )?.geometry,
+    [imageryFootprint],
+  );
+  const requestTileCount = useCallback(
+    (area: Feature, tab: AOITab) => {
+      const geometry = requestGeometry(area, tab);
+      return geometry ? countBoundingBoxTiles(geometry, zoom) : 0;
+    },
+    [requestGeometry, zoom],
+  );
+  const isWholeAreaDisabled =
+    !wholeArea ||
+    countBoundingBoxTiles(wholeArea.geometry, zoom) > MAP_LARGE_AREA_MAX_TILES;
   const [isResolvingInputs, setIsResolvingInputs] = useState(false);
   const [fetchingInput, setFetchingInput] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AOITab>("draw");
@@ -396,12 +415,10 @@ export const useMapLargeArea = ({
 
     // Only a maximum limit applies to a Map Large Area request — there is no
     // minimum, and the area may extend beyond the imagery bounds.
-    const drawnArea = calculateGeoJSONArea(latestFeature);
-    if (drawnArea > MAP_LARGE_AREA_MAX_SIZE_SQM) {
+    const drawnTiles = requestTileCount(latestFeature, "draw");
+    if (drawnTiles > MAP_LARGE_AREA_MAX_TILES) {
       showWarningToast(
-        `The selected area (${formatAreaInAppropriateUnit(
-          drawnArea,
-        )}) is larger than the ${MAP_LARGE_AREA_MAX_SIZE_SQKM.toLocaleString()} km² limit. Please draw a smaller area.`,
+        `The area covers ${drawnTiles.toLocaleString()} tiles at zoom ${zoom}, more than the ${MAP_LARGE_AREA_MAX_TILES.toLocaleString()}-tile limit. Draw a smaller area or lower the resolution.`,
       );
       terraDraw.clear();
       setSelectedAOI(null);
@@ -420,7 +437,7 @@ export const useMapLargeArea = ({
 
     setSelectedAOI(latestFeature);
     setDrawingMode(DrawingModes.STATIC);
-  }, [activeImageryBounds, terraDraw, setDrawingMode]);
+  }, [activeImageryBounds, terraDraw, setDrawingMode, zoom, requestTileCount]);
 
   useEffect(() => {
     if (!terraDraw) return;
@@ -481,6 +498,14 @@ export const useMapLargeArea = ({
         }
       }
 
+      const uploadedTiles = requestTileCount(uploadedFeature, "upload");
+      if (uploadedTiles > MAP_LARGE_AREA_MAX_TILES) {
+        showWarningToast(
+          `The area covers ${uploadedTiles.toLocaleString()} tiles at zoom ${zoom}, more than the ${MAP_LARGE_AREA_MAX_TILES.toLocaleString()}-tile limit. Upload a smaller area or lower the resolution.`,
+        );
+        return;
+      }
+
       if (terraDraw) {
         try {
           const snapshot = terraDraw.getSnapshot();
@@ -536,29 +561,26 @@ export const useMapLargeArea = ({
     setDrawingMode(DrawingModes.POLYGON);
   }, [clearTerraDraw, setDrawingMode]);
 
+  const selectedTileCount = useMemo(
+    () => (selectedAOI ? requestTileCount(selectedAOI, activeTab) : null),
+    [selectedAOI, activeTab, requestTileCount],
+  );
+  const selectedSquareMeters = useMemo(() => {
+    const geometry = selectedAOI && requestGeometry(selectedAOI, activeTab);
+    return geometry
+      ? calculateGeoJSONArea({ type: "Feature", properties: {}, geometry })
+      : 0;
+  }, [selectedAOI, activeTab, requestGeometry]);
+
   const handleSubmit = async () => {
     if (!selectedAOI || !description.trim() || !selectedModel) return;
-    // The backend fetches every whole tile in the area, so a drawn or uploaded area is cut to the imagery.
-    const geometry =
-      activeTab === "whole" || !imageryFootprint
-        ? selectedAOI.geometry
-        : intersect(
-            featureCollection([
-              feature(
-                selectedAOI.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon,
-              ),
-              feature(imageryFootprint),
-            ]),
-          )?.geometry;
+    const geometry = requestGeometry(selectedAOI, activeTab);
     if (!geometry) {
       showWarningToast(
         "The area is outside the imagery. Choose an area on it.",
       );
       return;
     }
-
-    // Convert resolution to numeric zoom level
-    const zoomNumber = getTileZoomForResolution(resolution);
 
     // Extra dynamic inference parameters from STAC
     const extraParams: Record<string, unknown> = {};
@@ -613,7 +635,7 @@ export const useMapLargeArea = ({
     const payload: MapLargeAreaRequest = {
       model_stac_id: selectedModel.id,
       imagery,
-      zoom: zoomNumber,
+      zoom,
       description: description,
       params: {
         confidence_threshold: confidence,
@@ -664,5 +686,8 @@ export const useMapLargeArea = ({
     isWholeAreaDisabled,
     hasImageryExtent,
     frameImagery,
+    zoom,
+    selectedTileCount,
+    selectedSquareMeters,
   };
 };

@@ -13,4 +13,14 @@ describe("useScreenSize", () => {
     const { result } = renderHook(() => useScreenSize());
     expect(result.current.isSmallViewport).toBe(isSmall);
   });
+
+  it("knows a phone is small on the very first render", () => {
+    window.innerWidth = 390;
+    const renders: boolean[] = [];
+    renderHook(() => {
+      const { isSmallViewport } = useScreenSize();
+      renders.push(isSmallViewport);
+    });
+    expect(renders[0]).toBe(true);
+  });
 });

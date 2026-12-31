@@ -1,4 +1,5 @@
 {{- $bundle := eq (.Values.frontend.mode | default "bundleWithBackend") "bundleWithBackend" -}}
+{{- $previews := .Values.backend.previewModels -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,8 +31,10 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if $bundle }}
+      {{- if or $bundle $previews }}
       initContainers:
+      {{- end }}
+      {{- if $bundle }}
         # Copies the built SPA into the shared volume the API pod serves via
         # Django/WhiteNoise (SERVE_FRONTEND=true, see configmap).
         - name: frontend-assets
@@ -45,6 +48,31 @@ spec:
           volumeMounts:
             - name: frontend-html
               mountPath: /frontend_html
+      {{- end }}
+      {{- if $previews }}
+        - name: preview-models
+          image: {{ include "fair.backend.image" . }}
+          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              cp -r /opt/fair-models/. /fair-models/
+              mkdir /tmp/previews
+              cd /tmp/previews
+              git init -q
+              {{- range $previews }}
+              {{- if not (and (regexMatch "^[0-9a-f]{40}$" (toString .sha)) (regexMatch "^[a-z0-9_]+$" (toString .name))) }}
+              {{- fail (printf "backend.previewModels entry %v needs a 40-character sha and a lower-case name" .) }}
+              {{- end }}
+              git fetch -q --depth=1 https://github.com/hotosm/fAIr-models.git {{ .sha }}
+              rm -rf /fair-models/models/{{ .name }}
+              git --work-tree=/fair-models checkout -q FETCH_HEAD -- models/{{ .name }}
+              echo {{ .sha }} >> /fair-models/REVISION
+              {{- end }}
+          volumeMounts:
+            - name: fair-models
+              mountPath: /fair-models
       {{- end }}
       containers:
         - name: api
@@ -81,10 +109,17 @@ spec:
             - name: DATABASE_URL
               value: {{ include "fair.databaseUrl" . | quote }}
             {{- end }}
-          {{- if $bundle }}
+          {{- if or $bundle $previews }}
           volumeMounts:
+          {{- end }}
+          {{- if $bundle }}
             - name: frontend-html
               mountPath: /app/frontend_html
+              readOnly: true
+          {{- end }}
+          {{- if $previews }}
+            - name: fair-models
+              mountPath: /opt/fair-models
               readOnly: true
           {{- end }}
           {{- with .Values.backend.livenessProbe }}
@@ -103,49 +138,66 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-        {{- if .Values.backend.djangoQ.enabled }}
-        - name: django-q
-          image: {{ include "fair.backend.image" . }}
-          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+        {{- range $worker := list
+          (dict "name" "django-q" "queue" "default" "values" .Values.backend.djangoQ)
+          (dict "name" "dataset-worker" "queue" "datasets" "values" .Values.backend.datasetWorker) }}
+        {{- if $worker.values.enabled }}
+        - name: {{ $worker.name }}
+          image: {{ include "fair.backend.image" $ }}
+          imagePullPolicy: {{ $.Values.image.backend.pullPolicy }}
           command:
             - python
             - manage.py
             - db_worker
+            - --queue-name={{ $worker.queue }}
           envFrom:
             - configMapRef:
-                name: {{ include "fair.backend.fullname" . }}
-            {{- with .Values.backend.envFrom }}
+                name: {{ include "fair.backend.fullname" $ }}
+            {{- with $.Values.backend.envFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           env:
-            {{- if .Values.postgres.enabled }}
-            {{- include "fair.postgresDatabaseUrlEnv" . | nindent 12 }}
+            {{- if $.Values.postgres.enabled }}
+            {{- include "fair.postgresDatabaseUrlEnv" $ | nindent 12 }}
             {{- else }}
             - name: DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  {{- if .Values.externalDatabase.existingSecret }}
-                  name: {{ .Values.externalDatabase.existingSecret }}
-                  key: {{ .Values.externalDatabase.existingSecretKey }}
+                  {{- if $.Values.externalDatabase.existingSecret }}
+                  name: {{ $.Values.externalDatabase.existingSecret }}
+                  key: {{ $.Values.externalDatabase.existingSecretKey }}
                   {{- else }}
-                  name: {{ include "fair.backend.fullname" . }}-db
+                  name: {{ include "fair.backend.fullname" $ }}-db
                   key: password
                   {{- end }}
             - name: DATABASE_URL
-              value: {{ include "fair.databaseUrl" . | quote }}
+              value: {{ include "fair.databaseUrl" $ | quote }}
             {{- end }}
-          {{- with .Values.backend.djangoQ.resources }}
+          {{- if $previews }}
+          volumeMounts:
+            - name: fair-models
+              mountPath: /opt/fair-models
+              readOnly: true
+          {{- end }}
+          {{- with $worker.values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.backend.securityContext }}
+          {{- with $.Values.backend.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
         {{- end }}
-      {{- if $bundle }}
+        {{- end }}
+      {{- if or $bundle $previews }}
       volumes:
+      {{- end }}
+      {{- if $bundle }}
         - name: frontend-html
+          emptyDir: {}
+      {{- end }}
+      {{- if $previews }}
+        - name: fair-models
           emptyDir: {}
       {{- end }}
       {{- with .Values.backend.nodeSelector }}

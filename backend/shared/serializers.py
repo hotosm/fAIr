@@ -17,7 +17,7 @@ TMS_PLACEHOLDERS = ("{x}", "{y}", "{z}")
 # TMS tile zoom bounds accepted for dataset creation and prediction submission
 # (not the config-driven PMTiles generation range).
 MIN_ZOOM = 14
-MAX_ZOOM = 22
+MAX_ZOOM = 24
 
 
 def validate_public_url(value: str, schemes: tuple[str, ...]) -> str:
@@ -90,6 +90,18 @@ class StacAssetSerializer(serializers.Serializer):
     type = serializers.CharField(required=False)
     title = serializers.CharField(required=False)
     roles = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class MapPointsSerializer(serializers.Serializer):
+    """GeoJSON FeatureCollection of points with `id`, `title` and `category` properties."""
+
+    type = serializers.CharField(default="FeatureCollection")
+    features = serializers.ListField(child=serializers.DictField())
+
+
+class HashtagSerializer(serializers.Serializer):
+    tag = serializers.CharField()
+    count = serializers.IntegerField()
 
 
 class StacFacetSerializer(serializers.Serializer):

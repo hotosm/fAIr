@@ -10,7 +10,6 @@ export const SHARED_CONTENT: TSharedContent = {
     hamburgerMenuAlt: "Hamburger Menu Icon",
     hamburgerMenuTitle: "Toggle Menu",
     routes: {
-      startMapping: "Start Mapping",
       exploreModels: "Explore Models",
       exploreDatasets: "Datasets",
       about: "About",
@@ -175,6 +174,7 @@ export const SHARED_CONTENT: TSharedContent = {
   },
   protectedPage: {
     ctaButton: "Log in",
+    homeLink: "Go to the home page",
     messageParagraph:
       "Some pages, such as your map requests, are only for logged-in users. Log in to open this one.",
     messageTitle: "This page is private",

@@ -7,7 +7,7 @@ import { ClusterIcon } from "@/components/ui/icons/cluster-icon";
 import { PolygonIcon } from "@/components/ui/icons/polygon-icon";
 import { LineIcon } from "@/components/ui/icons/line-icon";
 import React from "react";
-import { TRY_FAIR_GRID_SIZE } from "@/config";
+import { HOT_IMAGERY_COLLECTION_ID, TRY_FAIR_GRID_SIZE } from "@/config";
 import { ImagerySource, ModelType, TileServiceType } from "@/enums";
 import { getTileServerTypeFromURL } from "@/utils/regex-utils";
 import {
@@ -130,7 +130,7 @@ export const TRY_FAIR_RESOLUTION_ZOOM: Record<TryFairResolution, number> = {
 };
 
 /** Zoom levels Advanced Settings accepts as a resolution. */
-export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 22 } as const;
+export const TRY_FAIR_ZOOM_RANGE = { min: 16, max: 24 } as const;
 
 export type ModelZoom = { recommended: number; min: number; max: number };
 
@@ -354,6 +354,23 @@ export const withinDate = (iso: string | null, preset: DatePreset): boolean => {
 export const formatGsd = (gsd: number | null): string => {
   if (gsd == null) return "N/A";
   return gsd < 1 ? `${Math.round(gsd * 100)} cm` : `${gsd.toFixed(1)} m`;
+};
+
+/** UTC date and time, as satellite scenes taken seconds apart differ only in time; date only for OpenAerialMap, where a time range can stand in for the capture time. */
+export const formatAcquiredAt = ({
+  acquiredAt,
+  collection,
+}: {
+  acquiredAt: string | null;
+  collection: string;
+}): string => {
+  if (!acquiredAt) return "Unknown date";
+  const date = new Date(acquiredAt);
+  if (Number.isNaN(date.getTime())) return acquiredAt;
+  const [day, time] = date.toISOString().slice(0, 19).split("T");
+  return collection === HOT_IMAGERY_COLLECTION_ID || time === "00:00:00"
+    ? day
+    : `${day} ${time} UTC`;
 };
 
 export const withinResolution = (
