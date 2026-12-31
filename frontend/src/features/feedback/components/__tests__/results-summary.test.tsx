@@ -98,3 +98,12 @@ describe("ResultsSummary detected swatch", () => {
     expect(detectedSwatch()).toContain("rounded-full");
   });
 });
+
+describe("ResultsSummary counts", () => {
+  it("writes large counts with thousands separators", () => {
+    render(
+      <ResultsSummary detectedCount={227056} onProvideFeedback={() => {}} />,
+    );
+    expect(screen.getByText("227,056 features detected")).toBeInTheDocument();
+  });
+});

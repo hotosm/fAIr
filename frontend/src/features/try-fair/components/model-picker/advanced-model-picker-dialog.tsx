@@ -34,7 +34,10 @@ import {
   FeatureListItem,
 } from "@/features/try-fair/components/model-picker/feature-to-map-list";
 import { APIBaseModelItem } from "@/features/try-fair/types/data-types";
-import { ModelDetailsDialog } from "@/features/try-fair/components/model-picker/model-details-dialog";
+import {
+  ModelDetailsDialog,
+  formatDay,
+} from "@/features/try-fair/components/model-picker/model-details-dialog";
 import { InfoTip } from "@/features/try-fair/components/info-tip";
 import type { EvaluationArea } from "@/features/try-fair/components/model-picker/model-card-extras";
 import {
@@ -485,15 +488,22 @@ export const AdvancedModelPickerContent = ({
                               </ToolTip>
                             )}
                           </p>
-                          <p className="text-grey text-xs mt-0.5 break-words">
-                            ID: {model.id} ·{" "}
-                            <span className="whitespace-nowrap">
-                              {formatRuns(model)}
-                            </span>
-                            {madeBy && <> · by {madeBy}</>}
-                          </p>
                         </div>
                         <RadioDot selected={isSelected} />
+                      </div>
+                      <div className="flex items-start gap-2 -mt-1.5 mb-2 text-grey text-xs">
+                        <p className="min-w-0 break-words">
+                          ID: {model.id} ·{" "}
+                          <span className="whitespace-nowrap">
+                            {formatRuns(model)}
+                          </span>
+                          {madeBy && <> · by {madeBy}</>}
+                        </p>
+                        {model.created_at && (
+                          <span className="ml-auto shrink-0">
+                            {formatDay(model.created_at)}
+                          </span>
+                        )}
                       </div>
                       <div>
                         <ExperimentalModelBadge

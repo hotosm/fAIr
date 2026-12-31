@@ -5,11 +5,11 @@ export const FEEDBACK_CONTENT = {
     title: "Results",
     provideFeedback: "Provide Feedback",
     detected: (count: number) =>
-      `${count} ${count === 1 ? "feature" : "features"} detected`,
+      `${count.toLocaleString()} ${count === 1 ? "feature" : "features"} detected`,
     valid: (count: number) =>
-      `${count} ${count === 1 ? "feature" : "features"} marked as valid`,
+      `${count.toLocaleString()} ${count === 1 ? "feature" : "features"} marked as valid`,
     invalid: (count: number) =>
-      `${count} ${count === 1 ? "feature" : "features"} marked as invalid`,
+      `${count.toLocaleString()} ${count === 1 ? "feature" : "features"} marked as invalid`,
     downloadLabel: (label: string) => `Download ${label.toLowerCase()}`,
   },
   modal: {

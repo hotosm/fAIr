@@ -8,7 +8,7 @@ import {
 import { EntryPreview } from "@/features/dataset-catalog/components/entry-preview";
 import { useEntryDetails } from "@/features/dataset-catalog/hooks/use-entry-details";
 import type { CatalogEntry } from "@/features/dataset-catalog/types";
-import { entryPath } from "@/features/dataset-catalog/utils/entries";
+import { entryPath, formatDay } from "@/features/dataset-catalog/utils/entries";
 import { FeatureBadge } from "@/features/try-fair/components/model-picker/model-picker-badges";
 import { cn } from "@/utils";
 
@@ -64,9 +64,12 @@ export const CatalogCard = ({
         <div className="flex min-h-3">
           <ShapeTag shape={shape} task={task} />
         </div>
-        <p title={entry.madeBy} className="line-clamp-2 text-sm text-grey">
-          By: <span className="text-dark">{entry.madeBy}</span>
-        </p>
+        <div className="flex items-start gap-2 text-sm text-grey">
+          <p title={entry.madeBy} className="line-clamp-2 min-w-0 break-words">
+            By: <span className="text-dark">{entry.madeBy}</span>
+          </p>
+          <span className="ml-auto shrink-0">{formatDay(entry.createdAt)}</span>
+        </div>
         {advanced && (
           <div className="mt-auto flex items-center gap-2 text-xs text-grey">
             <p title={advancedLine} className="min-w-0 truncate">
