@@ -270,6 +270,14 @@ describe("advanced model picker", () => {
     );
   });
 
+  it("shows the model's date on its card", () => {
+    Object.assign(buildings[0], { created_at: "2026-06-01T12:00:00Z" });
+    setup();
+    expect(
+      within(card("buildings-1")).getByText("1 Jun 2026"),
+    ).toBeInTheDocument();
+  });
+
   it("sorts by most stars when chosen", () => {
     buildings[1].star_count = 5;
     setup();

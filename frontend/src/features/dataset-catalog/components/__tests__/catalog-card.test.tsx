@@ -22,6 +22,7 @@ const DATASET = {
   tileCount: 2630,
   gsd: 0.3,
   starCount: 7,
+  createdAt: "2026-12-30T12:00:00Z",
 } as CatalogEntry;
 const renderCard = (entry: Partial<CatalogEntry>, advanced = true) =>
   render(
@@ -53,7 +54,12 @@ it("names a dataset by its title and shows its number in Basic mode too", () => 
 
 it("says who made the dataset", () => {
   renderCard({ madeBy: "UN Mappers" });
-  expect(screen.getByText("By:")).toHaveTextContent("By: UN Mappers");
+  expect(screen.getByTitle("UN Mappers")).toHaveTextContent("By: UN Mappers");
+});
+
+it("says when the dataset was made", () => {
+  renderCard({}, false);
+  expect(screen.getByText("30 Dec 2026")).toBeInTheDocument();
 });
 
 it("states the tiles of a dataset without a label count", () => {

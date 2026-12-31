@@ -12,7 +12,8 @@ export const TRY_FAIR_PAGE_CONTENT: TTryFairPageContent = {
     },
     mapButton: "Map",
     mapButtonRunning: "Mapping...",
-    mapButtonUpToDate: "Nothing to map. Move the box or change the settings.",
+    mapButtonUpToDate:
+      "This area is already mapped. Move the box or change the settings to map again.",
     mapOutput: {
       label: "Map output",
     },

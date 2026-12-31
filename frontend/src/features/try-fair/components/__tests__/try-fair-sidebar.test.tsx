@@ -201,7 +201,7 @@ describe("TryFairSidebar Advanced settings", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: true });
     const tip = screen.getByText("Map").closest("sl-tooltip");
     expect(tip).toHaveTextContent(
-      "Nothing to map. Move the box or change the settings.",
+      "This area is already mapped. Move the box or change the settings to map again.",
     );
     expect(tip).toHaveAttribute("data-distance", "28");
     expect(tip).toHaveClass("[--max-width:24rem]");
@@ -255,14 +255,14 @@ describe("TryFairSidebar Advanced settings", () => {
   it("keeps the note for screen readers only, without a line under Map", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: true });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Nothing to map. Move the box or change the settings.",
+      "This area is already mapped. Move the box or change the settings to map again.",
     );
     expect(screen.getByRole("status")).toHaveClass("sr-only");
   });
 
   it("shows no up-to-date message before a run", () => {
     renderSidebar({ isMapButtonDisabled: true, isMapped: false });
-    expect(screen.queryByText(/Nothing to map/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/already mapped/)).not.toBeInTheDocument();
   });
 
   it("asks for a model when none is chosen", () => {

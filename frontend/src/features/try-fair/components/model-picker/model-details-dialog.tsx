@@ -56,7 +56,7 @@ import {
   TrainingDataset,
 } from "@/features/try-fair/components/model-picker/model-card-extras";
 
-const formatDay = (iso?: string) =>
+export const formatDay = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleDateString("en-GB", {
         day: "numeric",
