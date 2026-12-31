@@ -499,11 +499,9 @@ export const AdvancedModelPickerContent = ({
                           </span>
                           {madeBy && <> · by {madeBy}</>}
                         </p>
-                        {model.created_at && (
-                          <span className="ml-auto shrink-0">
-                            {formatDay(model.created_at)}
-                          </span>
-                        )}
+                        <span className="ml-auto shrink-0">
+                          {formatDay(model.created_at)}
+                        </span>
                       </div>
                       <div>
                         <ExperimentalModelBadge

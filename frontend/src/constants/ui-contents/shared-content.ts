@@ -174,6 +174,7 @@ export const SHARED_CONTENT: TSharedContent = {
   },
   protectedPage: {
     ctaButton: "Log in",
+    homeLink: "Go to the home page",
     messageParagraph:
       "Some pages, such as your map requests, are only for logged-in users. Log in to open this one.",
     messageTitle: "This page is private",

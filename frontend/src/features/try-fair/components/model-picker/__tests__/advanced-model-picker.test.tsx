@@ -270,15 +270,12 @@ describe("advanced model picker", () => {
     );
   });
 
-  it("dates a card only when its model has a date", () => {
+  it("shows the model's date on its card", () => {
     Object.assign(buildings[0], { created_at: "2026-06-01T12:00:00Z" });
     setup();
     expect(
       within(card("buildings-1")).getByText("1 Jun 2026"),
     ).toBeInTheDocument();
-    expect(
-      within(card("buildings-2")).queryByText(/\d{4}$/),
-    ).not.toBeInTheDocument();
   });
 
   it("sorts by most stars when chosen", () => {

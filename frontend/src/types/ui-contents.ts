@@ -445,6 +445,7 @@ export type TSharedContent = {
   };
   protectedPage: {
     ctaButton: string;
+    homeLink: string;
     messageParagraph: string;
     messageTitle: string;
   };

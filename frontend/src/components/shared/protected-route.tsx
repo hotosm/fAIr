@@ -1,9 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Head } from "@/components/seo";
-import { SHARED_CONTENT } from "@/constants";
+import { APPLICATION_ROUTES, SHARED_CONTENT } from "@/constants";
 import { ShieldIcon } from "@/components/ui/icons";
 import { useAuth } from "@/app/providers/auth-provider";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AUTH_PROVIDER, FRONTEND_URL } from "@/config";
 import { signInWithHanko } from "@/services/hanko-sign-in";
 import { Spinner } from "@/components/ui/spinner";
@@ -59,13 +59,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
               </p>
             </div>
           </div>
-          <Button
-            onClick={handleLogin}
-            className="max-w-[300px]"
-            capitalize={false}
-          >
-            {SHARED_CONTENT.protectedPage.ctaButton}
-          </Button>
+          <div className="flex w-full max-w-[300px] flex-col items-center gap-4">
+            <Button onClick={handleLogin} capitalize={false}>
+              {SHARED_CONTENT.protectedPage.ctaButton}
+            </Button>
+            <Link to={APPLICATION_ROUTES.HOMEPAGE} className="text-primary">
+              {SHARED_CONTENT.protectedPage.homeLink}
+            </Link>
+          </div>
         </section>
       </>
     );
