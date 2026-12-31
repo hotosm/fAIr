@@ -1,3 +1,11 @@
+## v3.10.1 (2026-12-31)
+
+### Fix
+
+- clearer up-to-date Map text and a home link on private pages
+- show dates on model and dataset cards
+- **chart**: bump chart to 3.10.0
+
 ## v3.10.0 (2026-12-30)
 
 ### Feat
