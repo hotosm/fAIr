@@ -1,5 +1,15 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type SlDropdown from "@shoelace-style/shoelace/dist/components/dropdown/dropdown.js";
 import { MobileMapToolbar } from "@/features/try-fair/components/mobile/mobile-map-toolbar";
 
 const actions = vi.hoisted(() => ({
@@ -26,6 +36,22 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+// jsdom lacks the Web Animations API that Shoelace uses when the menu opens and closes.
+beforeAll(() => {
+  Element.prototype.getAnimations = () => [];
+  Element.prototype.animate = () =>
+    ({
+      addEventListener: (type: string, done: () => void) =>
+        type === "finish" && done(),
+    }) as unknown as Animation;
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+});
+afterAll(() => {
+  delete (Element.prototype as Partial<Element>).getAnimations;
+  delete (Element.prototype as Partial<Element>).animate;
+  vi.unstubAllGlobals();
+});
+
 describe("MobileMapToolbar", () => {
   it("shows the mode switch and the Menu chip", () => {
     render(<MobileMapToolbar />);
@@ -41,6 +67,33 @@ describe("MobileMapToolbar", () => {
     render(<MobileMapToolbar />);
     fireEvent.click(screen.getByRole("button", { name: label }));
     expect(actions[action]).toHaveBeenCalledOnce();
+  });
+
+  it("moves focus to the Menu button when an item opens something", () => {
+    render(<MobileMapToolbar />);
+    const menu = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(screen.getByRole("button", { name: "Recent runs" }));
+    expect(menu).toHaveFocus();
+    expect(actions.togglePredictionHistory).toHaveBeenCalledOnce();
+  });
+
+  it("returns focus to the Menu button when Escape closes the open menu", async () => {
+    const { container } = render(<MobileMapToolbar />);
+    const dropdown = container.querySelector("sl-dropdown") as SlDropdown;
+    dropdown.open = true;
+    await dropdown.updateComplete;
+    const menu = screen.getByRole("button", { name: "Menu" });
+    const item = screen.getByRole("button", { name: "Share" });
+    item.focus();
+    fireEvent.keyDown(item, { key: "Escape" });
+    expect(menu).toHaveFocus();
+  });
+
+  it("tells assistive technology the Menu opens a popup and starts closed", () => {
+    render(<MobileMapToolbar />);
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu).toHaveAttribute("aria-haspopup", "true");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
   });
 
   it("offers Log in in place of Request larger area when signed out", () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DropDown } from "@/components/ui/dropdown";
 import {
   ChevronDownIcon,
@@ -70,6 +70,7 @@ export const MobileMapToolbar = () => {
 export const MapActionsMenu = ({ actions }: { actions: MenuAction[] }) => {
   const { dropdownRef, onDropdownHide } = useDropdownMenu();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <DropDown
       ref={dropdownRef}
@@ -78,7 +79,11 @@ export const MapActionsMenu = ({ actions }: { actions: MenuAction[] }) => {
       onDropdownShow={() => setIsMenuOpen(true)}
       onDropdownHide={() => setIsMenuOpen(false)}
       triggerComponent={
-        <span
+        <button
+          type="button"
+          ref={triggerRef}
+          aria-haspopup="true"
+          aria-expanded={isMenuOpen}
           data-tour="menu"
           className="flex h-9 items-center gap-2 rounded-full bg-white px-3 text-sm text-dark shadow-md"
         >
@@ -90,16 +95,24 @@ export const MapActionsMenu = ({ actions }: { actions: MenuAction[] }) => {
               isMenuOpen && "rotate-180",
             )}
           />
-        </span>
+        </button>
       }
     >
-      <ul className="min-w-[190px] rounded-lg bg-white p-1">
+      <ul
+        className="min-w-[190px] rounded-lg bg-white p-1"
+        // Runs before Shoelace's Escape handler, which focuses its trigger wrapper; that can't take focus.
+        onKeyDownCapture={(event) =>
+          event.key === "Escape" && triggerRef.current?.focus()
+        }
+      >
         {actions.map(({ label, Icon, onClick, disabled }) => (
           <li key={label}>
             <button
               type="button"
               disabled={disabled}
               onClick={() => {
+                // Shoelace drawers and dialogs return focus to the element focused when they opened; the menu item is hidden by then.
+                triggerRef.current?.focus();
                 onDropdownHide();
                 onClick();
               }}
