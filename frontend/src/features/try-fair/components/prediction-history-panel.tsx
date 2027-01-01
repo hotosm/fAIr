@@ -89,7 +89,10 @@ export function PredictionHistoryPanel({
                   type="button"
                   disabled={disabled}
                   aria-current={current ? "true" : undefined}
-                  onClick={() => onSelect(entry)}
+                  onClick={() => {
+                    onSelect(entry);
+                    if (isSmallViewport) onClose();
+                  }}
                   className={cn(
                     "w-full text-left rounded-lg border-2 p-3 space-y-1 disabled:opacity-60",
                     current

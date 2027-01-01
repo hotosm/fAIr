@@ -355,6 +355,38 @@ describe("prediction history panel", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("closes after reopening a run on phones only, where the sheet covers the map", () => {
+    const width = window.innerWidth;
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    const props = {
+      open: true,
+      entries: [historyEntry("1")],
+      activeId: null,
+      disabled: false,
+      comparedId: null,
+      onSelect,
+      onCompare: vi.fn(),
+      onClose,
+    };
+    try {
+      window.innerWidth = 1440;
+      const view = render(<PredictionHistoryPanel {...props} />);
+      fireEvent.click(screen.getByRole("button", { name: /Run 1/ }));
+      expect(onSelect).toHaveBeenCalledOnce();
+      expect(onClose).not.toHaveBeenCalled();
+      view.unmount();
+
+      window.innerWidth = 390;
+      render(<PredictionHistoryPanel {...props} />);
+      fireEvent.click(screen.getByRole("button", { name: /Run 1/ }));
+      expect(onSelect).toHaveBeenCalledTimes(2);
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
   it("opens on the right and closes through the drawer", () => {
     const onClose = vi.fn();
     const props = {
