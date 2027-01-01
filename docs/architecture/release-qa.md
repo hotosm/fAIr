@@ -68,10 +68,10 @@ Each page is opened from the menu, at 1440 px and at 390 px width.
 | Imagery row | For a sample, the row under the model shows the imagery's place, provider, date and resolution. |
 | Custom imagery | In Advanced mode, a TMS link shows on the preview map. A place search moves the preview, and a dropped GeoJSON area is selected when **Request larger area** opens. |
 | Share a setup | With a public model picked, the grid moved and the resolution changed, the Share link carries the address bar's query string. Opened signed out in a private window, it shows the same model, imagery, area, resolution and parameters, in Basic mode. |
-| Recent runs | Reopening a run from Recent runs restores its model, imagery, area and results. |
+| Recent runs | Reopening a run from Recent runs restores its model, imagery, area and results. At phone width the drawer then closes. |
 | Feedback | Clicking a feature opens one popup. Thumbs up turns green and thumbs down turns red, Results counts follow, marks return after leaving and coming back, tapping the active thumb removes the mark. |
 | Request larger area | A request from the whole imagery, one from a drawn area and one from an uploaded GeoJSON each appear under Map Requests and reach Completed. |
-| Map request result | Legend (hidden at phone width), hover card and download work |
+| Map request result | The legend shows, folded at phone width. In Advanced mode, with **Show details on hover** on, hovering a feature shows its class and values. Each download saves. |
 | Datasets | The Training and Predictions tabs list public entries and the tester's own. The feature filter, search, sort and **Show map** work. A detail page shows its map, license, validation, class shares and citation, and each download saves. A dataset with before and after imagery has a slider between the two. Selecting a hashtag lists what carries it. |
 | Publish a prediction | **Publish prediction** on a map request result, with a license and a note, lists it under Datasets, on the Predictions tab. **Unpublish** removes it, and STAC returns 404 for `collections/predictions/items/prediction-<id>`. |
 | Profile | The overview shows recent activity, mapping history and map requests. AI Models and Datasets show "Coming soon". Settings save. |
